@@ -4,6 +4,14 @@ require dirname(__DIR__).'/bootstrap.php';require __DIR__.'/ReliableFieldOffline
 $f=null;
 try{
     $f=new ReliableFieldOfflineFixture(dirname(__DIR__,2));$i=$f->inspection;$h=$i->http;$before=$h->facts();
+    $contextFacts=$h->facts();$actorContext=$i->page('/pilot/session-context');
+    assertSameValue(200,$actorContext['status'],'INTENDED_RED FIELD-CACHE-RETENTION-001 authenticated session probe');
+    assertSameValue(['ok'=>true,'userId'=>73],json_decode($actorContext['body'],true,flags:JSON_THROW_ON_ERROR),'R6 exact minimal actor context');
+    assertSameValue('no-store',$actorContext['headers']['cache-control'][0]??null,'R6 actor context never cached');
+    assertSameValue(true,str_starts_with($actorContext['headers']['content-type'][0]??'','application/json'),'R6 actor context JSON');
+    $actorHead=$h->request('HEAD','/pilot/session-context',[],$i->cookies);assertSameValue([200,''],[$actorHead['status'],$actorHead['body']],'R6 authenticated HEAD no body');
+    $guestContextCookies=[];$guestContext=$h->request('GET','/pilot/session-context',[],$guestContextCookies);assertSameValue([401,['ok'=>false]],[$guestContext['status'],json_decode($guestContext['body'],true,flags:JSON_THROW_ON_ERROR)],'R6 guest cannot discover actor');assertSameValue(false,isset($guestContext['headers']['location']),'R6 guest probe never redirects');assertSameValue('no-store',$guestContext['headers']['cache-control'][0]??null,'R6 guest context no-store');
+    $guestHead=$h->request('HEAD','/pilot/session-context',[],$guestContextCookies);assertSameValue([401,''],[$guestHead['status'],$guestHead['body']],'R6 guest HEAD has no body');assertSameValue($contextFacts,$h->facts(),'R6 context reads leave domain facts unchanged');
     $a=$i->page('/pilot/construction-control/offline-manifest?page=1&ownership=all&query=NO-MATCH');
     assertSameValue(200,$a['status'],'INTENDED_RED A1 protected mine manifest exists');
     $a=json_decode($a['body'],true,flags:JSON_THROW_ON_ERROR);$b=$i->page('/pilot/construction-control/offline-manifest?page=2');
@@ -19,8 +27,10 @@ try{
     $head=$h->request('HEAD','/pilot/construction-control/offline-manifest?page=1',[],$i->cookies);assertSameValue([200,''],[$head['status'],$head['body']],'A1 HEAD no body');
     $guest=[];$denied=$h->request('GET','/pilot/construction-control/offline-manifest',[],$guest);assertSameValue(true,in_array($denied['status'],[303,401],true),'A1 guest no private manifest');
     $reader=[];$h->login($reader,95);assertSameValue(403,$h->request('GET','/pilot/construction-control/offline-manifest',[],$reader)['status'],'A1 read-only nonqueue role cannot enumerate');
+    $readerContext=$h->request('GET','/pilot/session-context',[],$reader);assertSameValue([200,['ok'=>true,'userId'=>95]],[$readerContext['status'],json_decode($readerContext['body'],true,flags:JSON_THROW_ON_ERROR)],'R6 probe requires authentication only, not inspection access');
     $ctx=$i->page('/pilot/construction-control/objects/4512/sync-context');$body=json_decode($ctx['body'],true,flags:JSON_THROW_ON_ERROR);
     assertSameValue([200,73,0],[$ctx['status'],$body['userId']??null,$body['revision']??null],'A5 fresh identity-bound sync context');assertSameValue(true,is_array($body['projection']??null)&&is_string($body['csrf']??null),'A5 fresh projection and CSRF');
+    assertSameValue(405,$h->request('POST','/pilot/session-context',['_csrf'=>$body['csrf']],$i->cookies)['status'],'R6 actor probe rejects mutations');
     $page=$i->page('/pilot/construction-control');assertSameValue(true,str_contains($page['body'],'data-offline-summary'),'A2 readiness is public visible UI');
     assertSameValue(1,preg_match('/<link[^>]+rel="manifest"[^>]+href="([^"]+)"/',$page['body'],$match),'A2 installable manifest link');
     $manifest=$i->page(html_entity_decode($match[1],ENT_QUOTES|ENT_HTML5,'UTF-8'));assertSameValue(200,$manifest['status'],'A2 manifest served');$m=json_decode($manifest['body'],true,flags:JSON_THROW_ON_ERROR);

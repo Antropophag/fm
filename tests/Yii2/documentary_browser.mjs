@@ -39,6 +39,6 @@ try {
   await page.screenshot({path:c.artifacts+`/documentary-${width===390?'mobile':'desktop'}.png`,fullPage:true});
  }
  await page.locator('a[href="/pilot/objects"]:visible').first().click();check((await page.textContent('body')).includes('Работы завершены'),'queue completion');
- const checklistResponse=await page.goto(c.origin+'/pilot/objects/4512/checklist');check(checklistResponse.status()===200,'FKR checklist return page '+checklistResponse.status());await page.locator('a[href="/pilot/objects/4512#completion"]').click();check(new URL(page.url()).hash==='#completion','checklist return');
+ const checklistResponse=await page.goto(c.origin+'/pilot/objects/4512/checklist');check(checklistResponse.status()===200,'FKR checklist return page '+checklistResponse.status());check(await page.locator('a[href="/pilot/objects/4512#completion"]').count()===0,'checklist documentary shortcut was removed');await page.locator('a.fm2-back-link[href="/pilot/objects/4512"]').click();check(new URL(page.url()).pathname==='/pilot/objects/4512','checklist returns to object card');await page.locator('#completion').scrollIntoViewIfNeeded();check(await page.locator('#completion').isVisible(),'documentary section remains reachable on object card');
  check(errors.length===0,'browser errors '+errors.join(';'));fs.writeFileSync(c.result,JSON.stringify({passed:true}));
 }finally{await browser.close();}
