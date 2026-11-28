@@ -75,6 +75,8 @@ return ArrayHelper::merge(require __DIR__ . '/common.php', [
                 'POST pilot/otiz/login' => 'auth/login',
                 'POST pilot/logout' => 'auth/logout',
                 'GET pilot/logout' => 'auth/logout',
+                'GET,HEAD pilot/session-context' => 'auth/session-context',
+                'pilot/session-context' => 'auth/session-context',
                 'GET,HEAD pilot/objects' => 'object-queue/index',
                 'GET,HEAD pilot/address-register' => 'address-register/index',
                 'POST pilot/address-register/preferences' => 'address-register/preferences',

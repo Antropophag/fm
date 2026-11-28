@@ -605,18 +605,15 @@ async function confirmActor(data, port) {
 }
 
 async function liveBootstrapSource(source, objectId) {
-  if (!(await liveActorSource(source))) return false;
-  let sourceUrl;
-  try { sourceUrl = new URL(source.url); } catch { return false; }
-  return checklistPath(sourceUrl.pathname) && Number(sourceUrl.pathname.match(/\/objects\/(\d+)\/checklist$/)?.[1]) === objectId;
+  const live=await liveActorSource(source);return Boolean(live&&checklistPath(live.url.pathname)&&Number(live.url.pathname.match(/\/objects\/(\d+)\/checklist$/)?.[1])===objectId);
 }
 
 async function liveActorSource(source) {
   if (!source?.id || source.type !== "window" || !["top-level", "auxiliary"].includes(source.frameType)) return false;
-  let sourceUrl;
-  try { sourceUrl = new URL(source.url); } catch { return false; }
-  if(sourceUrl.origin!==self.location.origin||!sourceUrl.pathname.startsWith("/pilot/"))return false;
-  return (await self.clients.matchAll({includeUncontrolled:true})).some(client => client.id === source.id && client.url === source.url);
+  const client=typeof self.clients.get==="function"?await self.clients.get(source.id):(await self.clients.matchAll({includeUncontrolled:true})).find(value=>value.id===source.id);
+  if(!client||client.type!=="window"||!["top-level","auxiliary"].includes(client.frameType))return false;
+  let url;try{url=new URL(client.url);}catch{return false;}
+  return url.origin===self.location.origin&&url.pathname.startsWith("/pilot/")?{client,url}:false;
 }
 
 async function establishActor(data, port, source) {
@@ -626,27 +623,26 @@ async function establishActor(data, port, source) {
     port?.postMessage({ ok: false });
     return;
   }
-  if(current){
-    const exact=Number(current.userId)===userId&&Number(current.epoch)===actorEpoch;
-    port?.postMessage({ok:exact,cacheReady:false,...(exact?{}:{reasonCode:"ACTOR_MISMATCH"})});
-    return;
-  }
   try {
     const target = new URL(data.url || "", self.location.origin);
     const objectId=Number(target.pathname.match(/\/objects\/(\d+)\/checklist$/)?.[1]);
     if (target.origin !== self.location.origin || !target.pathname.startsWith("/pilot/") || !(await liveActorSource(source))) throw new Error("Invalid actor source");
     const checklistBootstrap=checklistPath(target.pathname)&&Number.isInteger(objectId)&&await liveBootstrapSource(source,objectId);
-    const response = await fetch(target.href, {
-      credentials: "include",
-      cache: "no-store",
-      headers: { Accept: "text/html" },
-      signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,
-    });
-    const redirect=redirectKind(response,target);
-    if(redirect==="login"||Number(await authenticated(response))!==userId)throw Error("Bootstrap authentication failed");
-    if((await identity())!==null||(await activeGeneration())!==BUILD_GENERATION||!(await liveActorSource(source)))throw Error("Bootstrap context changed");
-    const metadata=checklistBootstrap&&redirect!=="unrecognized"?await offlineMetadata(response,target,userId):null;
-    if(checklistBootstrap&&(!metadata||metadata===false))throw Error("Bootstrap metadata invalid");
+    if(current){const latest=await identity(),sourceValid=checklistPath(target.pathname)?await liveBootstrapSource(source,objectId):await liveActorSource(source),exact=sourceValid&&latest&&!latest.tombstone&&Number(latest.userId)===userId&&Number(latest.epoch)===actorEpoch&&(await activeGeneration())===BUILD_GENERATION;port?.postMessage({ok:Boolean(exact),cacheReady:false,...(exact?{}:{reasonCode:"ACTOR_MISMATCH"})});return;}
+    let response=null,metadata=null;
+    if(checklistBootstrap){
+      response=await fetch(target.href,{credentials:"include",cache:"no-store",headers:{Accept:"text/html"},signal:AbortSignal.timeout?AbortSignal.timeout(15000):undefined});
+      const redirect=redirectKind(response,target);if(redirect==="login"||redirect==="unrecognized"||Number(await authenticated(response))!==userId)throw Error("Bootstrap authentication failed");
+      metadata=await offlineMetadata(response,target,userId);if(!metadata||metadata===false)throw Error("Bootstrap metadata invalid");
+    }else{
+      const probe=await fetch("/pilot/session-context",{credentials:"include",cache:"no-store",headers:{Accept:"application/json"},signal:AbortSignal.timeout?AbortSignal.timeout(15000):undefined});
+      let probeUrl;try{probeUrl=new URL(probe.url);}catch{throw Error("Session probe URL invalid");}
+      if(probe.redirected||probeUrl.origin!==self.location.origin||probeUrl.pathname!=="/pilot/session-context"||probe.status!==200||!(probe.headers.get("content-type")||"").includes("application/json"))throw Error("Session probe failed");
+      const value=await probe.json();if(value?.ok!==true||typeof value.userId!=="number"||!Number.isInteger(value.userId)||value.userId<=0||value.userId!==userId)throw Error("Session actor mismatch");
+    }
+    const concurrent=await identity();
+    if(concurrent){const sourceValid=checklistBootstrap?await liveBootstrapSource(source,objectId):await liveActorSource(source),exact=sourceValid&&!concurrent.tombstone&&Number(concurrent.userId)===userId&&Number(concurrent.epoch)===actorEpoch&&(await activeGeneration())===BUILD_GENERATION;if(exact){port?.postMessage({ok:true,cacheReady:false});return;}throw Error("Bootstrap actor changed");}
+    if((await activeGeneration())!==BUILD_GENERATION||!(await liveActorSource(source)))throw Error("Bootstrap context changed");
     epoch=Math.max(epoch,actorEpoch);await writeIdentity({userId,epoch:actorEpoch,tombstone:false});
     const after=await identity();if(after?.tombstone||Number(after?.userId)!==userId||Number(after?.epoch)!==actorEpoch||(await activeGeneration())!==BUILD_GENERATION)throw Error("Bootstrap context changed");
     if(!checklistBootstrap){port?.postMessage({ok:true,cacheReady:false});return;}

@@ -48,3 +48,7 @@
 Для v2 protection разбирает canonical scope read-only и проверяет согласованность optional duplicated fields; неизвестное не превращается в пустую очередь. Чужие legacy caches сохраняются до активного возвращения actor, без попытки объявить их clean из-за отсутствия локального каталога. Это уточняет прежний план обхода foreign users; bytes продолжают учитываться.
 
 Initial bootstrap использует `WindowClient` с frameType `top-level` или `auxiliary`; другие типы отвергаются. Auxiliary является отдельным browsing context без parent, согласно [Get Frame Type](https://w3c.github.io/ServiceWorker/spec/service_worker/#get-frame-type). Lifecycle передаёт уже полученную runtime generation; generic actor confirmation без cache admission остаётся совместимым.
+
+## CI recovery-page qualification
+
+Generic actor confirmation uses a minimal read-only authenticated GET/HEAD session-context endpoint rather than refetching arbitrary POST-recovery URLs or a module-permission-specific list. This is identity reading only, not a new domain writer, role grant or schema change. Checklist HTML qualification and7-day admission remain separate. Native OTIZ/planning recovery flows, documentary card return and exact rendered worker/helper asset contracts are included in the final correction evidence.

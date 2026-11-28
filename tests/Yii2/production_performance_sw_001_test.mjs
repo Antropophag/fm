@@ -10,6 +10,7 @@ function fixture(){
  const listeners=new Map(),storage=new Map(),requests=[],assets=[],gates=[],jobs=[],notices=[];let active=0,maxActive=0;
  const key=k=>new URL(typeof k==='string'?k:k.url,'https://fmonitor.test').href;
  const fetcher=async(input,options={})=>{const url=key(input),u=new URL(url);
+  if(u.pathname==='/pilot/session-context'){const response=new Response(JSON.stringify({ok:true,userId:1}),{headers:{'Content-Type':'application/json'}});Object.defineProperty(response,'url',{value:url});return response;}
   if(u.pathname==='/pilot/assets/field-shell.json'){assets.push({url,cache:options.cache});return new Response(JSON.stringify({generation:build,assets:['shlz.css','pilot.css','checklist.js'].map(x=>'/pilot/assets/'+x+'?v=fixture-content')}),{headers:{'Content-Type':'application/json'}});}
   if(u.pathname.includes('/assets/')){assets.push({url,cache:options.cache});return new Response('exact:'+url);}
   if(u.pathname.endsWith('/offline'))return new Response('<main data-offline-shell></main>',{headers:{'Content-Type':'text/html'}});

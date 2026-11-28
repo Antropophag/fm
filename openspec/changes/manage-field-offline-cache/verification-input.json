@@ -24,7 +24,16 @@
     "tools/verification/suites.tsv",
     "config/yii/assets.php",
     "tests/Yii2/inspection_browser.mjs",
-    "tests/Yii2/reliable_field_offline_browser.cjs"
+    "tests/Yii2/reliable_field_offline_browser.cjs",
+    "app/YiiRuntime/Controllers/AuthController.php",
+    "config/yii/web.php",
+    "tests/Yii2/reliable_field_offline_001_test.php",
+    "tests/Yii2/documentary_browser.mjs",
+    "tests/Yii2/yii2_documentary_browser_001_test.php",
+    "tests/Yii2/yii2_otiz_decision_preview_20261030_test.php",
+    "tests/Yii2/yii2_inspection_planning_ui_255_browser_test.php",
+    "tests/Runtime/yii2_production_web_cutover_001_test.php",
+    "tests/Support/yii2_production_web_cutover_contract.php"
   ],
   "acceptances": [
     {
