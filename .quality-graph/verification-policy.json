@@ -30,7 +30,8 @@
         "rapid-pilot/object-queue.js",
         "rapid-pilot/otiz.js",
         "rapid-pilot/pilot.css",
-        "rapid-pilot/preloader.js"
+        "rapid-pilot/preloader.js",
+        "app/YiiRuntime/Assets/search-suggestions.js"
       ],
       "tests": []
     },
@@ -168,7 +169,8 @@
         "rapid-pilot/legacy-migration/**",
         "public/**",
         "web/**",
-        "app/YiiRuntime/ReadOnlySession.php"
+        "app/YiiRuntime/ReadOnlySession.php",
+        "app/YiiRuntime/SearchSuggestions.php"
       ],
       "tests": []
     },
@@ -1244,7 +1246,8 @@
     "tests/Yii2/yii2_construction_control_server_filtering_001_test.php": "browser",
     "tests/Yii2/offline_indicator_001_test.php": "browser",
     "tests/Yii2/object_general_photos_001_test.php": "integration",
-    "tests/Yii2/object_general_photos_browser_001_test.php": "browser"
+    "tests/Yii2/object_general_photos_browser_001_test.php": "browser",
+    "tests/Yii2/yii2_search_suggestions_001_test.php": "browser"
   },
   "semantic_surfaces": [
     {

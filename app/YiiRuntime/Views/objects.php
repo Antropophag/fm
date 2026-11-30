@@ -18,7 +18,7 @@ $this->beginPage();
 <div class="fm2-workspace"><main class="fm2-main" id="main-content" tabindex="-1"><div class="fm2-page-header"><div><h1>Объекты монтажа</h1><p>Найдите объект и перейдите к следующему действию</p><?php if(($f['chart']??'')!==''):?><p>Срез на <?=Html::encode((new DateTimeImmutable($f['cutoff']))->format('d.m.Y'))?></p><?php endif?></div><span class="fm2-result-count" data-filtered-total><?=$f['total']?> объектов</span></div>
 <?php if($notice!==''):$date=new DateTimeImmutable($notice);?><p class="fm2-inspection-notice" role="status">Инспекция запланирована на <?=$date->format('d.m.Y')?>.</p><?php endif?>
 <section class="fm2-list-surface"><div class="fm2-list-toolbar"><form class="fm2-object-filters" method="get" action="/pilot/objects">
-<label class="shlz-field"><span class="shlz-field__label">Поиск</span><span class="shlz-field__control"><?=Html::input('search','q',$f['q'],['class'=>'shlz-input','maxlength'=>120,'placeholder'=>'Регномер, адрес или подъезд'])?></span></label>
+<label class="shlz-field"><span class="shlz-field__label">Поиск</span><span class="shlz-field__control"><?=Html::input('search','q',$f['q'],['class'=>'shlz-input','maxlength'=>120,'placeholder'=>'Регномер, адрес или подъезд','data-search-suggestions'=>true,'autocomplete'=>'off'])?></span></label>
 <?=ViewSupport::choice('status',(string)$f['status'],$statuses,'Статус')?>
 <button class="shlz-button shlz-button--primary" type="submit">Найти</button><a class="shlz-link" href="/pilot/objects">Сбросить</a></form></div>
 <?php if($objects===[]):?><div class="fm2-queue-empty"><h2>Объекты не найдены</h2><p>Измените поиск или сбросьте фильтры.</p><a class="shlz-link" href="/pilot/objects">Сбросить</a></div><?php else:?>

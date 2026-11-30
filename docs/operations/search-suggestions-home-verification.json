@@ -1,0 +1,71 @@
+{
+  "change": "search-suggestions-home44",
+  "planned_paths": [
+    ".quality-graph/verification-policy.json",
+    "app/YiiRuntime/Assets/ObjectQueueAssetBundle.php",
+    "app/YiiRuntime/Assets/PreopeningAssetBundle.php",
+    "app/YiiRuntime/Assets/control-queue.js",
+    "app/YiiRuntime/Assets/pilot.css",
+    "app/YiiRuntime/Assets/search-suggestions.js",
+    "app/YiiRuntime/Controllers/AddressRegisterController.php",
+    "app/YiiRuntime/Controllers/ChecklistController.php",
+    "app/YiiRuntime/Controllers/CompletionRegisterController.php",
+    "app/YiiRuntime/Controllers/InstallerDirectoryController.php",
+    "app/YiiRuntime/Controllers/ObjectQueueController.php",
+    "app/YiiRuntime/Controllers/OtizSettlementController.php",
+    "app/YiiRuntime/Controllers/OtizSettlementV2Controller.php",
+    "app/YiiRuntime/Controllers/PilotAssetController.php",
+    "app/YiiRuntime/SearchSuggestions.php",
+    "app/YiiRuntime/Views/address-register.php",
+    "app/YiiRuntime/Views/completion-register.php",
+    "app/YiiRuntime/Views/construction-control.php",
+    "app/YiiRuntime/Views/installers.php",
+    "app/YiiRuntime/Views/objects.php",
+    "app/YiiRuntime/Views/otiz-calculation-v2.php",
+    "app/YiiRuntime/Views/otiz-economy-v2.php",
+    "config/yii/assets.php",
+    "docs/operations/current-delivery-goal.md",
+    "docs/operations/search-suggestions-ci-repair-input.json",
+    "docs/operations/search-suggestions-ci-repair.md",
+    "docs/operations/search-suggestions-delivery.md",
+    "docs/operations/search-suggestions-home-delivery.md",
+    "docs/operations/search-suggestions-home-verification.json",
+    "docs/operations/search-suggestions-verification-input.json",
+    "reviews/code/SEARCH-SUGGESTIONS-001.md",
+    "reviews/code/SEARCH-SUGGESTIONS-CI-001.md",
+    "reviews/tests/SEARCH-SUGGESTIONS-001.md",
+    "reviews/tests/SEARCH-SUGGESTIONS-CI-001.md",
+    "specs/SEARCH-SUGGESTIONS-001.md",
+    "tests/Support/yii2_production_web_cutover_contract.php",
+    "tests/Verification/registered_yii2_focused_bootstrap_001_test.py",
+    "tests/Yii2/construction_control_mobile_list_browser.mjs",
+    "tests/Yii2/inspection_browser.mjs",
+    "tests/Yii2/installer_utilization_stage_one_browser.mjs",
+    "tests/Yii2/search_suggestions_browser.cjs",
+    "tests/Yii2/yii2_otiz_settlement_v2_001_test.php",
+    "tests/Yii2/yii2_search_suggestions_001_test.php",
+    "tools/verification/suites.tsv"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "SEARCH-SUGGESTIONS-HOME-001",
+      "acceptance_id": "H1-H4",
+      "spec_path": "docs/operations/search-suggestions-home-delivery.md",
+      "seam": "Reviewed component composition, real authorized HTTP/browser and frozen schema44 home operator",
+      "tests": [
+        "tests/Yii2/yii2_search_suggestions_001_test.php",
+        "tests/Yii2/yii2_otiz_settlement_v2_001_test.php",
+        "tests/Yii2/field_cache_retention_001_test.mjs",
+        "tests/Yii2/offline_indicator_001_test.php",
+        "tests/Runtime/yii2_production_web_cutover_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/yii2_search_suggestions_001_test.php": "GREEN",
+        "tests/Yii2/yii2_otiz_settlement_v2_001_test.php": "GREEN",
+        "tests/Yii2/field_cache_retention_001_test.mjs": "GREEN",
+        "tests/Yii2/offline_indicator_001_test.php": "GREEN",
+        "tests/Runtime/yii2_production_web_cutover_001_test.php": "GREEN"
+      }
+    }
+  ]
+}
