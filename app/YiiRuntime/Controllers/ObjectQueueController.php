@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FMonitor2\YiiRuntime\Controllers;
 
 use FMonitor2\YiiRuntime\InstallationProcessFactory;
+use FMonitor2\YiiRuntime\SearchSuggestions;
 use Yii;
 use yii\filters\AccessControl;
 use yii\filters\VerbFilter;
@@ -36,7 +37,7 @@ final class ObjectQueueController extends PilotController
         ];
     }
 
-    public function actionIndex(): string
+    public function actionIndex(): string|Response
     {
         $request = Yii::$app->request;
         $query = $request->get('q', '');
@@ -63,6 +64,7 @@ final class ObjectQueueController extends PilotController
             if ($chart !== '') throw new BadRequestHttpException();
             throw $error;
         }
+        if (SearchSuggestions::requested()) return SearchSuggestions::response(mb_strlen(trim($query)) < 2 ? [] : SearchSuggestions::objects($result['objects']));
         $candidate = $request->get('inspectionScheduled', '');
         $notice = is_string($candidate) && self::validDate($candidate) ? $candidate : '';
         return $this->render('@app/app/YiiRuntime/Views/objects', $result + [

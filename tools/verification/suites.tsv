@@ -431,6 +431,7 @@ e2e	php	tests/Yii2/yii2_otiz_shlz_ui_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_preopening_browser_001_test.php	e2e
 e2e	python3	tests/Yii2/yii2_preopening_package_001_test.py	e2e
 e2e	php	tests/Yii2/yii2_required_engineer_select_browser_001_test.php	e2e
+e2e	php	tests/Yii2/yii2_search_suggestions_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_shlz_select_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_shlz_visual_contract_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_sidebar_state_icons_001_test.php	e2e

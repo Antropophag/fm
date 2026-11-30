@@ -30,7 +30,7 @@ ViewSupport::begin($this, 'Адресный перечень', $identity, 'addre
     </header>
     <div class="fm2-register-toolbar">
         <form method="get" action="/pilot/address-register" class="fm2-register-search">
-            <label class="shlz-field"><span class="shlz-visually-hidden">Найти объект</span><span class="shlz-field__control"><?=MainNavigation::icon('search','shlz-field__icon')?><input class="shlz-input" type="search" name="q" maxlength="120" value="<?=Html::encode($q)?>" placeholder="Адрес, регномер или завномер"></span></label>
+            <label class="shlz-field"><span class="shlz-visually-hidden">Найти объект</span><span class="shlz-field__control"><?=MainNavigation::icon('search','shlz-field__icon')?><input class="shlz-input" type="search" name="q" maxlength="120" value="<?=Html::encode($q)?>" placeholder="Адрес, регномер или завномер" data-search-suggestions autocomplete="off"></span></label>
             <?=Html::hiddenInput('status',$status)?><button class="shlz-button shlz-button--primary" type="submit">Найти</button>
         </form>
         <div class="fm2-register-tools">

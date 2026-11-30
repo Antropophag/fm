@@ -56,7 +56,7 @@ try{
     await page.close();
   }
   const page=await browser.newPage({viewport:{width:390,height:844}});await login(page);await page.goto(config.origin+'/pilot/construction-control?ownership=all&completed=1&page=1');
-  await page.locator('[data-control-search]').fill('CONTROL-4512');await page.waitForURL(url=>url.searchParams.get('query')==='CONTROL-4512');assert.equal(await page.locator('[data-control-row]').count(),1,'live factory search');assert.equal(new URL(page.url()).searchParams.has('page'),false,'search resets page');
+  await page.locator('[data-control-search]').fill('CONTROL-4512');await page.locator('[data-control-search]').press('Enter');await page.waitForURL(url=>url.searchParams.get('query')==='CONTROL-4512');assert.equal(await page.locator('[data-control-row]').count(),1,'live factory search');assert.equal(new URL(page.url()).searchParams.has('page'),false,'search resets page');
   await page.locator('input[name=ownership][value=mine]').check();await page.waitForURL(url=>url.searchParams.get('ownership')==='mine');
   await page.locator('[data-show-completed]').uncheck();await page.waitForURL(url=>!url.searchParams.has('completed'));
   await page.locator('[data-clear-filters]').click();await page.waitForURL(url=>url.searchParams.get('ownership')==='mine'&&!url.searchParams.has('query')&&!url.searchParams.has('completed'));
