@@ -118,6 +118,7 @@
   });
   o.addEventListener("input", () => {
     clearTimeout(timer);
+    if (o.dataset.searchSuggestionsReady === "true") return;
     if (!composing) timer = setTimeout(submit, 350);
   });
   o.addEventListener("compositionstart", () => {
@@ -127,6 +128,7 @@
   o.addEventListener("compositionend", () => {
     composing = false;
     clearTimeout(timer);
+    if (o.dataset.searchSuggestionsReady === "true") return;
     timer = setTimeout(submit, 350);
   });
   s.addEventListener("change", submit);

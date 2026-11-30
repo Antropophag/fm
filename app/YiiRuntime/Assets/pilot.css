@@ -79,6 +79,15 @@
   --fm2-pill: var(--shlz-source-radius-max, 999px);
 }
 
+.fm2-search-suggestions{position:fixed;z-index:1200;max-block-size:min(360px,50vh);overflow:auto;padding:6px;border:1px solid var(--fm2-border);border-radius:var(--fm2-radius);background:var(--fm2-surface);box-shadow:0 12px 30px rgb(11 22 35 / 18%)}
+.fm2-search-suggestions__option{display:block;inline-size:100%;min-block-size:40px;padding:9px 12px;border:0;border-radius:6px;color:var(--fm2-ink);background:transparent;font:inherit;text-align:start;cursor:pointer}
+.fm2-search-suggestions__option:hover,.fm2-search-suggestions__option[aria-selected="true"]{background:var(--fm2-primary-soft);color:var(--fm2-ink)}
+.fm2-search-suggestions__option:focus-visible{outline:3px solid var(--fm2-focus-ring);outline-offset:-3px}
+.fm2-search-suggestions__status{padding:9px 12px;color:var(--fm2-muted);font-size:13px;line-height:1.4}
+.fm2-search-suggestions__status:empty{display:none}
+.shlz-field__control:has([data-search-suggestions]:focus){outline:3px solid var(--fm2-focus-ring);outline-offset:2px;box-shadow:0 0 0 3px var(--fm2-focus-halo)}
+[data-search-suggestions]:focus{outline:0!important;box-shadow:none!important}
+
 /* Short first-session launch state. Kept local so it remains available before
    the application shell and optional behavior bundles finish loading. */
 .fm2-preloader {
