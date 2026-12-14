@@ -7,7 +7,8 @@
     "tests/Jobs/erp_factory_number_dictionary_configuration_001_test.php",
     "tests/Deployment/optional_smtp_compose_001_test.py",
     "docs/operations/erp-factory-production-activation.md",
-    "docs/operations/current-delivery-goal.md"
+    "docs/operations/current-delivery-goal.md",
+    "tools/delivery/compose.runtime.yaml.in"
   ],
   "acceptances": [
     {
