@@ -4,6 +4,7 @@ namespace FMonitor2\InstallationProcess;
 
 final class MariaDbFactoryNumberLinkStore
 {
+    public static function create(\mysqli $db, string $prefix):self{return new self($db,$prefix);}
     public function __construct(private \mysqli $db,private string $p){MariaDbSchemaInspector::validateTablePrefix($p);}
 
     public function apply(FactoryNumberLinkCommand $c,string $requestFingerprint,string $systemIdentity,string $now):array

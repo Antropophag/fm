@@ -6,22 +6,19 @@ final class FactoryNumberAddressCorrectionApplication
 {
     public function __construct(private MariaDbFactoryNumberReconciliationStore$store,private FactoryNumberMatchApplication$matcher,private mixed$clock){}
     public function scopes(int$actor):array
-    {
-        if(!$this->store->authorized($actor))return['status'=>'rejected'];$rows=$this->store->rows('SELECT scope_key,revision,run_id FROM '.$this->store->table('fm2_factory_match_heads').' ORDER BY BINARY scope_key');$scopes=[];
-        foreach($rows as$r){$m=$this->store->rows('SELECT metadata_json FROM '.$this->store->table('fm2_factory_projection_meta').' WHERE run_id=?',[$r['run_id']]);$meta=$m===[]?[]:json_decode($m[0]['metadata_json'],true);$scopes[]=['scopeKey'=>$r['scope_key'],'label'=>$meta['label']??'ФКР Москвы','revision'=>(int)$r['revision']];}return['status'=>'ok','scopes'=>$scopes];
-    }
+    {if(!$this->store->authorized($actor))return['status'=>'rejected'];return $this->store->scopes();}
     public function read(int$actor,string$scope,array$filters):array
     {
         if(!$this->store->authorized($actor))return['status'=>'rejected'];
-        $result=(new MariaDbFactoryNumberProjection($this->store))->read($scope,$filters);
+        $result=(MariaDbFactoryNumberProjection::create($this->store))->read($scope,$filters);
         if(($result['status']??'')==='ok'&&($filters['view']??'objects')==='objects'){
-            $editable=$this->editableObjectIds($actor,array_column($result['rows'],'objectId'));
+            $editable=$this->store->editableObjectIds($actor,array_column($result['rows'],'objectId'));
             foreach($result['rows']as&$row)$row['canEditFm']=isset($editable[(string)$row['objectId']]);unset($row);
         }
         return$result;
     }
     public function houses(int$actor,string$scope,string$q):array
-    {if(!$this->store->authorized($actor))return['status'=>'rejected'];return(new MariaDbFactoryNumberProjection($this->store))->houses($scope,$q);}
+    {if(!$this->store->authorized($actor))return['status'=>'rejected'];return(MariaDbFactoryNumberProjection::create($this->store))->houses($scope,$q);}
     public function preview(int$actor,string$scope,array$command):array
     {if(!$this->store->authorized($actor))return['status'=>'rejected'];$c=$this->context($scope);if($c===null)return['status'=>'not_found'];return$this->prepare($actor,$scope,$command,$c);}
     public function execute(int$actor,string$scope,string$requestId,array$command,string$fingerprint):array
@@ -55,7 +52,6 @@ final class FactoryNumberAddressCorrectionApplication
     }
     private function context(string$scope):?array{$head=$this->store->head($scope);if(!$head||!is_string($head['run_id']))return null;$input=$this->store->loadInput($head['run_id']);$input['corrections']=$this->store->evidence($scope,$input);$input['now']=($this->clock)();return['head'=>$head,'input'=>$input,'preview'=>$this->matcher->preview($input)];}
     private function sourceRows(string$scope,array$c):array{$hist=$this->store->histories($scope);$current=$this->store->currentEvents($scope);$rawMap=[];foreach($c['input']['source']['rows']as$raw)$rawMap[(string)$raw['surveyId']]=$raw;$historyMap=[];$currentMap=[];foreach($hist as$list)foreach($list as$e)foreach(array_unique(array_merge(isset($e['surveyId'])&&$e['surveyId']!==null?[$e['surveyId']]:[],$e['affectedSurveyIds']??[]))as$id)$historyMap[(string)$id][]=$e;foreach($current as$e)foreach(array_unique(array_merge(isset($e['surveyId'])&&$e['surveyId']!==null?[$e['surveyId']]:[],$e['affectedSurveyIds']??[]))as$id)$currentMap[(string)$id]=$e;$out=[];foreach($c['preview']['sourceRows']as$r){$id=(string)$r['surveyId'];$r=array_merge($rawMap[$id]??[],$r);$r['correction']=$currentMap[$id]??null;$r['history']=$historyMap[$id]??[];$out[]=$r;}return$out;}
-    private function editableObjectIds(int$actor,array$ids):array{if($ids===[])return[];$ids=array_values(array_unique(array_map('intval',$ids)));$marks=implode(',',array_fill(0,count($ids),'?'));$sql="SELECT DISTINCT c.legacy_installation_object_id object_id FROM `{$this->store->prefix}fm2_installation_cases`c JOIN `{$this->store->prefix}fm2_pilot_users`u ON u.user_id=? AND u.status=1 AND BINARY u.activation_state='active' JOIN `{$this->store->prefix}fm2_pilot_user_roles`ur ON ur.user_id=u.user_id JOIN `{$this->store->prefix}fm2_pilot_roles`r ON r.role_id=ur.role_id AND r.status=1 JOIN `{$this->store->prefix}fm2_pilot_role_permissions`rp ON rp.role_id=r.role_id WHERE c.legacy_installation_object_id IN($marks) AND BINARY r.code IN('fkr_operator','manager') AND BINARY rp.permission='objects.details.edit'";$out=[];foreach($this->store->rows($sql,array_merge([$actor],$ids))as$r)$out[(string)$r['object_id']]=true;return$out;}
     private function find(array$rows,string$key,mixed$value):?array{foreach($rows as$r)if(($r[$key]??null)===$value)return$r;return null;}
     private function uuid(string$v):bool{return preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/Di',$v)===1;}
 }

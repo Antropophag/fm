@@ -4,6 +4,7 @@ namespace FMonitor2\InstallationProcess;
 
 final class MariaDbFactoryNumberReconciliationStore
 {
+    public static function create(\mysqli $db, string $prefix):self{return new self($db,$prefix);}
     public function __construct(public readonly \mysqli $db, public readonly string $prefix)
     {
         if(strlen($prefix)>25||preg_match('/^[A-Za-z0-9_]*$/D',$prefix)!==1)throw new \InvalidArgumentException();
@@ -69,7 +70,7 @@ final class MariaDbFactoryNumberReconciliationStore
             $envelope=$input;unset($envelope['source']['rows'],$envelope['targets']['objects'],$envelope['targets']['houses']);$envelope['dictionary']=[];$envelope['corrections']=[];$manifest=['version'=>1,'envelope'=>$envelope,'inputSha256'=>$inputHash,'previewSourceStatus'=>$preview['sourceStatus']];$mj=self::json($manifest);
             $s=$this->db->prepare('INSERT INTO '.$this->table('fm2_factory_match_runs').'(run_id,scope_key,input_sha256,observed_at_utc,created_at_utc,manifest_json,manifest_sha256)VALUES(?,?,?,?,?,?,?)');$s->execute([$run,$scope,$inputHash,self::sqlTime($input['source']['observedAt']),self::sqlTime($now),$mj,hash('sha256',$mj)]);
             foreach(['source'=>$input['source']['rows'],'targets'=>$input['targets']['objects'],'houses'=>$input['targets']['houses'],'dictionary'=>[$input['dictionary']],'results'=>$preview['objects']]as$kind=>$items)$this->pages($run,$kind,$items);
-            (new MariaDbFactoryNumberProjection($this))->publish($scope,$run,$input,$preview,$now);
+            (MariaDbFactoryNumberProjection::create($this))->publish($scope,$run,$input,$preview,$now);
             $attempt=self::json(['status'=>'published','runId'=>$run,'revision'=>$new,'at'=>$now]);
             $s=$this->db->prepare('INSERT INTO '.$this->table('fm2_factory_match_heads').'(scope_key,revision,run_id,epoch,attempt_json,attempt_sha256)VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE revision=VALUES(revision),run_id=VALUES(run_id),attempt_json=VALUES(attempt_json),attempt_sha256=VALUES(attempt_sha256)');$s->execute([$scope,$new,$run,$epoch,$attempt,hash('sha256',$attempt)]);
             $s=$this->db->prepare('INSERT INTO '.$this->table('fm2_factory_match_rematch').'(scope_key,requested_revision,completed_revision,lease_owner,lease_until_utc)VALUES(?,?,?,NULL,NULL) ON DUPLICATE KEY UPDATE requested_revision=VALUES(requested_revision),completed_revision=VALUES(completed_revision),lease_owner=NULL,lease_until_utc=NULL');$s->execute([$scope,$expected,$expected]);$this->db->commit();return['status'=>'applied','revision'=>$new];
@@ -78,4 +79,10 @@ final class MariaDbFactoryNumberReconciliationStore
     public static function json(mixed$v):string{return json_encode($v,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);}
     public static function uuid():string{$h=bin2hex(random_bytes(16));return substr($h,0,8).'-'.substr($h,8,4).'-4'.substr($h,13,3).'-8'.substr($h,17,3).'-'.substr($h,20,12);}
     public static function sqlTime(string$v):string{return str_replace('T',' ',rtrim($v,'Z'));}
+    public function scopes():array
+    {
+        $rows=$this->rows('SELECT scope_key,revision,run_id FROM '.$this->table('fm2_factory_match_heads').' ORDER BY BINARY scope_key');$scopes=[];
+        foreach($rows as$r){$m=$this->rows('SELECT metadata_json FROM '.$this->table('fm2_factory_projection_meta').' WHERE run_id=?',[$r['run_id']]);$meta=$m===[]?[]:json_decode($m[0]['metadata_json'],true);$scopes[]=['scopeKey'=>$r['scope_key'],'label'=>$meta['label']??'ФКР Москвы','revision'=>(int)$r['revision']];}return['status'=>'ok','scopes'=>$scopes];
+    }
+    public function editableObjectIds(int$actor,array$ids):array{if($ids===[])return[];$ids=array_values(array_unique(array_map('intval',$ids)));$marks=implode(',',array_fill(0,count($ids),'?'));$sql="SELECT DISTINCT c.legacy_installation_object_id object_id FROM `{$this->prefix}fm2_installation_cases`c JOIN `{$this->prefix}fm2_pilot_users`u ON u.user_id=? AND u.status=1 AND BINARY u.activation_state='active' JOIN `{$this->prefix}fm2_pilot_user_roles`ur ON ur.user_id=u.user_id JOIN `{$this->prefix}fm2_pilot_roles`r ON r.role_id=ur.role_id AND r.status=1 JOIN `{$this->prefix}fm2_pilot_role_permissions`rp ON rp.role_id=r.role_id WHERE c.legacy_installation_object_id IN($marks) AND BINARY r.code IN('fkr_operator','manager') AND BINARY rp.permission='objects.details.edit'";$out=[];foreach($this->rows($sql,array_merge([$actor],$ids))as$r)$out[(string)$r['object_id']]=true;return$out;}
 }

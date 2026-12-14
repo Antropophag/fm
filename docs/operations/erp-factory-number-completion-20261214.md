@@ -60,3 +60,15 @@ Authenticated dev smoke: bare URL200/0.516s; поиск0.292s;page2 0.385s;start
 ## Финальный readback
 
 Authenticated HTTPS: status=assigned возвращает448, number=empty2495, startYear2026 309; pageSize100 возвращает100строк, соседние страницы не пересекаются. Source queue47905. Основная страница0.430s; остальные проверки0.199–1.113s. Все4services healthy; readiness ok. Email15 delivered, второе сводное уведомление16 на момент readback pending в durable outbox. Производственные данные не изменялись.
+
+## GitHub CI и границы адаптеров
+
+PR #317 запущен с полным GitHub CI. Первая архитектурная проверка обнаружила SQL вне адаптеров: запросы перенесены в именованные MariaDb adapters, Jobs читает чужие таблицы только через InstallationProcess read adapter; CLI использует общий reader. Composition использует существующий в проекте factory convention. SQL/dependency debt baseline не расширялся.
+
+В реестр public seams добавлены три существовавших метода с явным владельцем InstallationProcess: `FactoryNumberSnapshotPreparation::prepare` — чистое построение входа без записи; `FactoryNumberSnapshotRefresh::prepareCurrent` — чтение полного текущего набора с проверкой его стабильности; `MariaDbFactoryNumberDailyStore::record` — атомарная запись daily attempt и last-success cache, вызываемая daily application. Это регистрация фактических границ, не разрешение новых SQL/DDL исключений. Проверены подготовка входа, refresh и recovery after commit.
+
+Старое ожидание global unknown в address-correction regression приведено к уже реализованному matcher v4: адрес без установленного дома остаётся в source queue и не блокирует все несвязанные дома. Same-house unknown по-прежнему проверяется отдельными safety tests.
+
+Первый полный GitHub run `49354724208`, head `692b2f23af2cc4328822c0d44e76218dde933805`: 30 failed tests (unit 1/166, integration 11/213 и 16/214, e2e 2/85), плюс structural fast; governance прошёл. Полный failed-job и REGRESSION_FAILURE inventory сохранён вне Git в `github-ci-20261214` до correction push. Основная группа — оставшиеся литеральные ожидания43/45 и inventory129/65; обновлены до46/138/66 с независимыми списками таблиц, historical contracts44/45 сохранены. Отдельно исправлены видимость меню без objects.read и обход старой проверки object-details indexes/triggers при обнаружении системного автора. Browser checklist timeout не воспроизвёлся локально на полном production-runtime journey; добавлен stack в failure evidence, сами ожидания и timeout не ослаблены. Root — автор этих bounded CI corrections и проверок.
+
+Перед correction push успешно завершены focused проверки всех затронутых migration/inventory owners, исторического schema45, shared backup/restore, jobs recovery и forward update старых bundles. Производственный browser journey и HTTP/browser сличения прошли локально. Публичные FactoryNumber entry points сохранены thin facades поверх новых SQL adapters, чтобы retained callers не сломались. Полная матрица остаётся за GitHub CI нового head.

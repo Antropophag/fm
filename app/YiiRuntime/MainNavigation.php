@@ -35,7 +35,10 @@ final class MainNavigation
 
         $html = '<nav class="fm2-primary-nav" aria-label="Основная навигация">';
         foreach ($groups as $label => $links) {
-            $permitted = array_values(array_filter($links, static fn(array $link): bool => $link[0] === null || $access->checkAccess($actorId, $link[0])));
+            $permitted = array_values(array_filter($links, static fn(array $link): bool =>
+                ($link[0] === null || $access->checkAccess($actorId, $link[0]))
+                && ($link[0] !== 'erp.factory_number.reconcile' || $access->checkAccess($actorId, 'objects.read'))
+            ));
             if ($permitted === []) {
                 continue;
             }

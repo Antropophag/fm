@@ -279,6 +279,7 @@ async function completeDocuments(ownerPage) {
   } catch (error) {
     output.result = 'FAIL';
     output.failure = error.message;
+    output.failureStack = error.stack;
     try { await ownerPage.screenshot({ path: path.join(artifactRoot, 'failure-page.png'), fullPage: true }); } catch (screenshotError) { output.failureScreenshotError = screenshotError.message; }
     process.exitCode = 1;
   } finally {

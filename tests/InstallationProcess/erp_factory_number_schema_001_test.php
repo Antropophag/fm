@@ -14,7 +14,7 @@ $db=new mysqli(getenv('FMONITOR_TEST_DB_HOST')?:'127.0.0.1',getenv('FMONITOR_TES
 $database='t_factory45_'.bin2hex(random_bytes(6));$db->query("CREATE DATABASE `$database`");$db->select_db($database);$p='s45_';
 $reject=static function(callable $fn,string $label):void{$failed=false;try{$fn();}catch(Throwable){$failed=true;}assertSameValue(true,$failed,$label);};
 try {
-    $catalogue=Catalogue::migrations();assertSameValue(Migration::class,$catalogue[45]??null,'canonical45 registered');assertSameValue(range(1,45),array_keys($catalogue),'complete canonical45');
+    $catalogue=Catalogue::migrations();assertSameValue(Migration::class,$catalogue[45]??null,'canonical45 registered');assertSameValue(range(1,46),array_keys($catalogue),'complete current canonical catalogue');$catalogue=array_slice($catalogue,0,45,true); // This verifier deliberately owns the historical45 schema.
     $pre=array_slice($catalogue,0,44,true);assertSameValue(0,Canonical::run($db,$p,$pre)['exitCode'],'valid compatible44');
     $db->query("INSERT INTO {$p}fm_maintable(id) VALUES(501)");
     assertSameValue(0,Canonical::run($db,$p,$pre)['exitCode'],'established44 allocation replay before snapshot');

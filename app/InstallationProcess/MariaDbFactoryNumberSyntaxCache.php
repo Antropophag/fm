@@ -5,6 +5,7 @@ namespace FMonitor2\InstallationProcess;
 /** Batched append-only cache for deterministic local syntax parsing only. */
 final class MariaDbFactoryNumberSyntaxCache
 {
+    public static function create(\mysqli $db, string $prefix, callable $clock):self{return new self($db,$prefix,$clock);}
     public function __construct(private \mysqli$db,private string$prefix,private mixed$clock)
     {if(preg_match('/^[A-Za-z0-9_]{0,25}$/D',$prefix)!==1)throw new \InvalidArgumentException('INVALID_TABLE_PREFIX');}
     public function load(array$rawAddresses,string$rulesVersion):array

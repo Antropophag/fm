@@ -5,6 +5,7 @@ namespace FMonitor2\InstallationProcess;
 /** Publication builds the read model once; web reads never invoke the matcher. */
 final class MariaDbFactoryNumberProjection
 {
+    public static function create(MariaDbFactoryNumberReconciliationStore $store):self{return new self($store);}
     public function __construct(private MariaDbFactoryNumberReconciliationStore $store) {}
     public function publish(string $scope,string $run,array $input,array $preview,string $now):void
     {

@@ -48,7 +48,7 @@ final class FactoryNumberDailyApplication
     }
     public static function production(\mysqli$db,string$prefix,callable$source,callable$clock,?array$dictionaryEvidence=null):self
     {
-        $store=new MariaDbFactoryNumberDailyStore($db,$prefix);$refresh=new FactoryNumberSnapshotRefresh($db,$prefix,$clock);
+        $store=MariaDbFactoryNumberDailyStore::create($db,$prefix);$refresh=new FactoryNumberSnapshotRefresh($db,$prefix,$clock);
         $prepare=static function(array$input,?array$catalog)use($refresh,$dictionaryEvidence):array{$input=$refresh->prepareCurrent($input,$catalog['orders']??null);if($catalog!==null&&$dictionaryEvidence!==null)$input['dictionary']=(new FactoryNumberDictionaryBuilder())->build($dictionaryEvidence,$catalog['models']);return$input;};
         return new self($store,$source,$prepare,$clock);
     }

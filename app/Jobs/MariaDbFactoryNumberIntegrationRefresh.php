@@ -13,7 +13,7 @@ final readonly class MariaDbFactoryNumberIntegrationRefresh
         JobValues::text($publicationRunId,'/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/Di');
         $session=new MariaDbJobsSession($this->db,$this->prefix);
         return $session->transaction(function()use($session,$publicationRunId):array{
-            $event=$session->rows("SELECT event_id,occurred_at_utc FROM {$session->table('fm2_factory_number_link_events')} WHERE publication_run_id=? AND event_type='auto_assign' ORDER BY event_id DESC LIMIT 1 FOR UPDATE",[$publicationRunId])[0]??null;
+            $event=(new \FMonitor2\InstallationProcess\MariaDbFactoryNumberJobInputs($this->db,$this->prefix))->latestLink($publicationRunId);
             if($event===null)return['status'=>'none','publicationRunId'=>$publicationRunId,'latestEventId'=>null,'created'=>0,'jobs'=>[]];
             $eventId=(int)$event['event_id'];$available=self::utc((string)$event['occurred_at_utc']);$slot=(new \DateTimeImmutable($available))->setTimezone(new \DateTimeZone('Europe/Moscow'))->format('Y-m-d\TH');$jobs=[];$created=0;
             foreach([

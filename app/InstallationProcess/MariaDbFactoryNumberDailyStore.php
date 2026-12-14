@@ -4,9 +4,10 @@ namespace FMonitor2\InstallationProcess;
 
 final class MariaDbFactoryNumberDailyStore
 {
+    public static function create(\mysqli $db, string $prefix):self{return new self($db,$prefix);}
     public readonly MariaDbFactoryNumberReconciliationStore$reconciliation;
     public function __construct(public readonly \mysqli$db,public readonly string$prefix)
-    {FactoryNumberDailySchemaMigration::assertCompatible($db,$prefix);$this->reconciliation=new MariaDbFactoryNumberReconciliationStore($db,$prefix);}
+    {FactoryNumberDailySchemaMigration::assertCompatible($db,$prefix);$this->reconciliation=MariaDbFactoryNumberReconciliationStore::create($db,$prefix);}
     public function cached(string$scope):?array
     {
         $r=$this->rows("SELECT * FROM `{$this->prefix}fm2_factory_daily_state` WHERE scope_key=?",[$scope])[0]??null;if($r===null||$r['source_json']===null)return null;
