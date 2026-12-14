@@ -29,6 +29,7 @@ for path in ('deploy/production/compose.yaml','deploy/runtime/compose.yaml'):
         services=json.loads(result.stdout)['services']
         for service in ('jobs-worker','jobs-scheduler'):
             config=services[service]['environment']
+            assert config.get('FMONITOR_ERP_FACTORY_RUNTIME_CONFIG_FILE') == '/home/fmonitor/.local/state/fmonitor2/factory-number/runtime.json', 'INTENDED_RED persistent factory settings must reach '+service
             for key,value in dict(mail,FMONITOR_PUBLIC_BASE_URL=BASE['FMONITOR_PUBLIC_BASE_URL'],FMONITOR_RUNTIME_ENV='production').items():
                 assert config.get(key)==value, 'INTENDED_RED '+path+' '+service+' does not receive '+key
 print('PASS OPTIONAL-SMTP-001 both Compose schedulers receive blank/full SMTP')

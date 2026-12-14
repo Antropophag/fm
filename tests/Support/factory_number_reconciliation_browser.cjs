@@ -1,6 +1,7 @@
 const [base,cookiesJson,moduleRoot,scope,artifacts]=process.argv.slice(2);
 const {chromium}=require(moduleRoot);
 const fs=require('node:fs');
+const assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try{
@@ -19,7 +20,14 @@ const fs=require('node:fs');
   await page.setViewportSize({width:1440,height:1000});await page.goto(base+path+'&view=source');
   await page.getByText('Исправить прочтение адреса',{exact:true}).first().click();
   const form=page.locator('form[action$="/preview"]').first();
-  await form.getByLabel('Найти дом',{exact:true}).fill('Тестовая');await form.getByRole('button',{name:'Найти дом',exact:true}).click();
+  let releaseHouses;const housesGate=new Promise(resolve=>{releaseHouses=resolve;});
+  await page.route('**/factory-number-reconciliation/houses?*',async route=>{await housesGate;await route.continue();});
+  await form.getByLabel('Найти дом',{exact:true}).fill('Тестовая');
+  const searchButton=form.getByRole('button',{name:'Найти дом',exact:true});await searchButton.click();
+  assert.equal(await form.locator('[data-house-options]').isDisabled(),true,'house selection must wait for the pending search result');
+  assert.equal(await form.getByRole('button',{name:'Показать изменения',exact:true}).isDisabled(),true,'preview cannot submit a pending house search');
+  releaseHouses();
+  await page.waitForFunction(button=>!button.disabled,await searchButton.elementHandle());
   const house=form.getByLabel('Дом ФИАС',{exact:true});
   if(await house.evaluate(n=>n.tagName==='SELECT'))await house.selectOption('house-1');
   else{await house.click();await page.getByRole('option',{name:/Тестовая/}).first().click();}
