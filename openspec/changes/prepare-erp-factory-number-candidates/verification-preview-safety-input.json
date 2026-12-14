@@ -1,0 +1,24 @@
+{
+  "change": "prepare-erp-factory-number-candidates-preview-safety",
+  "planned_paths": [
+    "app/InstallationProcess/FactoryNumberMatchApplication.php",
+    "tests/Support/FactoryNumberPreviewFixture.php",
+    "tests/InstallationProcess/erp_factory_number_preview_safety_001_test.php",
+    ".quality-graph/verification-policy.json",
+    "tools/verification/suites.tsv"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "preview-safety",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "FactoryNumberMatchApplication.preview",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_preview_safety_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_preview_safety_001_test.php": "INTENDED_RED"
+      }
+    }
+  ]
+}

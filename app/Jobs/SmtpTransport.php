@@ -42,6 +42,7 @@ final class SmtpTransport
 
     public function sendTo(array $wire):array
     {
+        if($this->config->testRecipient!==null&&($wire['to']??null)!==$this->config->testRecipient)return['status'=>'permanent','failureCode'=>'RECIPIENT_INELIGIBLE'];
         if(!isset($wire['to'])||!is_string($wire['to'])||filter_var($wire['to'],FILTER_VALIDATE_EMAIL)===false)return['status'=>'permanent','failureCode'=>'RECIPIENT_INELIGIBLE'];
         $bytes=strlen((string)($wire['subject']??'').(string)($wire['html']??'').(string)($wire['text']??''));if($bytes>SmtpConfiguration::MAX_MESSAGE_BYTES)return['status'=>'permanent','failureCode'=>'REPORT_TOO_LARGE'];
         $message=['to'=>$this->config->testRecipient??$wire['to'],'from'=>$this->config->fromAddress,'fromName'=>$this->config->fromName,'subject'=>(string)($wire['subject']??''),'html'=>(string)($wire['html']??''),'text'=>(string)($wire['text']??'')];

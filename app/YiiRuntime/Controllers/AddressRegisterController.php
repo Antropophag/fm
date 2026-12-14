@@ -8,6 +8,7 @@ use FMonitor2\AddressRegister\ColumnPreferences;
 use FMonitor2\AddressRegister\Columns;
 use FMonitor2\AddressRegister\PreferenceConflict;
 use FMonitor2\YiiRuntime\InstallationProcessFactory;
+use FMonitor2\YiiRuntime\SearchSuggestions;
 use Yii;
 use yii\filters\AccessControl;
 use yii\filters\VerbFilter;
@@ -44,6 +45,7 @@ final class AddressRegisterController extends PilotController
                 (string) (getenv('FMONITOR_PROCESS_TABLE_PREFIX') ?: ''),
                 (string) (getenv('FMONITOR_LEGACY_TABLE_PREFIX') ?: ''),
             )->read($actor, $q, $status, $page);
+            if (SearchSuggestions::requested()) return SearchSuggestions::response(mb_strlen($q) < 2 ? [] : SearchSuggestions::objects($register['objects']));
             $preferences = $this->preferences()->read($actor);
             $response = $this->render('@app/app/YiiRuntime/Views/address-register', $register + [
                 'identity' => Yii::$app->user->identity,

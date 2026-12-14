@@ -16,6 +16,6 @@ final class ObjectQueueAssetBundle extends \yii\web\AssetBundle
     {
         parent::init();
         $this->css = [AssetVersion::file('shlz.css'), AssetVersion::file('pilot.css')];
-        $this->js = [AssetVersion::file('navigation.js'),AssetVersion::file('object-queue.js'),AssetVersion::file('inspection-schedule.js')];
+        $this->js = [AssetVersion::file('navigation.js'),AssetVersion::file('object-queue.js'),AssetVersion::file('inspection-schedule.js'),AssetVersion::file('search-suggestions.js')];
     }
 }

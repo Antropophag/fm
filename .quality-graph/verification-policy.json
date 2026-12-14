@@ -30,7 +30,8 @@
         "rapid-pilot/object-queue.js",
         "rapid-pilot/otiz.js",
         "rapid-pilot/pilot.css",
-        "rapid-pilot/preloader.js"
+        "rapid-pilot/preloader.js",
+        "app/YiiRuntime/Assets/search-suggestions.js"
       ],
       "tests": []
     },
@@ -55,7 +56,11 @@
       "patterns": [
         "app/YiiRuntime/Assets/checklist-sw.js",
         "app/YiiRuntime/Assets/checklist.js",
-        "app/YiiRuntime/Assets/control-queue.js"
+        "app/YiiRuntime/Assets/control-queue.js",
+        "app/YiiRuntime/Assets/field-offline*",
+        "app/YiiRuntime/Assets/manifest.webmanifest",
+        "app/YiiRuntime/Assets/pwa-icon-192.png",
+        "app/YiiRuntime/Assets/pwa-icon-512.png"
       ],
       "tests": [
         "tests/Yii2/yii2_inspection_browser_001_test.php"
@@ -164,7 +169,9 @@
         "rapid-pilot/legacy-migration/**",
         "public/**",
         "web/**",
-        "app/YiiRuntime/ReadOnlySession.php"
+        "app/YiiRuntime/ReadOnlySession.php",
+        "app/YiiRuntime/SearchSuggestions.php",
+        "app/YiiRuntime/FactoryNumberReconciliationReturn.php"
       ],
       "tests": []
     },
@@ -251,6 +258,21 @@
       "tests": [
         "tests/InstallationProcess/deadline_transfer_certificate_001_test.php"
       ]
+    },
+    {
+      "name": "erp-reconciliation-ui",
+      "patterns": [
+        "app/YiiRuntime/Assets/factory-number-reconciliation.css",
+        "app/YiiRuntime/Assets/factory-number-reconciliation.js"
+      ],
+      "categories": [
+        "integration",
+        "e2e"
+      ],
+      "tests": [
+        "tests/Yii2/erp_factory_number_reconciliation_001_test.php",
+        "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php"
+      ]
     }
   ],
   "category_argv": {
@@ -315,7 +337,8 @@
         "tests/AddressRegister/column_preferences_001_test.php",
         "tests/Yii2/yii2_address_register_001_test.php",
         "tests/Yii2/yii2_address_register_browser_001_test.php",
-        "tests/Yii2/yii2_main_navigation_001_test.php"
+        "tests/Yii2/yii2_main_navigation_001_test.php",
+        "tests/Yii2/erp_factory_number_reconciliation_001_test.php"
       ],
       "consumers": []
     },
@@ -369,7 +392,8 @@
       "verifiers": [
         "tests/Yii2/yii2_installer_utilization_stage_one_001_test.php",
         "tests/Yii2/yii2_installer_utilization_surfaces_001_test.php",
-        "tests/Yii2/yii2_installer_utilization_browser_001_test.php"
+        "tests/Yii2/yii2_installer_utilization_browser_001_test.php",
+        "tests/Yii2/erp_factory_number_reconciliation_001_test.php"
       ],
       "consumers": [
         "address-register"
@@ -607,13 +631,21 @@
         "app/YiiRuntime/Assets/checklist.js",
         "app/YiiRuntime/Assets/pilot.css",
         "app/YiiRuntime/Views/checklist.php",
-        "app/YiiRuntime/Views/construction-control.php"
+        "app/YiiRuntime/Views/construction-control.php",
+        "app/InspectionEvidence/MariaDbYiiChecklistPhoto.php"
       ],
       "verifiers": [
         "tests/Yii2/yii2_construction_control_active_queue_001_test.php",
         "tests/Yii2/yii2_construction_control_preopening_001_test.php",
         "tests/Yii2/yii2_inspection_browser_001_test.php",
-        "tests/Yii2/yii2_inspection_journey_001_test.php"
+        "tests/Yii2/yii2_inspection_journey_001_test.php",
+        "tests/Yii2/reliable_field_offline_001_test.php",
+        "tests/Yii2/reliable_field_offline_browser_001_test.php",
+        "tests/Yii2/reliable_field_offline_worker_001_test.mjs",
+        "tests/Yii2/reliable_field_offline_recovery_001_test.mjs",
+        "tests/Yii2/yii2_checklist_operation_replay_001_test.php",
+        "tests/Yii2/yii2_checklist_photo_viewing_browser_001_test.php",
+        "tests/Yii2/yii2_construction_control_server_filtering_001_test.php"
       ],
       "consumers": []
     },
@@ -857,7 +889,9 @@
         "tests/Yii2/yii2_object_comments_browser_20261030_test.php",
         "tests/Yii2/yii2_object_comments_lifecycle_20261030_test.php",
         "tests/Yii2/yii2_object_card_001_test.php",
-        "tests/Yii2/yii2_object_details_editing_001_test.php"
+        "tests/Yii2/yii2_object_details_editing_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_fm_edit_invalidation_001_test.php",
+        "tests/Yii2/erp_factory_number_reconciliation_001_test.php"
       ],
       "consumers": [
         "erp-equipment-facts",
@@ -1090,6 +1124,135 @@
         "tests/Yii2/yii2_otiz_decisions_001_test.php"
       ],
       "consumers": []
+    },
+    {
+      "name": "erp-factory-number-reconciliation",
+      "patterns": [
+        "app/InstallationProcess/ErpFactoryNumberCatalogSource.php",
+        "app/InstallationProcess/FactoryNumberMatchApplication.php",
+        "app/Jobs/ErpFactoryNumberCandidateJobHandler.php",
+        "app/YiiRuntime/Controllers/ObjectCardController.php",
+        "app/YiiRuntime/Views/object-card.php",
+        "app/InstallationProcess/FactoryNumberAddressCorrectionApplication.php",
+        "app/InstallationProcess/MariaDbFactoryNumberAddressCorrectionStore.php",
+        "app/InstallationProcess/MariaDbFactoryNumberAddressCorrectionPermissionProvisioning.php",
+        "app/YiiRuntime/Controllers/FactoryNumberReconciliationController.php",
+        "app/YiiRuntime/Views/factory-number-reconciliation.php",
+        "app/InstallationProcess/ProductionFactoryNumberReconciliationFactory.php",
+        "app/InstallationProcess/FactoryNumberCandidatePublicationApplication.php",
+        "app/InstallationProcess/MariaDbFactoryNumberReconciliationStore.php",
+        "app/InstallationProcess/MariaDbFactoryNumberMatchInvalidation.php",
+        "app/YiiRuntime/Views/factory-number-reconciliation-preview.php",
+        "app/YiiRuntime/Views/roles.php",
+        "app/YiiRuntime/Assets/FactoryNumberReconciliationAssetBundle.php",
+        "app/YiiRuntime/Assets/factory-number-reconciliation.css",
+        "app/YiiRuntime/Assets/factory-number-reconciliation.js",
+        "app/YiiRuntime/FactoryNumberReconciliationReturn.php",
+        "app/InstallationProcess/MariaDbErpFactoryNumberCatalogQueries.php",
+        "app/InstallationProcess/FactoryNumberCatalogSnapshot.php",
+        "app/InstallationProcess/FactoryNumberDailyApplication.php",
+        "app/InstallationProcess/FactoryNumberDailySchemaMigration.php",
+        "app/InstallationProcess/FactoryNumberDictionaryBuilder.php",
+        "app/InstallationProcess/FactoryNumberLinkApplication.php",
+        "app/InstallationProcess/FactoryNumberLinkCommand.php",
+        "app/InstallationProcess/FactoryNumberLinkSchemaMigration.php",
+        "app/InstallationProcess/FactoryNumberMoscowScope.php",
+        "app/InstallationProcess/FactoryNumberNotificationSchemaMigration.php",
+        "app/InstallationProcess/FactoryNumberOrderIdentityQualifier.php",
+        "app/InstallationProcess/FactoryNumberProjectionSchemaMigration.php",
+        "app/InstallationProcess/FactoryNumberReconciliationNotificationApplication.php",
+        "app/InstallationProcess/FactoryNumberReconciliationNotificationRenderer.php",
+        "app/InstallationProcess/FactoryNumberRuntimeSchemaMigration.php",
+        "app/InstallationProcess/FactoryNumberSnapshotPreparation.php",
+        "app/InstallationProcess/FactoryNumberSnapshotRefresh.php",
+        "app/InstallationProcess/FactoryNumberTargetValue.php",
+        "app/InstallationProcess/MariaDbFactoryNumberDailyStore.php",
+        "app/InstallationProcess/MariaDbFactoryNumberLinkStore.php",
+        "app/InstallationProcess/MariaDbFactoryNumberProjection.php",
+        "app/InstallationProcess/MariaDbFactoryNumberSyntaxCache.php",
+        "app/InstallationProcess/NativeErpFactoryNumberCatalogSource.php",
+        "app/InstallationProcess/ProductionFactoryNumberLinkFactory.php",
+        "app/Jobs/MariaDbFactoryNumberDailyScheduler.php",
+        "app/Jobs/MariaDbFactoryNumberIntegrationRefresh.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV46.php",
+        "app/YiiRuntime/Commands/FactoryNumberDailyController.php",
+        "bin/fmonitor2-factory-reconciliation.php",
+        "app/InstallationProcess/MariaDbFactoryNumberJobInputs.php",
+        "app/InstallationProcess/MariaDbFactoryNumberNotificationStore.php",
+        "app/InstallationProcess/MariaDbFactoryNumberTargets.php",
+        "app/InstallationProcess/ErpFactoryNumberCatalogQueries.php",
+        "app/InstallationProcess/FactoryNumberMatchInvalidation.php",
+        "app/InstallationProcess/FactoryNumberAddressCorrectionPermissionProvisioning.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/erp_factory_number_candidates_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_address_grammar_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_preview_safety_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_address_correction_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_manual_evidence_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_publication_limits_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_fm_edit_invalidation_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_reconciliation_projection_001_test.php",
+        "tests/Yii2/erp_factory_number_reconciliation_001_test.php",
+        "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php",
+        "tests/IdentityAccess/erp_factory_number_permission_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_address_coverage_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_daily_recovery_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_dictionary_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_entrance_fill_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_link_runtime_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_link_safety_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_notifications_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_order_identity_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_preparation_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_refresh_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_runtime_schema_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_saved_pages_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_schema_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_source_adapter_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_syntax_cache_001_test.php",
+        "tests/Jobs/erp_factory_number_dictionary_configuration_001_test.php",
+        "tests/Jobs/factory_number_integration_refresh_001_test.php",
+        "tests/Runtime/erp_factory_schema44_restore_001_test.php"
+      ],
+      "consumers": [
+        "address-register",
+        "object-details-editing",
+        "durable-background-jobs-runtime",
+        "canonical-migration-frontier",
+        "yii-object-read-presentation",
+        "current-schema-recovery",
+        "erp-equipment-facts"
+      ]
+    },
+    {
+      "name": "address-schema44-compatibility",
+      "patterns": [
+        "app/InstallationProcess/AddressRegisterImportSchemaMigration.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV44.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/address_register_import_schema_001_test.php",
+        "tests/Runtime/erp_factory_schema44_restore_001_test.php"
+      ],
+      "consumers": [
+        "canonical-migration-frontier",
+        "current-schema-recovery"
+      ]
+    },
+    {
+      "name": "factory-reconciliation-schema45",
+      "patterns": [
+        "app/InstallationProcess/FactoryNumberReconciliationSchemaMigration.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV45.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/erp_factory_number_schema_001_test.php"
+      ],
+      "consumers": [
+        "canonical-migration-frontier",
+        "current-schema-recovery"
+      ]
     }
   ],
   "full_argv": [
@@ -1195,7 +1358,12 @@
     "tests/Yii2/yii2_shlz_select_001_test.php": "browser",
     "tests/Yii2/yii2_user_access_001_test.php": "browser",
     "tests/Yii2/yii2_user_access_browser_001_test.php": "browser",
-    "tests/Yii2/yii2_user_access_edges_001_test.php": "browser"
+    "tests/Yii2/yii2_user_access_edges_001_test.php": "browser",
+    "tests/Yii2/yii2_construction_control_server_filtering_001_test.php": "browser",
+    "tests/Yii2/offline_indicator_001_test.php": "browser",
+    "tests/Yii2/object_general_photos_001_test.php": "integration",
+    "tests/Yii2/object_general_photos_browser_001_test.php": "browser",
+    "tests/Yii2/yii2_search_suggestions_001_test.php": "browser"
   },
   "semantic_surfaces": [
     {

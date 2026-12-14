@@ -39,6 +39,7 @@ try {
   await page.locator('[data-dialog-open]').click();
   await page.locator('[data-installer-search]').fill('Монтажник 001');
   await page.waitForResponse(response => response.url().includes('/assignment-order/installers?'));
+  await page.waitForFunction(() => document.querySelector('[data-installer-results]')?.textContent?.includes('текущ'));
   check((await page.locator('[data-installer-results]').textContent()).includes('текущ'), 'picker utilization context');
 
   fs.writeFileSync(config.result, JSON.stringify({passed: true}));

@@ -4,6 +4,19 @@ namespace FMonitor2\InspectionEvidence;
 
 trait MariaDbYiiChecklistRead
 {
+        public function offlineManifest(int $actorId,int $page=1,int $size=50):array
+        {
+            if($page<1||$size<1||$size>50)throw new \OutOfBoundsException();
+            $first=$this->queue($actorId,1,50,'mine','',true);$pages=(int)($first[0]['_pagination']['pages']??1);$rows=$first;
+            for($current=2;$current<=$pages;$current++)$rows=array_merge($rows,$this->queue($actorId,$current,50,'mine','',true));
+            $items=[];
+            foreach($rows as$row){$objectId=(int)$row['id'];$access=$this->access($actorId,$objectId);if(!($access['read']??false)||!($access['assigned']??false))continue;
+                $items[$objectId]=['objectId'=>$objectId,'checklistUrl'=>'/pilot/construction-control/objects/'.$objectId.'/checklist','address'=>(string)$row['address'],'registrationNumber'=>(string)$row['registrationNumber'],'entrance'=>(string)$row['entrance'],'completed'=>(bool)$row['completed']];}
+            ksort($items,SORT_NUMERIC);$items=array_values($items);$total=count($items);$manifestPages=max(1,(int)ceil($total/$size));if($page>$manifestPages)throw new \OutOfBoundsException();
+            $setVersion=hash('sha256',implode(',',array_map(static fn(array$item):string=>(string)$item['objectId'],$items)));
+            return['userId'=>$actorId,'page'=>$page,'pages'=>$manifestPages,'total'=>$total,'setVersion'=>$setVersion,'items'=>array_slice($items,($page-1)*$size,$size)];
+        }
+
         public function access(int $actorId,int $objectId):array
         {
             $case=$this->case($objectId,false);
@@ -76,9 +89,10 @@ trait MariaDbYiiChecklistRead
     $where=[$active];$params=[];
     if(!$includeCompleted)$where[]="NOT $completed";
     if($ownership==='mine'){$where[]="EXISTS(SELECT 1 FROM {$this->t('fm2_control_engineer_assignments')} own WHERE own.installation_case_id=c.id AND own.assignment_sequence=(SELECT MAX(latest.assignment_sequence) FROM {$this->t('fm2_control_engineer_assignments')} latest WHERE latest.installation_case_id=c.id) AND own.engineer_user_id=?)";$params[]=$actorId;}
-    if($query!==''){$escaped=str_replace(['\\','%','_'],['\\\\','\\%','\\_'],mb_strtolower($query));$where[]="(LOWER(COALESCE($address,'')) LIKE ? ESCAPE '\\\\' OR LOWER(COALESCE($registration,'')) LIKE ? ESCAPE '\\\\' OR LOWER(COALESCE(m.zavnumber,'')) LIKE ? ESCAPE '\\\\')";$params[]='%'.$escaped.'%';$params[]='%'.$escaped.'%';$params[]='%'.$escaped.'%';}
     $currentPlans=\FMonitor2\InstallationProcess\MariaDbYiiInspectionPlanning::currentProjectionSql($this->prefix,'?');
-    $from=" FROM {$this->t('fm2_installation_cases')} c JOIN {$this->tLegacy('fm_maintable')} m ON m.id=c.legacy_installation_object_id LEFT JOIN {$this->t('fm2_object_detail_edits')} details ON details.object_id=c.legacy_installation_object_id LEFT JOIN ($currentPlans) inspection_plan ON inspection_plan.installation_case_id=c.id";$predicate=implode(' AND ',$where);$today=(new \DateTimeImmutable($this->now))->setTimezone(new \DateTimeZone('Europe/Moscow'))->format('Y-m-d');array_unshift($params,$today);
+    $from=" FROM {$this->t('fm2_installation_cases')} c JOIN {$this->tLegacy('fm_maintable')} m ON m.id=c.legacy_installation_object_id LEFT JOIN {$this->t('fm2_object_detail_edits')} details ON details.object_id=c.legacy_installation_object_id LEFT JOIN ($currentPlans) inspection_plan ON inspection_plan.installation_case_id=c.id";$today=(new \DateTimeImmutable($this->now))->setTimezone(new \DateTimeZone('Europe/Moscow'))->format('Y-m-d');
+    if($query!==''){$scope=implode(' AND ',$where);$candidates=$this->all("SELECT c.legacy_installation_object_id object_id,$address address,$entrance entrance,$registration registration_number,m.zavnumber factory_number{$from} WHERE $scope ORDER BY c.legacy_installation_object_id",array_merge([$today],$params));$ids=\FMonitor2\AddressRegister\Search::ids(array_map(static fn(array$r):array=>['id'=>(int)$r['object_id'],'address'=>(string)$r['address'],'entrance'=>(string)$r['entrance'],'extra'=>[(string)$r['registration_number'],(string)$r['factory_number']]],$candidates),$query);$where[]='c.legacy_installation_object_id IN('.($ids===[]?'0':implode(',',array_map('intval',$ids))).')';}
+    $predicate=implode(' AND ',$where);array_unshift($params,$today);
     $sql="SELECT c.id case_id,c.process_state,c.legacy_installation_object_id object_id,m.zavnumber order_number,$address address,$entrance entrance,$registration registration_number,e.first_shipment_date,e.full_shipment_date,$hasPtoAct has_pto_act,$hasDeclaration has_declaration,(SELECT MAX(device_time) FROM {$this->t('fm2_checklist_operations')} o WHERE o.installation_case_id=c.id) last_activity_at,inspection_plan.schedule_id inspection_schedule_id,inspection_plan.inspection_date,inspection_plan.inspection_version,inspection_plan.inspection_count,(inspection_plan.inspection_date=?) inspection_today".$from." LEFT JOIN {$this->t('fm2_equipment_fact_current')} e ON e.object_id=c.legacy_installation_object_id WHERE $predicate ORDER BY inspection_today DESC,has_pto_act AND has_declaration,last_activity_at IS NOT NULL,last_activity_at,c.legacy_installation_object_id";
     if((int)($this->one("SELECT MAX(COALESCE(inspection_plan.inspection_count,0)) n".$from." WHERE $predicate",$params)['n']??0)>1)throw new \RuntimeException('Multiple current inspection plans.');
     $total=(int)($this->one("SELECT COUNT(*) n".$from." WHERE $predicate",$params)['n']??0);$offset=($page-1)*$size;

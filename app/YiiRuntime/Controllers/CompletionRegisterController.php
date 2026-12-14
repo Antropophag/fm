@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FMonitor2\YiiRuntime\Controllers;
 
 use FMonitor2\InstallationProcess\MariaDbYiiCompletionRegister;
+use FMonitor2\YiiRuntime\SearchSuggestions;
 use Yii;
 use yii\filters\AccessControl;
 use yii\filters\VerbFilter;
@@ -27,7 +28,8 @@ final class CompletionRegisterController extends PilotController
     public function actionIndex():string|Response
     {
         if(!Yii::$app->canonicalAccess->checkAccess((int)Yii::$app->user->id,'access.administer')||!Yii::$app->canonicalAccess->checkAccess((int)Yii::$app->user->id,'objects.read'))throw new ForbiddenHttpException();
-        try{$model=(new MariaDbYiiCompletionRegister(Yii::$app->db,(string)(getenv('FMONITOR_PROCESS_TABLE_PREFIX')?:''),(string)(getenv('FMONITOR_LEGACY_TABLE_PREFIX')?:'')))->read((int)Yii::$app->user->id,$this->filters());
+        try{$filters=$this->filters();$model=(new MariaDbYiiCompletionRegister(Yii::$app->db,(string)(getenv('FMONITOR_PROCESS_TABLE_PREFIX')?:''),(string)(getenv('FMONITOR_LEGACY_TABLE_PREFIX')?:'')))->read((int)Yii::$app->user->id,$filters);
+            if(SearchSuggestions::requested())return SearchSuggestions::response(mb_strlen($filters['q'])<2?[]:SearchSuggestions::objects($model['rows']));
             return$this->render('@app/app/YiiRuntime/Views/completion-register',$model+['identity'=>Yii::$app->user->identity]);
         }catch(\OutOfRangeException){throw new BadRequestHttpException();}catch(\DomainException){throw new ForbiddenHttpException();}
         catch(\Throwable){$response=Yii::$app->response;$response->statusCode=503;$response->format=Response::FORMAT_RAW;$response->headers->set('Retry-After','60');$response->content="Service unavailable.\n";return$response;}

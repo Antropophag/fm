@@ -4,16 +4,16 @@ $sections=[1=>['Демонтаж старого оборудования',[[28,'
 $enabled=(bool)$access['opened']&&((bool)$access['roleAccess']||(bool)$access['itemComplete']);$legacy=(bool)$access['opened']&&(bool)$access['roleAccess'];$assigned=(bool)$access['opened']&&(bool)$access['assigned'];
 $technicalDocuments=$access['technicalDocuments']??['status'=>'unavailable','links'=>[]];$technicalDocument=$technicalDocuments['status']==='available'?($technicalDocuments['links'][0]??null):null;$orderNumber=$access['orderNumber']??null;
 ViewSupport::begin($this,'Чек-лист объекта № '.$id,$identity);?>
-<div class="fm2-check-page" data-checklist data-user-id="<?= (int)$identity->getId()?>" data-object-id="<?= $id?>" data-csrf="<?=Html::encode($csrf)?>" data-projection="<?=Html::encode(base64_encode(json_encode($projection,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)))?>" data-item-completion-enabled="<?=$enabled?'true':'false'?>" data-legacy-operations-enabled="<?=$legacy?'true':'false'?>" data-assigned-correction-enabled="<?=$assigned?'true':'false'?>" data-photo-revoke-enabled="<?=$assigned&&$access['photoRevoke']?'true':'false'?>" data-enabled="<?=$enabled?'true':'false'?>">
+<div class="fm2-check-page" data-checklist data-field-ready="false" data-user-id="<?= (int)$identity->getId()?>" data-object-id="<?= $id?>" data-csrf="<?=Html::encode($csrf)?>" data-projection="<?=Html::encode(base64_encode(json_encode($projection,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)))?>" data-item-completion-enabled="<?=$enabled?'true':'false'?>" data-legacy-operations-enabled="<?=$legacy?'true':'false'?>" data-assigned-correction-enabled="<?=$assigned?'true':'false'?>" data-photo-revoke-enabled="<?=$assigned&&$access['photoRevoke']?'true':'false'?>" data-enabled="<?=$enabled?'true':'false'?>">
 <header class="fm2-check-hero">
 <div class="fm2-check-topline">
 <a class="fm2-back-link" href="<?=$fromControl?'/pilot/construction-control':'/pilot/objects/'.$id?>">
 <?=$fromControl?'Стройконтроль':'Карточка объекта'?>
 </a>
 <div class="fm2-sync-banner" data-sync-banner role="status">
-<span data-sync-copy>Синхронизировано</span>
+<span class="fm2-sync-dot" aria-hidden="true"></span>
+<span data-sync-copy>Загрузка…</span>
 <progress data-sync-progress max="100" value="0" hidden></progress>
-<button type="button" data-sync-now hidden>Повторить отправку</button>
 </div>
 </div>
 <div class="fm2-check-object">
@@ -110,8 +110,17 @@ ViewSupport::begin($this,'Чек-лист объекта № '.$id,$identity);?>
 </section>
 </div>
 </div>
-<button class="fm2-all-photos" type="button" data-open-gallery>Все фото <span data-photo-total>0</span>
-</button>
+<section class="fm2-general-photos" data-general-photos>
+<span class="fm2-general-photos__label">Фото объекта</span>
+<div class="fm2-general-photos__actions">
+<label class="shlz-button fm2-camera-action">Снять<input type="file" accept="image/*" capture="environment" data-photo-input aria-label="Снять фото объекта"<?=$legacy?'':' disabled'?>>
+</label>
+<label class="fm2-file-action">Выбрать<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-photo-input aria-label="Выбрать фото объекта"<?=$legacy?'':' disabled'?>>
+</label>
+<button class="fm2-all-photos" type="button" data-open-gallery>Все фото <span data-photo-total>0</span></button>
+</div>
+<div class="fm2-photo-strip" data-photo-strip><span class="fm2-photo-empty">Фотографий пока нет</span></div>
+</section>
 <section class="fm2-gallery-page" data-gallery hidden>
 <button type="button" data-close-gallery>К чек-листу</button>
 <div data-gallery-content>
@@ -141,6 +150,9 @@ ViewSupport::begin($this,'Чек-лист объекта № '.$id,$identity);?>
 <div class="shlz-alert fm2-feedback-toast" role="status" data-toast hidden>
 </div>
 </div>
+<script src="/pilot/assets/<?=Html::encode(AssetVersion::file('field-offline-sync.js'))?>" defer></script>
+<script src="/pilot/assets/<?=Html::encode(AssetVersion::file('field-offline-photo.js'))?>" defer></script>
+<script src="/pilot/assets/<?=Html::encode(AssetVersion::file('field-offline.js'))?>" defer></script>
 <script src="/pilot/assets/<?=Html::encode(AssetVersion::file('checklist.js'))?>" defer>
 </script>
 <?php ViewSupport::end($this);

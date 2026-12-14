@@ -1,68 +1,97 @@
-# Текущая цель — полная доставка распоряжений и рекламаций
+# GitHub CI для ERP factory numbers — 14.12.2026
 
-## Активное поручение26.11.2026
-Владелец снял паузу локального показа и явно разрешил все необходимые коммиты, PR/CI corrections, штатный merge и deployment merged-версии на домашний стенд. Цель активна через create_goal. Рабочий delivery worktree: `/Users/antropophag/code/fmonitor-2-simplify-order-local-preview`; navigation read-only. Весь накопленный WIP, включая migrations42/43, входит в поставку. Приведённые ниже паузы — сохранённая история, не текущий запрет. Актуальные source/PR/CI получать через harness state; review records и delivery record сохраняют evidence. Полная локальная suite запрещена; независимые reviews и exact-source CI обязательны.
+Владелец поручил прогнать изменения через GitHub CI до merge PR. Разрешены commit/push ветки и draft PR в Antropophag/fm. Сохранить WIP; полный local make test/verify не запускать. Проверить полный CI на exact PR head; до успешных checks PR остаётся draft. Dev и production в этом этапе не обновлять.
 
-Поручение владельца 25.11.2026: сначала быстро реализовать и показать на локальном стенде компактный норматив и новый процесс распоряжения, до гейтов и полного CI. Это task-specific разрешение на локальный preview; merge, production deploy и GREEN не следуют из него.
+# ERP factory runtime — поставка на dev завершена14.12.2026
 
-Scope и критерии: [ORDER-LOCAL-PREVIEW-001](../../specs/ORDER-LOCAL-PREVIEW-001.md). Root — scope/tests и стенд; отдельный sol/low order_preview_executor — реализация. Только bounded checks. Гейты, независимое final review, матрица полного CI и окончательное обновление соседних контрактов отложены до обратной связи владельца, не одобрены заочно. Предыдущая очередь сохранена в openspec/changes/simplify-order-local-preview/previous-delivery-goal.md.
+Записано448ранее пустых номеров, previous filled numbers и остальные поля сохранены, replay0. Работают daily/source/dictionary/assignment/notification и SQL-проекция.2495оставшихся пустых строк имеют диагностические причины. Подробности и фактические границы: [отчёт](erp-factory-number-completion-20261214.md). Production не изменён; WIP сохранён; commits/push/PR не выполнялись.
 
-Локальный показ выполнен: [delivery record](order-local-preview-20261125.md). Сейчас пауза до отзыва владельца; не начинать CI/merge автоматически. Стенд8094 работает.
+# Уточнение владельца — самостоятельный справочник14.12.2026
 
-Получена обратная связь: дату начала работ выбирать до формирования PDF и переносить в загрузку оригинала. Выполняется bounded correction того же preview; полная интеграция всё ещё не разрешена автоматически.
+После проверки доступных BI данных владелец поручил: «Самому составить справочник». Составляем versioned GUID→значение по доступным точным сохранённым соответствиям, отдельно сохраняем конфликты и основания. Не обучаться на собственных автоматических назначениях. Для остановок допустимо только отдельное поле stops FM, не floors. Прежнее решение о12 выявленных ошибках FM применимо только к тем же exact observations, не к любым новым противоречиям. Новые неопознанные refs и неразличимые единицы остаются для сличения. Source order/unit identity исследуется по первичным строкам заказа, без выдуманного unit UUID.
 
-Уточнение даты начала реализовано и проверено HTTP/PDF + actual browser; снова пауза до ручного отзыва. История проверки — в delivery record.
+# Продолжение ERP factory runtime — 14.12.2026
 
-Новый отзыв владельца: сгруппировать управление составом, шаблоном и оригиналом. Выполняется presentation correction на8094 в том же worktree; root критерии/QA, отдельный executor UI.
+Владелец подтвердил все объекты с пустым заводским номером, включая без даты старта. Capacity/speed обязательны, stops только если указаны в FM. DaData/LLM исключены. Dev разрешён, production запрещён; большой WIP сохранён. Root — спецификации/проверки/SQL projection и интеграция; отдельные sol/low исполнители — source/daily, assignment/lineage, notifications. Gate ceremony не блокирует по owner override ниже.
 
-Группировка экрана завершена и проверена desktop/393px, dirty/save state и реальное скачивание нового PDF. Стенд8094 оставлен для ручного просмотра; пауза до отзыва.
+# Передача для завершения ERP factory numbers — 14.12.2026
 
-По отзыву владельца удалён нормативный блок из шаблона распоряжения; PDF проверен, образецФН312 на8094 переформирован. Пауза до ручного отзыва.
+Перед продолжением обязательно прочитать [актуальный runtime handoff](erp-factory-number-handoff-20261214-runtime.md). [Переходной промпт](erp-factory-number-resume-prompt-20261214-runtime.md). Владелец завершает эту сессию из-за заполненного контекста и поручил передачу для завершения в новой. Сохранены dev и незакоммиченный WIP; далее нужны daily source/job/blank-only assignment/письмо админу, быстрая SQL-проекция таблицы и фильтры. Два продуктовых вопроса ещё не отвечены — не выдавать рекомендации агента за решения владельца. DaData исключена полностью, runtime безLLM; owner override проектных гейтов ниже сохраняется. Production не изменяем.
 
-В шаблон добавлена отдельная колонка фактической даты начала после плановой; выбранная дата26.08 сохранена в актуальном образцеФН312. Проверки PDF/HTML/HTTP passed, пауза до отзыва.
+---
 
-Исправлено форматирование PDF: центр/middle в таблице, пустой официальный номер над приложением, служебныйФН вfooter, естественный поток4→5. ФН312 переформирован и положен вDownloads, пауза до отзыва.
+# Срочная owner-authorized dev выкладка — 14.12.2026
 
-Уточнено единое физическое положениеФН вfooter всех страниц, провереноbbox/render; обновлённый PDF вDownloads. Пауза до отзыва.
+Владелец явно остановил проектные гейты и поручил срочно выложить текущую реализацию на dev/stage fm.antropophag.ru для совместного просмотра. Для этой поставки Gate1–5, harness admission, CI/PR/review ceremony не блокируют реализацию и dev deploy. Сохраняем WIP и данные стенда; navigation read-only. Выполняем только необходимые проверки запуска, доступа, миграции и рабочего экрана. DaData ПОЛНОСТЬЮ отключена; никаких платных запросов/стандартизации, её будут запускать отдельно вручную позже. Production fm.shlz.ru не изменяем. Этот owner override имеет приоритет над прежними ограничениями этого файла и handoff; не обозначаем отложенные gates как GREEN.
 
-Новый отзыв owner: компактная форма на один экран13–15дюймов, без гигантского заголовка. Root scope/QA, отдельный order_preview_executor CSS/view; толькоlocalpreview.
+Уточнение владельца: текущий контур FM — только ФКР Москвы. Явно немосковские адреса1С исключаются из рабочей очереди; неизвестная география остаётся для проверки. Покрытие считаем по объектам FM, не по общероссийскому снимку1С. Московская область не равна Москве.
 
-Компактная форма готова: проверены1366×768,1440×900 и1366×650 с3 монтажниками; вся форма видна. Mobile393px сохранён. Стенд8094 открыт для отзыва; пауза.
+---
 
-Новый отзыв owner: компактно переоформить загрузку оригинала, убрать дубли ФИО, применитьdesign skill. Root критерии/QA, order_preview_executor view/CSS; тот жеlocalpreview.
+# Текущая цель — ERP заводские номера и административное сличение (14.12.2026)
 
-Компактная загрузка/исправление оригинала готова: ФИО один раз, состав слева и файл/реквизиты справа. Проверены1366×650,1440×900 и393×852; owner original сохранён без submit. Стенд8094 открыт, пауза до отзыва.
+Владелец поручил выполнить resume prompt и перейти от сохранённого planning WIP к реализации: сначала актуализировать оба OpenSpec, затем source/candidate pipeline и защищённую local address correction, затем qualified blank-only assignment с integration lineage. Последнее уточнение: вверху административной страницы нужна очередь расхождений FM/1С и неоднозначного оборудования, с обеими сторонами и выделением различий/пропусков для ручного сличения и исправления; не объявлять источник истинным автоматически.
 
-Новый отзыв: сломана вёрстка history ФН312. Root воспроизвёл48px icon-column mismatch; bounded presentation correction original-history.php/CSS выполняет отдельный order_preview_executor. Толькоlocalpreview, данные редакций не меняются.
+Дополнительное явное разрешение владельца14.12: включить совместимую адресную схему44 как техническую зависимость, затем добавить сличение45, без wholesale import UI и без deploy/live writes.
 
-История оригинала исправлена и проверена1366×650/393×852, focusedHTTP PASS. Стенд8094 оставлен наhistoryФН312; пауза до отзыва.
+Dedicated worktree `/Users/antropophag/code/fmonitor-2-erp-factory-number-matching-plan`; navigation read-only. Исходный WIP сохранён вне Git: `/Users/antropophag/.local/share/fmonitor-2/erp-factory-number-research-20261209/resume-20261214-original-wip`, patch SHA256 `0afb48d473092c3a7e05a8951daa3a4c39e3d7fe7510211ead22dff344997b41`. Root specs/tests, отдельный sol/low executor и независимые planner-required reviews. Source/PR/CI только через harness state/prepare. Локально focused checks; полный make test/verify запрещён. Paid benchmark требует exact batch/cap/стоимость и отдельное разрешение; PR/merge/deploy/live auto-write не выполнять без отдельного поручения.1С read-only, оригиналы и история сохраняются.
 
-Owner уточнил: вhistory нужен штатный форматный элемент файла. Выполняется bounded замена ссылки на публичный SHLZ File Row; root scope/QA, отдельный executor view/CSS.
+Handoff: [erp-factory-number-handoff-20261214](erp-factory-number-handoff-20261214.md); новые уточнения владельца и revised OpenSpec имеют приоритет над его прежней planning-only паузой. Предыдущие цели ниже — история, их разрешения не наследуются.
 
-Вhistory использован штатный SHLZ File Row; подтверждено1366×650/393×852. Стенд открыт, пауза до отзыва.
+---
 
-Owner просит понятные подписи: реальный автор загрузки вместо ID, явное действие исправления. Root HTTP regression/scope; отдельный executor query enrichment/view. Толькоpreview.
+# Текущая задача — handoff сличения адресов ФКР и заводских номеров (14.12.2026)
 
-Owner оспорил сам workflow исправления оригинала, ожидает новое распоряжение взамен. Семантические изменения/переименование ссылки приостановлены до уточнения обработки ошибочного скана; независимая правка имени загрузившего продолжается.
+Владелец завершает эту сессию и поручил подготовить передачу для реализации в новой сессии. В этом worktree только planning/handoff; app-код и live данные не менять в рамках текущей задачи. Последний scope: поиск от стандартизованного ФКР-перечня FM, локальное сличение с1С, минимальные расходы DaData, обязательная административная страница с versioned ручной редакцией исходных адресов1С внутри FM.
 
-Owner разрешил заменять ошибочный скан. Выполняется разделение scan-only replacement и NEW_ORDER, защита неизменных реквизитов; root regression/spec, отдельный executor implementation. Всё ещёlocalpreview.
+**При продолжении этой задачи сначала читать [актуальный handoff](erp-factory-number-handoff-20261214.md)**: он содержит последние решения, которые уточняют OpenSpec09.12, источники/доступы без секретов, сохранённый WIP, failed prepare blockers и порядок реализации. [Переходной prompt](erp-factory-number-resume-prompt-20261214.md). Разрешения других задач ниже не наследуются.
 
-Имя загрузившего и scan-only replacement готовы: protected реквизиты, явное новое распоряжение, focusedHTTP/architecture/syntax passed, browser1366×650/393×852. HistoryФН312 открыта; selection сейчасpendingФН314. Пауза до отзыва; гейты/CI отложены.
+---
 
-Новый owner scope: по Desktop screenshot22.52.33 исправить стык actions/pending оригинала в Documents; убрать принятие оригинала из пользовательского языка (только загрузка), пройти весь пользовательский UI/справку на лишнюю техническую диагностику. Диагностика допустима вadmin; meaningful ошибки/несохранённая работа остаются. Root scope/QA, executor implementation, отдельный sol/low read-only copy audit. Localpreview, прежний deferCI.
+# Текущая цель — поисковые подсказки по отзыву 30.11.2026
 
-Очистка usercopy/отступов иadminизоляция диагностики готовы; help обновлён. FocusedHTTP/access/syntax/visualcontracts passed; nativeAX текстыподтвердил, финальнаяпиксельнаяQA ограниченаустаревшимcompositor/noWindowsAvailable. Стенд8094 сохранён, CI/review по-прежнемуотложены; пауза доотзыва.
+Owner поручил прочитать последнее письмо и исправить замечания. Контракт SEARCH-SUGGESTIONS-001: автоподбор в основных поисковых полях. Ксс проверяется по существующему контракту [0,1], без изменения денег/истории. Root — scope/spec/tests; отдельный sol/low executor; независимые planner-required reviews. Worktree fmonitor-2-mikryukova-search-kss, base b8eee46c. Только focused local, exact-source CI; PR допускается поручением исправить. Merge/deploy этим поручением не запрошены. Primary email остаётся вне Git. Предыдущие цели сохранены ниже.
 
-Прямой вход «Новое распоряжение» из Documents готов; при pending — «Продолжить подготовку». Root bounded navigation fix, render smoke3states/lint/diff passed. Пауза до отзыва.
+---
 
-Новый owner screenshot23.28.56: переработать Сроки и готовность, устранить смешение план/факт и висящую кнопку справок. Root scope/visual assessment/mechanical QA, отдельный executor view/scopedCSS. Толькоpresentation/localpreview.
+# Текущая цель — flexible address search
 
-Вкладка Сроки и готовность переработана: План/Факт, отдельный перенос с кнопкой, группыготовности. Nativebrowser1366×768/393×852, render3states, detector/lint/diff passed. Новоеотдельноеокно8094 открыто; пауза доотзыва.
+Поручение владельца 2026-11-27: подобрать готовое решение и интегрировать свободный поиск адреса во всех действующих разделах, включая подъезд. `игорная 10 1 1` означает дом 10, корпус 1, подъезд 1. Scope: поиск и его проекции; без изменения адресных фактов, финансовых расчётов, прав или финансовой логики. Владелец дополнительно поручил автономно довести PR до merge в main и обновить домашний стенд; ориентироваться на качественный общий поиск и best practices, а не подгонять правила под примеры.
 
-26.11.2026: активная задача — рекламации оборудования, номер+дни, несколько наобъект. Owner явно подтвердил сумму дней СВЕРХ даты справки, иначе сверхнорматива. Spec RECLAMATION-DELAY-001; root tests/scope, отдельные sol/low storageUI иfinance исполнители. RED unit/owner записаны; service403 прервал выполнение, owner resume/продолжи возобновил. Старые расчёты не переписываются. Тотжеlocalpreview; Gate3/final review/fullCI доpublication остаютсяотложенными.
+Работа ведётся в выделенном worktree `fmonitor-2-flexible-address-search`, base `701617e03d97abe5529207f7fa1995f3996e27e6`. Root — спецификация/тесты; отдельный gpt-5.6-sol/low executor — реализация; независимый gpt-5.6-sol/low reviewer — planner-required review. Локально только bounded focused checks; полный `make test`/`make verify` запрещён. CI — выбранный planner consumer для точного source. Разрешены PR, normal protected merge и домашний deploy после проверок с сохранением данных. Предыдущие поручения ниже сохранены как история.
 
-Рекламации реализованы и показаны на8094: несколько номеров/дней, сумма поверх справки/норматива, финансовые snapshots сохранены. Focused ledger/HTTP/math/native inputs/freshness/workbook/training checks PASS; advisory review без подтверждённых блокеров, native desktop/393px проверен. Миграция43 применена только локальной копии. Пауза до отзыва; formal Gate3/final/CI и прежний harness protected-owner blocker остаются незавершёнными.
+## Предыдущая цель — offline UI и общие фото объекта
 
-## Новое поручение владельца — полная доставка в новой сессии
-26.11.2026 владелец поручил оформить все накопленные правки этой сессии в PR, провести через CI до merge и выложить на домашний стенд, установить цель и работать автономно до завершения. Исполнение начать в новой сессии; текущая готовит только handoff. Прежняя пауза до разрешения CI/merge снята, но обязательные Gate3/final review, защита ветки, корректное ownership и запрет локальных полных make test/verify сохраняются.
-Продолжать существующее worktree `/Users/antropophag/code/fmonitor-2-simplify-order-local-preview`, branch `codex/simplify-order-local-preview`, сохранить весь tracked/untracked WIP. Детальный переходной контекст: `/Users/antropophag/.local/share/fmonitor-2/order-local-preview-20261125/handoff-next-session.md`. Новая сессия должна создать goal и довести PR/CI/merge/home deployment до проверенного результата без повторного общего запроса разрешения.
+27.11.2026 owner явно поручил оформить ВСЕ изменения текущей сессии до merge в main и выложить на домашний стенд. Прежний запрет PR/пауза local preview СНЯТЫ; обязательные независимые reviews, CI и запрет full local make test/verify сохраняются. Scope: компактные truthful offline/sync statuses, удаление custom install/manual sync UI, same-origin manifest CSP fix, общие фото текущего объекта.
+
+Зависимость PR312 (838d935a) имеет exact-source CI SUCCESS; отдельный address import PR307 не входит в текущий PR и не merged по умолчанию. Home schema44/address runtime сохраняется при отдельной совместимой home assembly после merge нашей ветки. Текущий delivery worktree `/Users/antropophag/code/fmonitor-2-offline-minimal-main`, branch codex/offline-minimal-main, base838d935a. Session delta перенесён cleanly; home-based preview/WIP сохранён в прежней копии и `/tmp/fm-offline-home-wip-transfer`.
+
+# Локальный preview — общие фото текущего объекта
+
+Owner27.11.2026 поручил общие фото текущего лифта, кнопки снизу у «Все фото»; scope уточнён ответом «К текущему объекту целиком». Change `add-object-general-photos`, контракт OBJECT-GENERAL-PHOTOS-001. Root specs/tests/preview; отдельные sol/low executors, reviews/CI pending по текущему local-preview разрешению. Не публиковать PR до согласования. Предыдущий WIP/цели сохраняются ниже.
+
+# Локальный визуальный preview — до согласования
+
+Новый owner scope: минимализм чек-листа, убрать routine saved-actions портянку, объяснить номер заказа над процентами. Контракт CHECKLIST-MINIMAL-001 в текущем delivery record. Root tests/preview, отдельный executor implementation; остаёмся local preview без PR.
+
+Последний отзыв: компактная группа справа «Доступно оффлайн: N объектов» + точка рядом. Count из фактической offline preparation, без раскрытия/кнопок. Цвета: подготовка синий, ready зелёный, partial янтарный, error красный.
+
+27.11.2026 пользователь явно поручил сначала сверстать локально и открыть в браузере; НЕ начинать публикацию PR до согласования вёрстки. Это task-specific preview authorization; formal gates/CI остаются отложенными, не approved. Scope/status ниже сохраняются.
+
+# Текущая цель — компактная офлайн-индикация
+
+Поручение владельца27.11.2026: уменьшить индикатор, убрать кнопку установки, исправить установку через браузер. Контракт и authorship: [delivery record](compact-offline-indicator-20261127.md). Worktree `/Users/antropophag/code/fmonitor-2-compact-offline-indicator`; base bfe88ccd. Root spec/tests, отдельный executor, независимые planner-required reviews. Только bounded local checks, full suite через exact-source CI. Прежняя цель сохранена ниже как история.
+
+---
+
+# Домашняя сборка надёжной оффлайн-работы —27.11.2026
+
+Владелец разрешил любые необходимые тесты на домашнем fmonitor.antropophag.ru. Сборка сохраняет действующий address-register/schema44 runtime `f6f67aeb533f8c7b688a8d904eb7a54b688bafe9` и добавляет независимо проверенный feature `838d935af4da76d93eb7900b1416b8eec457f13a`. Ожидаются ровно два этих родителя, без новых бизнес-изменений. Корпоративный периметр, main/PR merge, реальные imports/paid providers и downgrade не входят.
+
+Рабочая копия: `/Users/antropophag/code/fmonitor-2-reliable-field-offline-home-release`; navigation read-only. Полная прежняя домашняя цель сохранена в `openspec/changes/reliable-field-offline/home-previous-delivery-goal.md`, feature goal — в родительском commit. Предыдущие подготовленные home worktrees/ветки остаются нетронутыми.
+
+Контракт `specs/RELIABLE-FIELD-OFFLINE-001.md`, основной verification-input и отдельный read-order RED lineage сохранены. Root проверяет точное сохранение address/feature paths и сборку; независимый sol/low reviewer проверяет весь candidate и новый operator binding. Тяжёлые browser consumers выполняются последовательно; локальный полный make test/verify запрещён. Source/CI читать через harness state; обе новые exact-source CI обязательны до выкладки.
+
+Домашний runtime не остановлен и не изменён. Перед deploy обязательны новый review binding с точными parents/CI/helper hashes, свежий read-only preflight, reviewed schema44 operator, backup и сохранение всех таблиц/истории. Hardware Android/FortiClient/iPhone остаётся UNKNOWN. Impeccable обновляется отдельной задачей.
+
+Независимый final assembly review APPROVED: source4a8a1778, package20261127T130845Z-faa6f51a02;14/14 focused GREEN,140 address +69 feature paths сохранены точно. Initial missing dependencies исправлены locked Composer install без source/lock changes, failed setup evidence сохранено. Следующий шаг — exact two-parent commit/home CI и новый operator binding; live contour по-прежнему не менялся.

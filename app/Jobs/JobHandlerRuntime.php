@@ -10,6 +10,13 @@ final class JobHandlerRuntime
 {
     public static function handle(array $job, ?JobsRuntimeConfiguration $config, ?callable $documentSync=null,?callable $emailSender=null): array
     {
+        if($job['jobType']==='erp.factory-number.reconcile'){
+            try{$result=\FMonitor2\YiiRuntime\Commands\FactoryNumberDailyController::runJob($job,$config);}
+            catch(\Throwable){return['status'=>'retryable','failureCode'=>'ERP_FACTORY_NUMBER_RECONCILIATION_FAILED'];}
+            if(in_array($result['status']??null,['published','replayed','unchanged'],true))return['status'=>'completed','result'=>['outcome'=>$result['status'],'revision'=>(int)($result['revision']??0),'assigned'=>(int)($result['assigned']??0),'notified'=>(int)($result['notified']??0)]];
+            if(($result['status']??null)==='invalid')return['status'=>'permanent','failureCode'=>'CONFIGURATION_INVALID'];
+            return['status'=>'retryable','failureCode'=>'ERP_FACTORY_NUMBER_RECONCILIATION_FAILED'];
+        }
         if($job['jobType']==='installer-utilization.capture')return InstallerUtilizationCaptureJobHandler::handle($job,$config,$documentSync);
         if ($job['jobType'] === 'erp.equipment-facts.sync') {
             try { $result=$documentSync===null?\FMonitor2\YiiRuntime\Commands\ErpEquipmentFactsSyncController::runJob($config):$documentSync(); }
@@ -82,6 +89,11 @@ final class JobHandlerRuntime
                     $connection=new \yii\db\Connection(['dsn'=>'mysql:host='.$config->value('FMONITOR_DB_HOST').';port='.$config->port().';dbname='.$config->value('FMONITOR_DB_NAME'),'username'=>$config->value('FMONITOR_DB_USER'),'password'=>$config->value('FMONITOR_DB_PASSWORD'),'charset'=>'utf8mb4']);
                     $owner=new \FMonitor2\IdentityAccess\YiiUserAccess(['db'=>$connection,'tablePrefix'=>$config->prefix()]);
                     return self::mapEmailTransportOutcome($owner->deliverPasswordReset((string)$intent['data']['requestId'],$transport->sendTo(...)));
+                }
+                if($intent['channel']==='email'&&$intent['template']==='factory-reconciliation-problems'&&$intent['version']===1){
+                    $data=$intent['data'];$email=$data['recipientEmail']??null;
+                    if(!is_string($email)||filter_var($email,FILTER_VALIDATE_EMAIL)===false)return['status'=>'permanent','failureCode'=>'RECIPIENT_INVALID'];
+                    return self::mapEmailTransportOutcome($transport->sendTo(['to'=>$email,'subject'=>$data['subject']??'','html'=>$data['html']??'','text'=>$data['text']??'']));
                 }
                 if ($intent['channel']!=='email'||$intent['template']!=='weekly-fkr-report') return ['status'=>'permanent','failureCode'=>'TRANSPORT_REJECTED'];
                 return self::mapEmailTransportOutcome($transport->send($intent['data']));

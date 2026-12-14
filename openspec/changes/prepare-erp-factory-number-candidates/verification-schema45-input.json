@@ -1,0 +1,28 @@
+{
+  "change": "prepare-erp-factory-number-candidates-schema45",
+  "planned_paths": [
+    "app/InstallationProcess/FactoryNumberReconciliationSchemaMigration.php",
+    "app/RuntimeRestore/RuntimeRecoverySchemaV45.php",
+    "app/InstallationProcess/ProductionPilotMigrationCatalogue.php",
+    "app/Runtime/MariaDbRuntimeReadiness.php",
+    "app/RuntimeRestore/RuntimeRecovery.php",
+    "tests/Support/FactoryNumberSchema45Contract.php",
+    "tests/InstallationProcess/erp_factory_number_schema_001_test.php",
+    ".quality-graph/verification-policy.json",
+    "tools/verification/suites.tsv"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "schema45",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "FactoryNumberReconciliationSchemaMigration.apply/assertCompatible",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_schema_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_schema_001_test.php": "INTENDED_RED"
+      }
+    }
+  ]
+}
