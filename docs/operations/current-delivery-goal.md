@@ -1,3 +1,7 @@
+# Завершение production-активации15.12.2026
+
+После GitLab MR!4/pipeline1100 владелец потребовал рабочий запуск функции, а не только поставку кода. Исправить постоянное подключение Jobs settings, подготовить production source/targets, включить daily/blank assignment/owner notification и проверить первый job. Использовать уже согласованные продуктовые правила; дополнительное подтверждение не требуется. [Контракт и проверки](erp-factory-production-activation.md).
+
 # GitHub CI для ERP factory numbers — 14.12.2026
 
 Владелец поручил прогнать изменения через GitHub CI до merge PR. Разрешены commit/push ветки и draft PR в Antropophag/fm. Сохранить WIP; полный local make test/verify не запускать. Проверить полный CI на exact PR head; до успешных checks PR остаётся draft. Dev и production в этом этапе не обновлять.

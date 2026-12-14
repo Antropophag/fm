@@ -1,0 +1,43 @@
+{
+  "change": "erp-factory-production-activation",
+  "planned_paths": [
+    "app/Jobs/JobsRuntimeConfiguration.php",
+    "deploy/production/compose.yaml",
+    "deploy/runtime/compose.yaml",
+    "tests/Jobs/erp_factory_number_dictionary_configuration_001_test.php",
+    "tests/Deployment/optional_smtp_compose_001_test.py",
+    "docs/operations/erp-factory-production-activation.md",
+    "docs/operations/current-delivery-goal.md",
+    "tools/delivery/compose.runtime.yaml.in",
+    "app/YiiRuntime/Assets/factory-number-reconciliation.js",
+    "tests/Support/factory_number_reconciliation_browser.cjs"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "ERP-FACTORY-PRODUCTION-ACTIVATION-001",
+      "acceptance_id": "persistent-jobs-configuration",
+      "spec_path": "docs/operations/erp-factory-production-activation.md",
+      "seam": "JobsRuntimeConfiguration.fromEnvironment and production Compose",
+      "tests": [
+        "tests/Jobs/erp_factory_number_dictionary_configuration_001_test.php",
+        "tests/Deployment/optional_smtp_compose_001_test.py"
+      ],
+      "gate3_expected": {
+        "tests/Jobs/erp_factory_number_dictionary_configuration_001_test.php": "INTENDED_RED",
+        "tests/Deployment/optional_smtp_compose_001_test.py": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-PRODUCTION-ACTIVATION-001",
+      "acceptance_id": "pending-house-search-cannot-reset-selection",
+      "spec_path": "docs/operations/erp-factory-production-activation.md",
+      "seam": "Administrative source address correction browser form",
+      "tests": [
+        "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php": "INTENDED_RED"
+      }
+    }
+  ]
+}
