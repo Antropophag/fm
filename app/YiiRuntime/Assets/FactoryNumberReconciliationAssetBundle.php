@@ -1,0 +1,3 @@
+<?php
+declare(strict_types=1);namespace FMonitor2\YiiRuntime\Assets;
+final class FactoryNumberReconciliationAssetBundle extends \yii\web\AssetBundle{public $sourcePath=null;public $basePath='@app/app/YiiRuntime/Assets';public $baseUrl='/pilot/assets';public $css=['factory-number-reconciliation.css'];public $js=['factory-number-reconciliation.js'];public $depends=[ShellAssetBundle::class];public $jsOptions=['position'=>\yii\web\View::POS_END,'type'=>'module'];public function init():void{parent::init();$this->css=[AssetVersion::file('factory-number-reconciliation.css')];$this->js=[AssetVersion::file('factory-number-reconciliation.js')];}}

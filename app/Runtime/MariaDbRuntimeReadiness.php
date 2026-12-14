@@ -85,6 +85,9 @@ final class MariaDbRuntimeReadiness
                 Schema\AssignmentOrderIdentityRegistryDefinitionSchemaMigration::RECEIPTS] as $table) {
                 if (!Schema\MariaDbAssignmentOrderIdentityRegistryCatalog::compatible($connection, $prefix, $table, $collation)) throw new \RuntimeException();
             }
+            Schema\AddressRegisterImportSchemaMigration::assertCompatible($connection, $prefix);
+            Schema\FactoryNumberReconciliationSchemaMigration::assertCompatible($connection, $prefix);
+            Schema\FactoryNumberRuntimeSchemaMigration::assertCompatible($connection, $prefix);
         } catch (\Throwable) {
             throw new \RuntimeException('SCHEMA_NOT_READY');
         }

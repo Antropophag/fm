@@ -410,6 +410,9 @@
     "app/InstallationProcess/YiiInspectionPlanning.php::cancelInspectionPlan",
     "app/InstallationProcess/YiiInspectionPlanning.php::createInspectionPlan",
     "app/InstallationProcess/YiiInspectionPlanning.php::rescheduleInspectionPlan",
-    "app/InstallationProcess/YiiInspectionPlanning.php::scheduleInspection"
+    "app/InstallationProcess/YiiInspectionPlanning.php::scheduleInspection",
+    "app/InstallationProcess/FactoryNumberSnapshotPreparation.php::prepare",
+    "app/InstallationProcess/FactoryNumberSnapshotRefresh.php::prepareCurrent",
+    "app/InstallationProcess/MariaDbFactoryNumberDailyStore.php::record"
   ]
 }

@@ -1,0 +1,88 @@
+{
+  "change": "prepare-erp-factory-number-candidates-preview-and-schema44",
+  "planned_paths": [
+    ".quality-graph/verification-policy.json",
+    "app/InstallationProcess/AddressRegisterImportSchemaMigration.php",
+    "app/InstallationProcess/FactoryNumberMatchApplication.php",
+    "app/InstallationProcess/ProductionPilotMigrationCatalogue.php",
+    "app/Runtime/MariaDbRuntimeReadiness.php",
+    "app/RuntimeRestore/RuntimeRecovery.php",
+    "app/RuntimeRestore/RuntimeRecoverySchemaV44.php",
+    "tests/InstallationProcess/address_register_import_schema_001_test.php",
+    "tests/InstallationProcess/erp_factory_number_address_grammar_001_test.php",
+    "tests/InstallationProcess/erp_factory_number_candidates_001_test.php",
+    "tests/Runtime/runtime_readiness_load_001_test.php",
+    "tests/Runtime/runtime_recovery_001_test.php",
+    "tests/Runtime/runtime_recovery_forward_update_001_test.php",
+    "tests/Support/AddressRegisterPredecessorFixture.php",
+    "tests/Support/CurrentProductionSchemaContract.php",
+    "tests/Support/FactoryNumberPreviewFixture.php",
+    "tools/verification/suites.tsv",
+    "tests/Support/AddressSchema44PreservationFixture.php",
+    "tests/Runtime/erp_factory_schema44_restore_001_test.php"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "local-preview-source-house-equipment-and-discrepancy-matrix",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "FactoryNumberMatchApplication.preview (pure snapshot prerequisite)",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_candidates_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_candidates_001_test.php": "GREEN"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "observed-postal-grammar-and-conservative-geography",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "FactoryNumberMatchApplication.preview",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_address_grammar_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_address_grammar_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "preserve-established-address-schema-before-reconciliation-storage",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "CanonicalMigrationApplication.run + AddressRegisterImportSchemaMigration.apply/assertCompatible",
+      "tests": [
+        "tests/InstallationProcess/address_register_import_schema_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/address_register_import_schema_001_test.php": "GREEN"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "schema44-readiness-backup-and-restore-preservation",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "RuntimeRecovery.run backup/restore and runtime readiness",
+      "tests": [
+        "tests/Runtime/erp_factory_schema44_restore_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Runtime/erp_factory_schema44_restore_001_test.php": "GREEN"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "preserved-readiness-and-forward-recovery-regressions",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "Existing runtime startup and exact-old-image restore then canonical forward migration",
+      "tests": [
+        "tests/Runtime/runtime_readiness_load_001_test.php",
+        "tests/Runtime/runtime_recovery_forward_update_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Runtime/runtime_readiness_load_001_test.php": "GREEN",
+        "tests/Runtime/runtime_recovery_forward_update_001_test.php": "GREEN"
+      }
+    }
+  ]
+}

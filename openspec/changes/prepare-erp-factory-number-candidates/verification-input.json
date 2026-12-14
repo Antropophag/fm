@@ -1,0 +1,133 @@
+{
+  "change": "prepare-erp-factory-number-candidates",
+  "planned_paths": [
+    ".quality-graph/verification-policy.json",
+    "tools/verification/suites.tsv",
+    "app/InstallationProcess/ErpFactoryNumberCatalogSource.php",
+    "app/InstallationProcess/FactoryNumberMatchApplication.php",
+    "app/InstallationProcess/FactoryNumberReconciliationSchemaMigration.php",
+    "app/Jobs/ErpFactoryNumberCandidateJobHandler.php",
+    "app/Jobs/JobsRuntimeCommand.php",
+    "app/Jobs/JobsSchedulerProcess.php",
+    "app/InstallationProcess/ProductionPilotMigrationCatalogue.php",
+    "app/YiiRuntime/Controllers/ObjectCardController.php",
+    "app/YiiRuntime/Views/object-card.php",
+    "tests/InstallationProcess/erp_factory_number_candidates_001_test.php",
+    "tests/Jobs/erp_factory_number_candidate_nightly_001_test.php",
+    "tests/Runtime/erp_factory_number_candidate_restore_001_test.php",
+    "tests/Yii2/erp_factory_number_candidate_diagnostics_001_test.php",
+    "app/InstallationProcess/FactoryNumberAddressCorrectionApplication.php",
+    "app/InstallationProcess/MariaDbFactoryNumberAddressCorrectionStore.php",
+    "app/InstallationProcess/FactoryNumberAddressCorrectionPermissionProvisioning.php",
+    "app/YiiRuntime/Controllers/FactoryNumberReconciliationController.php",
+    "app/YiiRuntime/Views/factory-number-reconciliation.php",
+    "tests/InstallationProcess/erp_factory_number_address_correction_001_test.php",
+    "tests/InstallationProcess/erp_factory_number_catalog_001_test.php",
+    "tests/Yii2/erp_factory_number_reconciliation_001_test.php",
+    "tests/InstallationProcess/erp_factory_number_economy_001_test.php",
+    "app/InstallationProcess/ProductionFactoryNumberReconciliationFactory.php",
+    "app/InstallationProcess/FactoryNumberCandidatePublicationApplication.php",
+    "app/InstallationProcess/MariaDbFactoryNumberReconciliationStore.php",
+    "tests/InstallationProcess/erp_factory_number_manual_evidence_001_test.php",
+    "app/RuntimeRestore/RuntimeRecoverySchemaV45.php",
+    "tests/InstallationProcess/erp_factory_number_schema_001_test.php"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "source-house-equipment-preview-matrix",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "FactoryNumberMatchApplication.preview",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_candidates_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_candidates_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "source-catalog-and-offline-house-evidence",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "ErpFactoryNumberCatalogSource and exact target evidence join",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_catalog_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_catalog_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "atomic-publication-and-schema-restore",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "FactoryNumberCandidatePublicationApplication.publish and canonical migration/restore",
+      "tests": [
+        "tests/Runtime/erp_factory_number_candidate_restore_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Runtime/erp_factory_number_candidate_restore_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "scoped-diagnostics-and-publication-authority",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "Object diagnostics and internal producer boundary",
+      "tests": [
+        "tests/Yii2/erp_factory_number_candidate_diagnostics_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/erp_factory_number_candidate_diagnostics_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "discrepancy-priority-and-owning-system-workflow",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "Administrative reconciliation list filtering/paging/return path",
+      "tests": [
+        "tests/Yii2/erp_factory_number_reconciliation_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/erp_factory_number_reconciliation_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "versioned-correction-and-alias-concurrency",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "FactoryNumberAddressCorrectionApplication.preview/execute",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_address_correction_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_address_correction_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "paid-cache-admission-and-recovery",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "Deduplicated fallback plan/reserve/receipt/recover",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_economy_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_economy_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "nightly-publication-and-reconsideration",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "Candidate job complete snapshot/local rematch/recovery",
+      "tests": [
+        "tests/Jobs/erp_factory_number_candidate_nightly_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Jobs/erp_factory_number_candidate_nightly_001_test.php": "INTENDED_RED"
+      }
+    }
+  ]
+}

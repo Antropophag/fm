@@ -129,6 +129,7 @@ final class ObjectCardController extends PreopeningController
                 'canCorrectDeclaration' => $card['completionCorrectable'] && $identityStore->grants($actor, 'installation.completion.declaration.correct'),
                 'today' => (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Moscow')))->format('Y-m-d'),
                 'csrf' => $csrf,
+                'reconciliationReturn' => $this->reconciliationFields(Yii::$app->request->get()),
                 'completionFormState' => $this->completionFormState,
             ]);
         } catch (\DomainException) {
@@ -170,15 +171,22 @@ final class ObjectCardController extends PreopeningController
         $id=$this->canonicalId($id);if($id===null)return$this->status(404);if(!$this->cap('objects.read'))return$this->status(403);
         if(preg_match('~^application/x-www-form-urlencoded(?:\s*;\s*charset=utf-8)?$~iD',(string)Yii::$app->request->contentType)!==1)return$this->status(415);
         $body=Yii::$app->request->rawBody;if(strlen($body)>32768)return$this->status(413);$wireKeys=[];foreach(explode('&',$body)as$pair){$key=rawurldecode(str_replace('+',' ',explode('=',$pair,2)[0]));if($key===''||str_contains($key,'[')||isset($wireKeys[$key]))return$this->status(400);$wireKeys[$key]=true;}parse_str($body,$fields);if(!Yii::$app->request->validateCsrfToken((string)($fields['_csrf']??'')))return$this->status(400);
-        $meta=['_csrf','requestId','expectedRevision'];$patch=array_diff_key($fields,array_flip($meta));foreach(['floors','weight','speed','pittype','pitmaterial','lift_type','paired']as$key)if(($patch[$key]??null)==='')unset($patch[$key]);if(array_diff($meta,array_keys($fields))!==[])return$this->status(400);
+        $returnKeys=['reconcileScope','reconcileView','reconcileQ','reconcileStatus','reconcileProgram','reconcilePage','reconcilePageSize'];$meta=['_csrf','requestId','expectedRevision',...$returnKeys];$patch=array_diff_key($fields,array_flip($meta));foreach(['floors','weight','speed','pittype','pitmaterial','lift_type','paired']as$key)if(($patch[$key]??null)==='')unset($patch[$key]);if(array_diff(['_csrf','requestId','expectedRevision'],array_keys($fields))!==[])return$this->status(400);
         $commentOnly=count($fields)===4&&array_diff(array_keys($fields),['_csrf','requestId','expectedRevision','comment'])===[];
         try{$expected=filter_var($fields['expectedRevision'],FILTER_VALIDATE_INT,['options'=>['min_range'=>0]]);if($expected===false)throw new \InvalidArgumentException();$registry=new ObjectDetailsFieldRegistry();$definitions=$registry->definitions();$errors=[];foreach($patch as$field=>$value){try{$registry->normalizePatch([$field=>$value]);}catch(\InvalidArgumentException){$errors[isset($definitions[$field])?$field:'_form']=$field==='comment'?'Введите не более 2000 символов без служебных знаков.':'Некорректное значение. Проверьте поле.';}}if($errors!==[])return$commentOnly?$this->commentValidation($id,(string)($patch['comment']??''),$errors['comment']??$errors['_form'],422):$this->detailsValidation($id,$patch,$errors);$command=new ObjectDetailsEditCommand((string)$fields['requestId'],$id,$this->actor(),(int)$expected,$patch);
             $resources=new PreopeningResources(Yii::$app->db);try{$result=$resources->editObjectDetails($command);}finally{$resources->close();}
         }catch(\InvalidArgumentException){return$this->status(400);}catch(\Throwable){return$this->status(503,true);}
         if($commentOnly)return match($result['status']){'applied','replayed','noop'=>$this->redirect303('/pilot/objects/'.$id.'#object-comment'),'invalid'=>$this->commentValidation($id,(string)($patch['comment']??''),'Проверьте введённый комментарий.',422),'rejected'=>$this->status(403),'conflict'=>$this->commentValidation($id,(string)($patch['comment']??''),'Данные объекта изменились. Сверьте текущий комментарий и повторите сохранение.',409),default=>$this->status(503,true)};
-        return match($result['status']){'applied','replayed','noop'=>$this->redirect303('/pilot/objects/'.$id.'#history'),'invalid'=>$this->detailsValidation($id,$patch,['_form'=>'Проверьте введённые значения.']),'rejected'=>$this->status(403),'conflict'=>$this->status(409),default=>$this->status(503,true)};
+        $return=$this->reconciliationReturn($id,$fields);return match($result['status']){'applied','replayed','noop'=>$this->redirect303($return??'/pilot/objects/'.$id.'#history'),'invalid'=>$this->detailsValidation($id,$patch,['_form'=>'Проверьте введённые значения.']),'rejected'=>$this->status(403),'conflict'=>$this->status(409),default=>$this->status(503,true)};
     }
     public function actionDetailsMethod(string$id):Response{return$this->canonicalId($id)===null?$this->status(404):$this->methodNotAllowed('POST');}
+
+    private function reconciliationReturn(int$id,array$fields):?string
+    {
+        $fields=$this->reconciliationFields($fields);if($fields===null)return null;
+        $query=['scope'=>$fields['reconcileScope'],'view'=>$fields['reconcileView'],'q'=>$fields['reconcileQ'],'status'=>$fields['reconcileStatus'],'program'=>$fields['reconcileProgram'],'page'=>$fields['reconcilePage'],'pageSize'=>$fields['reconcilePageSize']];return'/pilot/admin/factory-number-reconciliation?'.http_build_query($query,'','&',PHP_QUERY_RFC3986).'#object-'.$id;
+    }
+    private function reconciliationFields(array$fields):?array{foreach(['reconcileScope','reconcileView','reconcileQ','reconcileStatus','reconcileProgram','reconcilePage','reconcilePageSize']as$name)if(!isset($fields[$name])||!is_string($fields[$name]))return null;if(strlen($fields['reconcileScope'])!==64||!ctype_xdigit($fields['reconcileScope'])||!in_array($fields['reconcileView'],['objects','source'],true)||mb_strlen($fields['reconcileQ'])>200||preg_match('/^[1-9]\d*$/D',$fields['reconcilePage'])!==1||!in_array($fields['reconcilePageSize'],['25','50','100'],true))return null;return array_intersect_key($fields,array_flip(['reconcileScope','reconcileView','reconcileQ','reconcileStatus','reconcileProgram','reconcilePage','reconcilePageSize']));}
 
     private function detailsValidation(int$id,array$values,array$errors):string|Response
     {
