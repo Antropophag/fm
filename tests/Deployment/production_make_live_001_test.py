@@ -137,7 +137,7 @@ test "$(cat /tmp/project/vendor/retained-sentinel)" = sentinel
             assert make('deploy',foreign_cfg,ok=False).returncode!=0
             assert command(['docker','volume','inspect',foreign_volume]).stdout==before
         finally:command(['docker','volume','rm',foreign_volume])
-        partial_env=docker_boundary('partial-start','case " $* " in *" up "*" php "*) exit 44;; esac')
+        partial_env=docker_boundary('partial-start','case " $* " in *" up "*" php "*) exit 45;; esac')
         assert make('deploy',cfg,env=partial_env,ok=False,timeout=400).returncode!=0
         make('deploy',cfg,timeout=400)
         make('status',cfg)
@@ -198,7 +198,7 @@ test "$(cat /tmp/project/vendor/retained-sentinel)" = sentinel
         assert backup.is_dir(),'explicit backup destination must be published'
         manifests=list(backup.rglob('manifest.json'))
         canonical=[json.loads(m.read_text()) for m in manifests if json.loads(m.read_text()).get('formatVersion')=='fmonitor-runtime-backup-v1']
-        assert len(canonical)==1 and canonical[0]['database']['schemaVersion']==43
+        assert len(canonical)==1 and canonical[0]['database']['schemaVersion']==45
         assert canonical[0]['deferred']==[]
         make('start',cfg,timeout=300)
         # Restore collision cannot overwrite this source.

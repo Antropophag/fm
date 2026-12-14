@@ -1,0 +1,67 @@
+{
+  "change": "prepare-erp-factory-number-candidates-correction",
+  "planned_paths": [
+    "app/InstallationProcess/ProductionFactoryNumberReconciliationFactory.php",
+    "app/InstallationProcess/FactoryNumberCandidatePublicationApplication.php",
+    "app/InstallationProcess/FactoryNumberAddressCorrectionApplication.php",
+    "app/InstallationProcess/MariaDbFactoryNumberReconciliationStore.php",
+    "app/InstallationProcess/FactoryNumberAddressCorrectionPermissionProvisioning.php",
+    "app/InstallationProcess/FactoryNumberMatchApplication.php",
+    "tests/InstallationProcess/erp_factory_number_address_correction_001_test.php",
+    "tests/InstallationProcess/erp_factory_number_manual_evidence_001_test.php",
+    ".quality-graph/verification-policy.json",
+    "tools/verification/suites.tsv",
+    "tests/InstallationProcess/erp_factory_number_preview_safety_001_test.php",
+    "tests/InstallationProcess/erp_factory_number_publication_limits_001_test.php"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "persisted-publication-correction-alias-and-authority",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "FactoryNumberCandidatePublicationApplication.publish; FactoryNumberAddressCorrectionApplication.read/preview/execute",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_address_correction_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_address_correction_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "manual-address-evidence-only",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "FactoryNumberMatchApplication.preview",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_manual_evidence_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_manual_evidence_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "linear-global-unknown-evidence",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "FactoryNumberMatchApplication.preview",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_preview_safety_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_preview_safety_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "publication-authority-and-bounds",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "FactoryNumberCandidatePublicationApplication.publish",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_publication_limits_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_publication_limits_001_test.php": "INTENDED_RED"
+      }
+    }
+  ]
+}

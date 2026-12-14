@@ -10,6 +10,7 @@ final class ObjectDetailsEditingSchemaMigration
     }
     private static function locked(\mysqli$db,string$prefix):array
     {
+        $probe=$db->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?');$probe->execute([$prefix.'fm2_object_detail_edits','updated_by_actor_kind']);if((int)$probe->get_result()->fetch_column()===1){FactoryNumberLinkSchemaMigration::assertCompatible($db,$prefix);return['applied'=>false,'schemaVersion'=>32,'tablesCreated'=>[],'tablesUpgraded'=>[]];}
         $created=[];$upgraded=[];
         $tables=[
             'fm2_object_detail_edits'=>"CREATE TABLE `%s`(object_id BIGINT UNSIGNED NOT NULL,revision INT UNSIGNED NOT NULL,values_json JSON NOT NULL,updated_at_utc DATETIME(6) NOT NULL,updated_by_user_id BIGINT UNSIGNED NOT NULL,PRIMARY KEY(object_id),CONSTRAINT ck_ode_values CHECK(JSON_VALID(values_json)))ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",

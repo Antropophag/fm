@@ -26,6 +26,7 @@ final class MainNavigation
                 [null, 'help', '/help/', 'Инструкция', 'docs'],
             ],
             'Администрирование' => [
+                ['erp.factory_number.reconcile', 'admin-factory-reconciliation', '/pilot/admin/factory-number-reconciliation', 'Сличение 1С', 'graph'],
                 ['access.administer', 'admin-users', '/pilot/admin/users', 'Пользователи', 'user'],
                 ['access.administer', 'admin-roles', '/pilot/admin/roles', 'Роли', 'settings'],
                 ['access.administer', 'admin-integrations', '/pilot/admin/integrations', 'Интеграции', 'graph'],

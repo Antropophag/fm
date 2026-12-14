@@ -69,6 +69,24 @@ final readonly class JobsRuntimeConfiguration
         if(strlen($value)<32||strlen($value)>4096||preg_match('/[\x00-\x1f\x7f]/',$value)===1)throw new \InvalidArgumentException('CONFIGURATION_INVALID');
         return$value;
     }
+    public function erpFactoryNumberScopeKey():?string
+    {
+        $value=$this->optionalValue('FMONITOR_ERP_FACTORY_NUMBER_SCOPE_KEY');if($value!==null&&preg_match('/^[0-9a-f]{64}$/D',$value)!==1)throw new \InvalidArgumentException('CONFIGURATION_INVALID');return$value;
+    }
+    public function erpFactoryNumberOwnerEmail():?string
+    {
+        $value=$this->optionalValue('FMONITOR_ERP_FACTORY_NUMBER_OWNER_EMAIL');if($value!==null&&(filter_var($value,FILTER_VALIDATE_EMAIL)===false||strlen($value)>254))throw new \InvalidArgumentException('CONFIGURATION_INVALID');return$value;
+    }
+    public function erpFactoryNumberDictionaryEvidence():?array
+    {
+        if($this->optionalValue('FMONITOR_ERP_FACTORY_DICTIONARY_FILE')===null)return null;
+        try{$value=json_decode($this->boundedJsonFileValue('FMONITOR_ERP_FACTORY_DICTIONARY_FILE'),true,64,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \InvalidArgumentException('CONFIGURATION_INVALID');}
+        if(!is_array($value))throw new \InvalidArgumentException('CONFIGURATION_INVALID');return$value;
+    }
+    private function boundedJsonFileValue(string$name):string
+    {
+        $path=$this->value($name);$before=@lstat($path);if($path[0]!=='/'||$before===false||(($before['mode']&0170000)!==0100000)||is_link($path)||$before['size']<1||$before['size']>1048576)throw new \InvalidArgumentException('CONFIGURATION_INVALID');$handle=@fopen($path,'rb');if($handle===false)throw new \InvalidArgumentException('CONFIGURATION_INVALID');try{$opened=fstat($handle);$bytes=stream_get_contents($handle,1048577);$after=@lstat($path);}finally{fclose($handle);}if($opened===false||$after===false||!is_string($bytes)||strlen($bytes)>1048576||$before['dev']!==$opened['dev']||$before['ino']!==$opened['ino']||$after['dev']!==$opened['dev']||$after['ino']!==$opened['ino'])throw new \InvalidArgumentException('CONFIGURATION_INVALID');return$bytes;
+    }
     private function bounded(string$name,int$minimum,int$maximum):int
     {
         $value=$this->value($name);if(preg_match('/^[1-9][0-9]{0,4}$/D',$value)!==1||(int)$value<$minimum||(int)$value>$maximum)throw new \InvalidArgumentException('CONFIGURATION_INVALID');return(int)$value;

@@ -1,0 +1,27 @@
+{
+  "change": "prepare-erp-factory-number-candidates-schema44-compatibility",
+  "planned_paths": [
+    "app/InstallationProcess/AddressRegisterImportSchemaMigration.php",
+    "app/RuntimeRestore/RuntimeRecoverySchemaV44.php",
+    "app/InstallationProcess/ProductionPilotMigrationCatalogue.php",
+    "app/Runtime/MariaDbRuntimeReadiness.php",
+    "app/RuntimeRestore/RuntimeRecovery.php",
+    "tests/Support/CurrentProductionSchemaContract.php",
+    "tests/Support/AddressRegisterPredecessorFixture.php",
+    "tests/InstallationProcess/address_register_import_schema_001_test.php"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "preserve-established-address-schema-before-reconciliation-storage",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "CanonicalMigrationApplication.run + AddressRegisterImportSchemaMigration.apply/assertCompatible",
+      "tests": [
+        "tests/InstallationProcess/address_register_import_schema_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/address_register_import_schema_001_test.php": "INTENDED_RED"
+      }
+    }
+  ]
+}
