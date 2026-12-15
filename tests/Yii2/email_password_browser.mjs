@@ -18,7 +18,7 @@ try {
     await login(user,'browser.new@shlz.ru',config.password);await user.goto(config.origin+'/pilot/login');
     // Separate unauthenticated context proves that recovery does not need an active session.
     const recoveryContext=await browser.newContext({viewport:{width:390,height:844}});const reset=await recoveryContext.newPage();await reset.goto(config.origin+'/pilot/login');await reset.locator('[name=email]').fill('browser.new@shlz.ru');await reset.locator('[name=email]').press('Enter');await reset.getByText('Забыли пароль?',{exact:true}).click();
-    await reset.locator('[name=email]').fill('browser.new@shlz.ru');await reset.locator('[name=email]').press('Enter');await reset.getByText('Если для этого email',{exact:false}).waitFor();
+    await reset.locator('[name=email]').fill('browser.new@shlz.ru');await reset.locator('[name=email]').press('Enter');await reset.getByText('Если для этой почты',{exact:false}).waitFor();
     const deadline=Date.now()+15000;while(!fs.existsSync(config.mailbox)&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,50));assert(fs.existsSync(config.mailbox),'recovery instruction delivered by fixture transport');
     const mail=JSON.parse(fs.readFileSync(config.mailbox,'utf8'));const match=mail.text.match(/https:\/\/portal\.example\.test(\/pilot\/reset-password\?token=[A-Za-z0-9_-]{43})/);assert(match,'trusted recovery URL');
     await reset.goto(config.origin+match[1]);await reset.locator('[name=password]').fill(config.newPassword);await reset.locator('[name=passwordConfirmation]').fill(config.newPassword);await reset.locator('[name=passwordConfirmation]').press('Enter');await reset.getByText('Пароль изменён',{exact:false}).waitFor();

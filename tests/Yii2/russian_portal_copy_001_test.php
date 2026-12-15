@@ -10,6 +10,8 @@ $root = dirname(__DIR__, 2);
 $app = new yii\web\Application([
     'id' => 'russian-copy-test', 'basePath' => $root,
     'components' => [
+        // This unit oracle renders copy; the browser suite qualifies external UI assets.
+        'assetManager' => ['bundles' => [FMonitor2\YiiRuntime\Assets\PreopeningAssetBundle::class => ['class' => yii\web\AssetBundle::class]]],
         'request' => ['cookieValidationKey' => 'fixture', 'scriptFile' => __FILE__, 'scriptUrl' => '/index.php', 'enableCsrfValidation' => false],
         'canonicalAccess' => new class extends yii\base\Component {
             public function checkAccess(int $id, string $permission): bool { return false; }
