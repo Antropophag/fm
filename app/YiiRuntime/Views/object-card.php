@@ -29,26 +29,38 @@ $statusClasses = [
     'Требуется изменение' => 'shlz-status--pink',
 ];
 $detailLabels = [
-    'year' => 'Год', 'regnumber' => 'Регистрационный номер', 'unom' => 'УНОМ',
+    'year' => 'Год замены', 'regnumber' => 'Регистрационный номер', 'unom' => 'Уникальный номер здания (UNOM)',
     'sourceArea' => 'Округ', 'sourceDistrict' => 'Район', 'area' => 'Округ', 'district' => 'Район',
     'address' => 'Адрес', 'entrance' => 'Подъезд', 'zavnumber' => 'Заводской номер',
+    'floors' => 'Этажность', 'stops' => 'Количество остановок', 'weight' => 'Грузоподъёмность, кг',
+    'pittype' => 'Тип шахты', 'pitmaterial' => 'Материал шахты',
     'cabinDoor' => 'Двери кабины', 'shaftDoor' => 'Двери шахты',
-    'doorcabin_type' => 'Двери кабины', 'typepitdoor' => 'Двери шахты',
-    'floors' => 'Этажность', 'stops' => 'Количество остановок', 'weight' => 'Грузоподъёмность, кг', 'speed' => 'Скорость, м/с',
-    'pittype' => 'Тип шахты', 'pitmaterial' => 'Материал шахты', 'lift_type' => 'Тип лифта',
+    'doorcabin_type' => 'Двери кабины', 'typepitdoor' => 'Двери шахты', 'speed' => 'Скорость, м/с',
+    'frequencyDoor' => 'Частотный преобразователь привода дверей',
+    'frequencyMain' => 'Частотный преобразователь главного привода',
+    'designPeriodRaw' => 'Период проектирования', 'installationDays' => 'Длительность монтажа, дней',
+    'equipmentRequestDate' => 'Дата подачи заявки на оборудование',
+    'plannedStartDate' => 'Плановое начало работ', 'plannedFinishDate' => 'Плановое завершение работ',
 ];
-$technicalDisplay = static function (string $name, array $field): string {
+$technicalDisplay = static function (string $name, array $field) use ($date): string {
     $codeLabels = [
         'pittype' => ['40' => 'Глухая'],
         'pitmaterial' => ['41' => 'Железобетон'],
     ];
-    $value = trim((string) ($field['display'] ?? $field['raw'] ?? ''));
+    $value = $field['display'] ?? $field['raw'] ?? null;
+    if (in_array($name, ['frequencyDoor', 'frequencyMain'], true)) {
+        if (in_array($value, [true, 1, '1'], true)) return 'Да';
+        if (in_array($value, [false, 0, '0'], true)) return 'Нет';
+    }
+    $value = trim((string) $value);
     if ($value === '') return 'Не указано';
+    if (in_array($name, ['equipmentRequestDate', 'plannedStartDate', 'plannedFinishDate'], true)) return $date($value);
     if ($name === 'speed' && $value === '44') return '1,0';
-    if (in_array($name, ['floors', 'stops', 'weight', 'speed', 'year', 'regnumber', 'unom', 'entrance', 'zavnumber'], true)) return $value;
+    if (in_array($name, ['floors', 'stops', 'weight', 'speed', 'year', 'regnumber', 'unom', 'entrance', 'zavnumber', 'installationDays'], true)) return $value;
     if (preg_match('/^-?\d+(?:[.,]\d+)?$/D', $value) !== 1) return $value;
     return $codeLabels[$name][$value] ?? 'Не указано';
 };
+$passportFields = $objectDetailsStatus === 'available' ? $objectDetails['fields'] : [];
 $eventLabels = [
     'assignment_order_composition_selected' => 'Состав распоряжения выбран',
     'assignment_order_composition_applied' => 'Состав распоряжения применён',
@@ -170,7 +182,7 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
         <section class="fm2-passport-technical" aria-labelledby="object-technical-heading">
             <h3 class="fm2-visually-hidden" id="object-technical-heading">Технические характеристики</h3>
             <dl>
-                <?php if ($objectDetailsStatus === 'available'): ?><?php foreach ($objectDetails['fields'] as $name => $field): if (in_array($name, ['paired', 'lift_type'], true)) continue; $value = $technicalDisplay((string) $name, $field); ?><div class="fm2-fact"><dt><?= Html::encode($detailLabels[$name] ?? 'Дополнительная характеристика') ?></dt><dd><?= Html::encode($value) ?></dd></div><?php endforeach ?><?php endif ?>
+                <?php foreach ($detailLabels as $name => $label): if (!array_key_exists($name, $passportFields) && $name !== 'stops') continue; $value = $technicalDisplay($name, $passportFields[$name] ?? []); ?><div class="fm2-fact"><dt><?= Html::encode($label) ?></dt><dd><?= Html::encode($value) ?></dd></div><?php endforeach ?>
                 <div class="fm2-fact"><dt>Тип лифта</dt><dd><?= Html::encode($liftTypeDisplay) ?></dd></div>
             </dl>
             <?php if ($objectDetailsStatus === 'available'): ?>
