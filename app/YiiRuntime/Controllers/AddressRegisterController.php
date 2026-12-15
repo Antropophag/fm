@@ -154,7 +154,7 @@ final class AddressRegisterController extends PilotController
         $response->format = Response::FORMAT_RAW;
         $response->headers->set('Cache-Control', 'no-store');
         $response->headers->set('Retry-After', '60');
-        $response->content = "Service unavailable.\n";
+        $response->content = "Сервис временно недоступен. Повторите попытку позже.\n";
         return $response;
     }
 }

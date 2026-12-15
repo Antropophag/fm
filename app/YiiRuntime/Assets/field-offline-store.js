@@ -39,11 +39,11 @@
   };
   const request = (value) => new Promise((resolve, reject) => {
     value.onsuccess = () => resolve(value.result);
-    value.onerror = () => reject(value.error || fallbackError("LOCAL_STORAGE_REQUEST_FAILED", "IndexedDB request failed"));
+    value.onerror = () => reject(value.error || fallbackError("LOCAL_STORAGE_REQUEST_FAILED", "Не удалось прочитать данные на устройстве."));
   });
   const complete = (transaction) => new Promise((resolve, reject) => {
     transaction.oncomplete = resolve;
-    transaction.onabort = () => reject(transaction.error || fallbackError("LOCAL_STORAGE_TRANSACTION_ABORTED", "IndexedDB transaction aborted"));
+    transaction.onabort = () => reject(transaction.error || fallbackError("LOCAL_STORAGE_TRANSACTION_ABORTED", "Сохранение на устройстве прервано. Повторите попытку."));
     transaction.onerror = () => {};
   });
   const clone = (value) => value == null ? value : structuredClone(value);
@@ -63,7 +63,7 @@
     actorChannel?.postMessage(event);
   };
   async function requireActor(tx, expected) {
-    if (!expected?.deviceInstallationId || !Number.isInteger(Number(expected.epoch))) throw new Error("Actor fence is required");
+    if (!expected?.deviceInstallationId || !Number.isInteger(Number(expected.epoch))) throw new Error("Не удалось подтвердить текущую учётную запись. Войдите снова.");
     const actor = await request(tx.objectStore("actorState").get(expected.deviceInstallationId));
     if (!actor || actor.tombstonedAt || Number(actor.activeUserId) !== Number(expected.activeUserId) || Number(actor.epoch) !== Number(expected.epoch)) {
       const error = new Error("Учётная запись изменилась; операция остановлена"); error.code = "ACTOR_CHANGED"; throw error;
@@ -144,7 +144,7 @@
   const actorState = (deviceInstallationId) => transaction(["actorState"], "readonly",
     (tx) => request(tx.objectStore("actorState").get(deviceInstallationId)));
   async function putActorState(value) {
-    if (!value?.deviceInstallationId) throw new TypeError("deviceInstallationId is required");
+    if (!value?.deviceInstallationId) throw new TypeError("Не удалось определить устройство. Откройте портал повторно.");
     const result = await transaction(["actorState"], "readwrite", (tx) => {
       tx.objectStore("actorState").put(clone(value));
       return value;
@@ -157,7 +157,7 @@
       const store = tx.objectStore("actorState");
       const previous = await request(store.get(deviceInstallationId));
       const next = updater(clone(previous) || { deviceInstallationId, epoch: 0 });
-      if (!next || next.deviceInstallationId !== deviceInstallationId) throw new Error("Invalid actor state transition");
+      if (!next || next.deviceInstallationId !== deviceInstallationId) throw new Error("Не удалось изменить состояние учётной записи. Войдите снова.");
       store.put(clone(next));
       return next;
     });
@@ -195,13 +195,13 @@
     }));
   }
   async function confirmLogin(deviceInstallationId, activeUserId, nonce) {
-    if (!nonce) throw new Error("Login proof nonce is required");
+    if (!nonce) throw new Error("Подтверждённый вход отсутствует. Войдите снова.");
     return updateActorState(deviceInstallationId, (previous) => {
-      if (previous?.lastLoginNonce === String(nonce)) throw new Error("Login proof already used");
+      if (previous?.lastLoginNonce === String(nonce)) throw new Error("Подтверждённый вход уже использован. Войдите снова.");
       if (previous?.loginProof?.nonce === String(nonce)) {
         if (!previous.tombstonedAt && Number(previous.activeUserId) === Number(activeUserId) &&
             Number(previous.loginProof.userId) === Number(activeUserId) && !previous.loginProof.consumedAt) return previous;
-        throw new Error("Login proof already used");
+        throw new Error("Подтверждённый вход уже использован. Войдите снова.");
       }
       return {
         deviceInstallationId, activeUserId: Number(activeUserId),
@@ -302,7 +302,7 @@
           error.code = "PHOTO_LIMIT_REACHED";
           throw error;
         }
-        if (!(blob instanceof Blob)) throw new TypeError("Photo blob is required");
+        if (!(blob instanceof Blob)) throw new TypeError("Файл фотографии недоступен. Выберите его повторно.");
       }
       const id = crypto.randomUUID();
       const clientOperationId = crypto.randomUUID();
@@ -321,7 +321,7 @@
 
   async function enqueueBatch({ scope, userId, objectId, deviceInstallationId, actor, type, payloads, projection }) {
     if (type !== "item_completed" || !Array.isArray(payloads) || payloads.length < 1) {
-      throw new TypeError("Atomic batch supports item_completed operations only");
+      throw new TypeError("Можно сохранить только отметки о выполненных пунктах.");
     }
     return transaction(["operations", "scopeState", "actorState"], "readwrite", async (tx) => {
       await requireActor(tx, actor);
@@ -338,7 +338,7 @@
       for (const rawPayload of payloads) {
         const payload = clone(rawPayload);
         if (!Number.isInteger(Number(payload?.sectionId)) || !Number.isInteger(Number(payload?.itemId))) {
-          throw new TypeError("Batch item sectionId and itemId are required");
+          throw new TypeError("Не удалось определить раздел и пункт чек-листа. Обновите страницу.");
         }
         const id = crypto.randomUUID();
         const clientOperationId = crypto.randomUUID();
@@ -452,7 +452,7 @@
         const photo = result.matchedPhoto;
         if (!photo || photo.sha256 !== operation.sha256 || Number(photo.sectionId) !== Number(operation.sectionId) ||
             Number(photo.size) !== Number(operation.size) || photo.mime !== operation.mime ||
-            !(photo.id != null || photo.viewUrl || photo.thumbnailUrl)) throw new Error("Photo receipt does not match durable bytes");
+            !(photo.id != null || photo.viewUrl || photo.thumbnailUrl)) throw new Error("Подтверждение загрузки не соответствует сохранённой фотографии.");
       }
       operation.status = "accepted";
       operation.acceptedRevision = Number(result.revision ?? result.projection?.revision);
@@ -629,7 +629,16 @@
     });
   }
 
+  // Browser and persisted transport errors must not become English interface text.
+  function publicMessage(value, fallback = "Не удалось выполнить действие. Повторите попытку.") {
+    const message = typeof value === "string" ? value.trim() : "";
+    if (message === "") return "";
+    const words = message.replace(/\b(?:FMonitor|PDF|XLSX|JPEG|JPG|PNG|WebP)\b/g, "");
+    return /[А-Яа-яЁё]/.test(message) && !/[A-Za-z]/.test(words) ? message : fallback;
+  }
+
   globalThis.FMonitorFieldStore = Object.freeze({
+    publicMessage,
     DB_NAME, DB_VERSION, open, transaction, deviceId, scopeFor, list, enqueue, enqueueBatch, migrateLegacy,
     dispatch, retryState, accept, projection, contextRetry, recordContextFailure, clearContextFailure,
     reconcileAcceptedPhotos, blob, acquireLease, renewLease, releaseLease,

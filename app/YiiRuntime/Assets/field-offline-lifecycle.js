@@ -7,7 +7,7 @@
   function workerCall(worker, message, timeout = 5000) {
     return new Promise((resolve, reject) => {
       const channel = new MessageChannel();
-      const timer = setTimeout(() => reject(new Error("Service worker did not respond")), timeout);
+      const timer = setTimeout(() => reject(new Error("Не удалось получить ответ от модуля работы без сети. Обновите страницу.")), timeout);
       channel.port1.onmessage = (event) => {
         clearTimeout(timer);
         resolve(event.data || {});
@@ -35,7 +35,7 @@
     if (!value.active && !navigator.serviceWorker.controller) {
       await Promise.race([
         navigator.serviceWorker.ready,
-        new Promise((_, reject) => setTimeout(() => reject(new Error("Service worker activation timed out")), 15000)),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("Модуль работы без сети не запустился вовремя. Обновите страницу.")), 15000)),
       ]);
     }
     return value;
@@ -289,6 +289,6 @@
 
   ready.catch((error) => {
     if (error.code === "UPDATE_WAITING") showUpdateNotice();
-    else hidePrivate(error.message, error.code === "AUTH_REQUIRED");
+    else hidePrivate(Store.publicMessage(error.message), error.code === "AUTH_REQUIRED");
   });
 })();

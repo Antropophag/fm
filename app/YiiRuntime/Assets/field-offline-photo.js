@@ -53,7 +53,7 @@
   async function decode(file) {
     if (globalThis.createImageBitmap) {
       try { return await createImageBitmap(file, { imageOrientation: "from-image" }); }
-      catch (error) { throw new Error(`Не удалось открыть фотографию: ${error.message || "неподдерживаемый формат"}`); }
+      catch (error) { throw new Error("Не удалось открыть фотографию. Выберите другой файл."); }
     }
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);

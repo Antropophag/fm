@@ -67,10 +67,10 @@ abstract class PreopeningController extends PilotController
         $response->statusCode = $status;
         if ($retry) $response->headers->set('Retry-After', '60');
         $response->content = match ($status) {
-            400 => "Bad request.\n", 403 => "Access denied.\n", 404 => "Not found.\n",
-            410 => "Gone.\n", 413 => "Request too large.\n",
+            400 => "Некорректный запрос.\n", 403 => "Доступ запрещён.\n", 404 => "Страница не найдена.\n",
+            410 => "Страница больше недоступна.\n", 413 => "Превышен допустимый размер запроса.\n",
             422 => "Действие отклонено. Проверьте актуальные данные и повторите.\n",
-            default => "Service unavailable.\n",
+            default => "Сервис временно недоступен. Повторите попытку позже.\n",
         };
         return $response;
     }

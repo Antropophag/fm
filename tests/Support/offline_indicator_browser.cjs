@@ -36,7 +36,7 @@ const results = [];
    }
    return route.fulfill({status:404,body:''});
   });
-  await context.addInitScript(({mode})=>{
+  const initializeOfflineFixture=({mode})=>{
    window.fixtureMode=mode;
    const worker={postMessage(message,ports){if(!ports?.[0])return;
     if(message.type==='FIELD_RUNTIME_INFO')return ports[0].postMessage({protocol:3,generation:'a'.repeat(64)});
@@ -48,8 +48,9 @@ const results = [];
    }};
    const registration={active:worker};
    Object.defineProperty(navigator,'serviceWorker',{value:{register:async()=>registration,ready:Promise.resolve(registration),controller:worker}});
-   window.FMonitorFieldStore={open:async()=>{if(window.fixtureMode==='error')throw Error('Локальное хранилище недоступно.');},deviceId:async()=>'fixture',actorState:async()=>({activeUserId:73,epoch:1}),getPreparation:async()=>null,putPreparationFenced:async()=>{},putPreparedDocumentFenced:async()=>{},onActorChange:()=>{}};
-  },{mode});
+   window.FMonitorFieldStore={publicMessage:window.FMonitorFieldStore.publicMessage,open:async()=>{if(window.fixtureMode==='error')throw Error('Локальное хранилище недоступно.');},deviceId:async()=>'fixture',actorState:async()=>({activeUserId:73,epoch:1}),getPreparation:async()=>null,putPreparationFenced:async()=>{},putPreparedDocumentFenced:async()=>{},onActorChange:()=>{}};
+  };
+  await context.addInitScript({content:fs.readFileSync(path.join(c.root,'app/YiiRuntime/Assets/field-offline-store.js'),'utf8')+'\n;('+initializeOfflineFixture.toString()+')('+JSON.stringify({mode})+');'});
   if(checklist)await context.addInitScript({path:path.join(c.root,'tests/Support/checklist_minimal_fixture.js')});
   const page=await context.newPage();await page.goto(origin+(checklist?'/pilot/objects/4512/checklist':'/pilot/construction-control'));
   return {context,page};

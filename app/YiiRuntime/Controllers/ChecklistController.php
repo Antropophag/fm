@@ -221,7 +221,7 @@ return$r;
     private function plain(int$status,bool$retry=false):Response{$r=Yii::$app->response;
 $r->statusCode=$status;
 $r->format=Response::FORMAT_RAW;
-$r->content=$status===503?"Service unavailable.\n":($status===404?"Not found.\n":"Access denied.\n");
+$r->content=$status===503?"Сервис временно недоступен. Повторите попытку позже.\n":($status===404?"Страница не найдена.\n":"Доступ запрещён.\n");
 if($retry)$r->headers->set('Retry-After','60');
 return$r;
 }

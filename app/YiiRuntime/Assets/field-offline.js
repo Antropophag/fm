@@ -495,7 +495,7 @@
 
   async function open(options) {
     requireRuntime();
-    if (!Number.isInteger(Number(options?.userId)) || !Number.isInteger(Number(options?.objectId))) throw new TypeError("userId and objectId are required");
+    if (!Number.isInteger(Number(options?.userId)) || !Number.isInteger(Number(options?.objectId))) throw new TypeError("Не удалось определить пользователя или объект. Откройте карточку повторно.");
     if (globalThis.FMonitorFieldLifecycle?.ready) await globalThis.FMonitorFieldLifecycle.ready;
     await Store().open();
     const installationId = await Store().deviceId();

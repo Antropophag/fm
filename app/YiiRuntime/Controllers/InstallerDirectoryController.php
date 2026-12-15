@@ -59,7 +59,7 @@ final class InstallerDirectoryController extends PilotController
             $response->statusCode = 503;
             $response->format = Response::FORMAT_RAW;
             $response->headers->set('Retry-After', '60');
-            $response->content = "Service unavailable.\n";
+            $response->content = "Сервис временно недоступен. Повторите попытку позже.\n";
             return $response;
         }
     }

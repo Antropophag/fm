@@ -29,6 +29,11 @@ $statusClasses = [
     'Требуется изменение' => 'shlz-status--pink',
 ];
 $detailLabels = [
+    'year' => 'Год', 'regnumber' => 'Регистрационный номер', 'unom' => 'УНОМ',
+    'sourceArea' => 'Округ', 'sourceDistrict' => 'Район', 'area' => 'Округ', 'district' => 'Район',
+    'address' => 'Адрес', 'entrance' => 'Подъезд', 'zavnumber' => 'Заводской номер',
+    'cabinDoor' => 'Двери кабины', 'shaftDoor' => 'Двери шахты',
+    'doorcabin_type' => 'Двери кабины', 'typepitdoor' => 'Двери шахты',
     'floors' => 'Этажность', 'stops' => 'Количество остановок', 'weight' => 'Грузоподъёмность, кг', 'speed' => 'Скорость, м/с',
     'pittype' => 'Тип шахты', 'pitmaterial' => 'Материал шахты', 'lift_type' => 'Тип лифта',
 ];
@@ -40,7 +45,7 @@ $technicalDisplay = static function (string $name, array $field): string {
     $value = trim((string) ($field['display'] ?? $field['raw'] ?? ''));
     if ($value === '') return 'Не указано';
     if ($name === 'speed' && $value === '44') return '1,0';
-    if (in_array($name, ['floors', 'stops', 'weight', 'speed'], true)) return $value;
+    if (in_array($name, ['floors', 'stops', 'weight', 'speed', 'year', 'regnumber', 'unom', 'entrance', 'zavnumber'], true)) return $value;
     if (preg_match('/^-?\d+(?:[.,]\d+)?$/D', $value) !== 1) return $value;
     return $codeLabels[$name][$value] ?? 'Не указано';
 };
@@ -165,7 +170,7 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
         <section class="fm2-passport-technical" aria-labelledby="object-technical-heading">
             <h3 class="fm2-visually-hidden" id="object-technical-heading">Технические характеристики</h3>
             <dl>
-                <?php if ($objectDetailsStatus === 'available'): ?><?php foreach ($objectDetails['fields'] as $name => $field): if (in_array($name, ['paired', 'lift_type'], true)) continue; $value = $technicalDisplay((string) $name, $field); ?><div class="fm2-fact"><dt><?= Html::encode($detailLabels[$name] ?? $name) ?></dt><dd><?= Html::encode($value) ?></dd></div><?php endforeach ?><?php endif ?>
+                <?php if ($objectDetailsStatus === 'available'): ?><?php foreach ($objectDetails['fields'] as $name => $field): if (in_array($name, ['paired', 'lift_type'], true)) continue; $value = $technicalDisplay((string) $name, $field); ?><div class="fm2-fact"><dt><?= Html::encode($detailLabels[$name] ?? 'Дополнительная характеристика') ?></dt><dd><?= Html::encode($value) ?></dd></div><?php endforeach ?><?php endif ?>
                 <div class="fm2-fact"><dt>Тип лифта</dt><dd><?= Html::encode($liftTypeDisplay) ?></dd></div>
             </dl>
             <?php if ($objectDetailsStatus === 'available'): ?>
