@@ -81,7 +81,7 @@
       this.onClose = typeof options.onClose === "function" ? options.onClose : () => {};
       this.previewUrls = new Set(); this.reviewTokens = new Map();
       this.unsavedPhotos = new Map(); this.unsavedReservations = new Map();
-      this.generation = 0; this.operationsRevision = 0; this.closed = false; this.refreshing = null;
+      this.generation = 0; this.operationsRevision = 0; this.closed = false; this.refreshing = null; this.refreshRequested = false;
       this.syncEngine = Sync().create({ scope, userId: this.userId, objectId: this.objectId, actor: this.actor,
         onState: (connection) => { this.connection = connection; this.emit(); }, onChanged: () => this.refresh() });
       this.stopActorListener = Store().onActorChange((change) => {
@@ -103,37 +103,48 @@
 
     async refresh() {
       if (this.closed) return [];
-      if (this.refreshing) return this.refreshing;
-      const revision = this.operationsRevision;
-      const candidateUrls = new Set();
-      let candidateInstalled = false;
-      this.refreshing = (async () => {
+      if (this.refreshing) {
+        this.refreshRequested = true;
+        return this.refreshing;
+      }
+      this.refreshing = Promise.resolve().then(async () => {
         try {
-          const operations = await Store().list(this.scope, true);
-          for (const operation of operations) if (operation.savedBlob) {
-            operation.previewUrl = URL.createObjectURL(operation.savedBlob);
-            candidateUrls.add(operation.previewUrl);
-            delete operation.savedBlob;
-          }
-          const durableProjection = await Store().projection(this.scope);
-          if (this.closed || revision !== this.operationsRevision) {
-            for (const url of candidateUrls) URL.revokeObjectURL(url);
-            return this.operations || [];
-          }
-          const previousUrls = this.previewUrls;
-          this.previewUrls = candidateUrls;
-          candidateInstalled = true;
-          this.projection = bestProjection(this.projection, durableProjection);
-          this.operations = operations;
-          for (const url of previousUrls) URL.revokeObjectURL(url);
-          this.emit();
-          return operations;
-        } catch (error) {
-          if (!candidateInstalled)
-            for (const url of candidateUrls) URL.revokeObjectURL(url);
-          throw error;
+          do {
+            this.refreshRequested = false;
+            const revision = this.operationsRevision;
+            const candidateUrls = new Set();
+            let candidateInstalled = false;
+            try {
+              const operations = await Store().list(this.scope, true);
+              for (const operation of operations) if (operation.savedBlob) {
+                operation.previewUrl = URL.createObjectURL(operation.savedBlob);
+                candidateUrls.add(operation.previewUrl);
+                delete operation.savedBlob;
+              }
+              const durableProjection = await Store().projection(this.scope);
+              // A receipt arriving during the read requires a fresh snapshot.
+              if (this.closed || revision !== this.operationsRevision || this.refreshRequested) {
+                for (const url of candidateUrls) URL.revokeObjectURL(url);
+                continue;
+              }
+              const previousUrls = this.previewUrls;
+              this.previewUrls = candidateUrls;
+              candidateInstalled = true;
+              this.projection = bestProjection(this.projection, durableProjection);
+              this.operations = operations;
+              for (const url of previousUrls) URL.revokeObjectURL(url);
+              this.emit();
+            } catch (error) {
+              if (!candidateInstalled)
+                for (const url of candidateUrls) URL.revokeObjectURL(url);
+              throw error;
+            }
+          } while (this.refreshRequested && !this.closed);
+          return this.operations || [];
+        } finally {
+          this.refreshing = null;
         }
-      })().finally(() => { this.refreshing = null; });
+      });
       return this.refreshing;
     }
 
