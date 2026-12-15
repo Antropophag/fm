@@ -67,7 +67,7 @@ if($r['status']!=='changed')throw new BadRequestHttpException();
 Yii::$app->session->setFlash('notice',$action==='block'?'Доступ заблокирован.':'Доступ восстановлен.');
 return$this->redirectUsers(true);
 }
- public function actionActivate():string{return$this->render('@app/app/YiiRuntime/Views/activate',['token'=>'','entry'=>null,'done'=>false,'error'=>'Способ входа изменился. Введите рабочий email, чтобы продолжить.']);}
+ public function actionActivate():string{return$this->render('@app/app/YiiRuntime/Views/activate',['token'=>'','entry'=>null,'done'=>false,'error'=>'Способ входа изменился. Введите адрес рабочей почты, чтобы продолжить.']);}
  private function owner():YiiUserAccess{return Yii::$app->userAccess;
 }
  private function legacyDb():\mysqli{$db=new \mysqli((string)getenv('FMONITOR_DB_HOST'),(string)getenv('FMONITOR_DB_USER'),(string)getenv('FMONITOR_DB_PASSWORD'),(string)getenv('FMONITOR_DB_NAME'),(int)getenv('FMONITOR_DB_PORT'));$db->set_charset('utf8mb4');return$db;}

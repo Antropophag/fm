@@ -116,8 +116,11 @@
         dialog.showModal();
       });
     }
+    const publicMessage = (message) => message
+      ? (globalThis.FMonitorFieldStore?.publicMessage?.(message) || "Не удалось выполнить действие. Повторите попытку.")
+      : "";
     function notify(message, error = false) {
-      toast.textContent = message;
+      toast.textContent = publicMessage(message);
       toast.hidden = false;
       toast.dataset.state = error ? "error" : "success";
       clearTimeout(notify.timer);
@@ -141,7 +144,7 @@
           accepted: "Принято сервером",
           superseded: "Заменено новым действием",
           discarded: "Удалено с устройства",
-        }[operation.status] || operation.status
+        }[operation.status] || "Состояние неизвестно"
       );
     }
     function itemTitle(itemId) {
@@ -218,7 +221,7 @@
           } catch (error) {
             review = null;
             state.textContent =
-              error.message || "Не удалось загрузить изменения.";
+              publicMessage(error.message) || "Не удалось загрузить изменения.";
             retry.hidden = false;
           }
         };
@@ -341,7 +344,7 @@
           copy.append(name, status);
           if (photo.message) {
             const message = document.createElement("small");
-            message.textContent = photo.message;
+            message.textContent = publicMessage(photo.message);
             copy.append(message);
           }
 
@@ -589,15 +592,15 @@
             access_denied: "Доступ отозван — данные сохранены",
             uncertain: "Результат отправки не подтверждён",
             storage_recovery:
-              snapshot.connection.message ||
+              publicMessage(snapshot.connection.message) ||
               "Локальные данные требуют восстановления",
             conflict: "Есть действие, требующее решения",
             loading: "Загружаем сохранённые данные",
             error:
-              snapshot.connection.message ||
+              publicMessage(snapshot.connection.message) ||
               "Не удалось синхронизировать сохранённые данные",
           }[state] ||
-          snapshot.connection.message ||
+          publicMessage(snapshot.connection.message) ||
           "Не удалось синхронизировать сохранённые данные";
       banner.dataset.state = state === "online" ? "ok" : state;
       banner.querySelector("[data-sync-copy]").textContent = copy;
@@ -671,7 +674,7 @@
           operationIdentity(operation) +
           " · " +
           operationStatus(operation) +
-          (operation.message ? ` · ${operation.message}` : "");
+          (operation.message ? ` · ${publicMessage(operation.message)}` : "");
         row.append(text);
         const actions = document.createElement("div");
         if (["conflict", "rejected"].includes(operation.status)) {
@@ -1033,7 +1036,7 @@
       banner.dataset.state = "error";
       banner.querySelector("[data-sync-copy]").textContent = "Ошибка синхронизации";
       const detail =
-        error.message || "Не удалось загрузить сохранённые данные";
+        publicMessage(error.message) || "Не удалось загрузить сохранённые данные";
       banner.setAttribute("aria-label", detail);
       banner.title = detail;
       notify(error.message, true);
