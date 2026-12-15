@@ -32,7 +32,7 @@ final class CompletionRegisterController extends PilotController
             if(SearchSuggestions::requested())return SearchSuggestions::response(mb_strlen($filters['q'])<2?[]:SearchSuggestions::objects($model['rows']));
             return$this->render('@app/app/YiiRuntime/Views/completion-register',$model+['identity'=>Yii::$app->user->identity]);
         }catch(\OutOfRangeException){throw new BadRequestHttpException();}catch(\DomainException){throw new ForbiddenHttpException();}
-        catch(\Throwable){$response=Yii::$app->response;$response->statusCode=503;$response->format=Response::FORMAT_RAW;$response->headers->set('Retry-After','60');$response->content="Service unavailable.\n";return$response;}
+        catch(\Throwable){$response=Yii::$app->response;$response->statusCode=503;$response->format=Response::FORMAT_RAW;$response->headers->set('Retry-After','60');$response->content="Сервис временно недоступен. Повторите попытку позже.\n";return$response;}
     }
 
     private function filters():array

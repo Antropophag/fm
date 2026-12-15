@@ -47,7 +47,7 @@ final class InstallerUtilizationController extends PilotController
             $model=$load($read);return $this->stableCsrf($this->render($view,$model+['identity'=>$identity,'csrf'=>$csrf]),$csrf);
         } catch (\OutOfRangeException) {throw new BadRequestHttpException();}
         catch (\DomainException $e) {throw $e;}
-        catch (\Throwable) {$response=Yii::$app->response;$response->statusCode=503;$response->format=Response::FORMAT_RAW;$response->headers->set('Retry-After','60');$response->content="Service unavailable.\n";return $response;}
+        catch (\Throwable) {$response=Yii::$app->response;$response->statusCode=503;$response->format=Response::FORMAT_RAW;$response->headers->set('Retry-After','60');$response->content="Сервис временно недоступен. Повторите попытку позже.\n";return $response;}
     }
 
     private function query(array $defaults,array $choices=[]): array

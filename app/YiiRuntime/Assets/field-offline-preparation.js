@@ -121,7 +121,7 @@
     return new Promise((resolve, reject) => {
       const channel = new MessageChannel(),
         timer = setTimeout(
-          () => reject(Error("Service worker did not respond")),
+          () => reject(Error("Не удалось получить ответ от модуля работы без сети. Обновите страницу.")),
           timeoutMs,
         );
       channel.port1.onmessage = (event) => {
@@ -344,8 +344,8 @@
           } catch (error) {
             if (!isCurrent(runToken, descriptor)) return;
             item.state = done.has(item.objectId) ? "stale" : "error";
-            item.error = error.message;
-            errors.push({ objectId: item.objectId, message: error.message });
+            item.error = Store.publicMessage(error.message);
+            errors.push({ objectId: item.objectId, message: Store.publicMessage(error.message) });
           }
           summary("preparing", done.size, manifest.total);
           await Store.putPreparationFenced(
@@ -404,7 +404,7 @@
         updatedAt,
       );
     } catch (error) {
-      if (currentRunToken === runToken) summary("error", 0, 0, error.message);
+      if (currentRunToken === runToken) summary("error", 0, 0, Store.publicMessage(error.message));
     } finally {
       if (activeAttempt?.runToken === runToken) {
         completedAttempt = activeAttempt;
@@ -481,7 +481,7 @@
         for (const row of list.children) row.hidden = !ids.has(row.dataset.objectId);
       });
     } catch (error) {
-      state.textContent = error.message;
+      state.textContent = Store.publicMessage(error.message);
       document.querySelector("[data-offline-login]").hidden = false;
     }
   }
@@ -511,7 +511,7 @@
       await renderShell();
     })().catch((error) => {
       document.querySelector("[data-offline-state]").textContent =
-        error.message;
+        Store.publicMessage(error.message);
       document.querySelector("[data-offline-login]").hidden = false;
     });
   } else prepare();
