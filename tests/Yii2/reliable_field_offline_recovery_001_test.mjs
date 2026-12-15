@@ -7,12 +7,12 @@ const asset=name=>fs.readFileSync(new URL('../../app/YiiRuntime/Assets/'+name,im
 const source=asset('field-offline.js'),storeSource=asset('field-offline-store.js');
 const payload={sectionId:1,mime:'image/png',size:3,sha256:'a'.repeat(64),originalName:'retained.png'},blob=new Blob(['png'],{type:'image/png'});
 function fixture(){
- let actorListener,snapshot,closed=0,readsFail=false,urlFail=false,readGate=null,durableRows=[],write=async()=>{throw new DOMException('quota','QuotaExceededError')},calls=0;
+ let actorListener,snapshot,syncOptions,closed=0,readsFail=false,urlFail=false,readGate=null,durableRows=[],write=async()=>{throw new DOMException('quota','QuotaExceededError')},calls=0;
  const events=new EventTarget(),doc=new EventTarget(),revoked=[],created=[];
  const store={open:async()=>{},deviceId:async()=>'device',scopeFor:(u,d,o)=>`${u}:${d}:${o}`,actorState:async()=>({deviceInstallationId:'device',activeUserId:1,epoch:1}),migrateLegacy:async()=>{},projection:async()=>({revision:0,items:{},photos:[],completedSections:{}}),list:async()=>{if(readsFail)throw Error('post-commit read failed');if(readGate){const held=readGate;readGate=null;return held}return durableRows},onActorChange:fn=>{actorListener=fn;return()=>{}},enqueue:async args=>{calls++;return write(args)},enqueueBatch:async args=>{calls++;return write(args)}};
- const context={Blob,DOMException,TypeError,Error,Promise,Map,Set,Number,Date,Math,JSON,Object,Array,String,structuredClone,crypto,indexedDB:{},navigator:{onLine:true,storage:{}},document:doc,URL:{createObjectURL:()=>{if(urlFail)throw Error('URL presentation unavailable');const url=`blob:${crypto.randomUUID()}`;created.push(url);return url},revokeObjectURL:url=>revoked.push(url)},queueMicrotask,setTimeout,clearTimeout,addEventListener:events.addEventListener.bind(events),removeEventListener:events.removeEventListener.bind(events),FMonitorFieldStore:store,FMonitorFieldPhoto:{},FMonitorFieldSync:{create:()=>({sync:async()=>{},retry:async()=>{},close:()=>{}})}};
+ const context={Blob,DOMException,TypeError,Error,Promise,Map,Set,Number,Date,Math,JSON,Object,Array,String,structuredClone,crypto,indexedDB:{},navigator:{onLine:true,storage:{}},document:doc,URL:{createObjectURL:()=>{if(urlFail)throw Error('URL presentation unavailable');const url=`blob:${crypto.randomUUID()}`;created.push(url);return url},revokeObjectURL:url=>revoked.push(url)},queueMicrotask,setTimeout,clearTimeout,addEventListener:events.addEventListener.bind(events),removeEventListener:events.removeEventListener.bind(events),FMonitorFieldStore:store,FMonitorFieldPhoto:{},FMonitorFieldSync:{create:options=>{syncOptions=options;return {sync:async()=>{},retry:async()=>{},close:()=>{}}}}};
  vm.runInNewContext(source,context);
- return {api:context.FMonitorField,revoked,created,get snapshot(){return snapshot},get calls(){return calls},get closed(){return closed},set write(fn){write=fn},holdNextRead(p){readGate=p},setRows(rows){durableRows=rows},failReads(){readsFail=true},failUrls(){urlFail=true},changeActor(){actorListener({deviceInstallationId:'device',activeUserId:2,epoch:2})},warns(){const e=new Event('beforeunload',{cancelable:true});events.dispatchEvent(e);return e.defaultPrevented},async open(){return context.FMonitorField.open({userId:1,objectId:1,onChange:s=>{snapshot=s},onClose:()=>{closed++}})}};
+ return {api:context.FMonitorField,revoked,created,changed(){return syncOptions.onChanged()},state(state){syncOptions.onState({state,message:''})},get snapshot(){return snapshot},get calls(){return calls},get closed(){return closed},set write(fn){write=fn},holdNextRead(p){readGate=p},setRows(rows){durableRows=rows},failReads(){readsFail=true},failUrls(){urlFail=true},changeActor(){actorListener({deviceInstallationId:'device',activeUserId:2,epoch:2})},warns(){const e=new Event('beforeunload',{cancelable:true});events.dispatchEvent(e);return e.defaultPrevented},async open(){return context.FMonitorField.open({userId:1,objectId:1,onChange:s=>{snapshot=s},onClose:()=>{closed++}})}};
 }
 function storeBoundary(mode){
  let db;
@@ -47,12 +47,23 @@ for(const kind of ['initial','retry','batch'])await check(kind+' older successfu
  await Promise.resolve();await Promise.resolve();release([]);await Promise.all([previous,saving]);
  assert.equal(f.snapshot.operations.filter(op=>op.clientOperationId==='newer-commit').length,1,'older read cannot erase a known later commit');assert.notEqual(f.snapshot.connection.state,'online','older read cannot claim synchronization');f.api.closeAll();
 });
+await check('server acceptance during an older read must publish accepted rows and online state',async()=>{
+ const f=fixture(),s=await f.open();
+ const sending={clientOperationId:'last-section',type:'section_completed',sectionId:7,status:'sending'};
+ f.setRows([sending]);await s.list();
+ let release;f.holdNextRead(new Promise(resolve=>release=resolve));const oldRead=f.changed();await Promise.resolve();
+ f.setRows([{...sending,status:'accepted'}]);const receiptRead=f.changed(),coalescedRead=f.changed();f.state('online');
+ release([sending]);await Promise.all([oldRead,receiptRead,coalescedRead]);
+ assert.equal(f.snapshot.operations[0].status,'accepted','an in-flight read must not swallow the server receipt invalidation');
+ assert.equal(f.snapshot.connection.state,'online','all durable receipts accepted must not leave the UI sending forever');
+ f.api.closeAll();
+});
 await check('a pending refresh preserves the current usable preview until replacement',async()=>{
  const f=fixture(),s=await f.open();f.setRows([{clientOperationId:'old-photo',status:'queued',type:'photo_uploaded',savedBlob:blob,...payload}]);await s.list();const current=f.snapshot.operations[0].previewUrl;assert(current);
  let release;f.holdNextRead(new Promise(resolve=>release=resolve));const reading=s.list();const revokedBeforeReplacement=f.revoked.includes(current);release([]);await reading;f.api.closeAll();assert(!revokedBeforeReplacement,'in-flight read cannot revoke the currently displayed preview');
 });
 await check('closing during a held read cannot leak late private Blob URLs',async()=>{
- const f=fixture(),s=await f.open();let release;f.holdNextRead(new Promise(resolve=>release=resolve));const reading=s.list();f.api.closeAll();release([{clientOperationId:'late-photo',status:'queued',type:'photo_uploaded',savedBlob:blob,...payload}]);await reading;assert(f.created.every(url=>f.revoked.includes(url)),'closed session must revoke any late read URLs');assert.equal(f.snapshot.operations.length,0,'closed session never emits late private rows');
+ const f=fixture(),s=await f.open();let release;f.holdNextRead(new Promise(resolve=>release=resolve));const reading=s.list();await Promise.resolve();const joined=f.changed();f.api.closeAll();release([{clientOperationId:'late-photo',status:'queued',type:'photo_uploaded',savedBlob:blob,...payload}]);await Promise.all([reading,joined]);assert(f.created.every(url=>f.revoked.includes(url)),'closed session must revoke any late read URLs');assert.equal(f.snapshot.operations.length,0,'closed session never emits late private rows');
 });
 await check('late storage failure cannot resurrect changed actor memory',async()=>{
  const f=fixture(),s=await f.open();let reject;f.write=()=>new Promise((_,r)=>{reject=r});const attempt=s.enqueue('photo_uploaded',payload,blob).catch(e=>e);await Promise.resolve();f.changeActor();reject(new DOMException('quota','QuotaExceededError'));await attempt;assert.equal(f.api.unsavedCount(1),0);assert.equal(f.closed,1);assert.equal(f.snapshot.unsavedPhotos.length,0);
