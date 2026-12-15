@@ -102,7 +102,7 @@ return [
         'checklist.js'=>['421c0aebb17f7d60692030ae780b725e2fce6a00207a2dc64fac0cf1dc1a0f51','text/javascript; charset=UTF-8','public, max-age=3600'],
         'fuse.min.js'=>['220934f576134b0466d99f786ce21b13f87d319b1e9ae633c55e68f6f41c3c9d','text/javascript; charset=UTF-8','public, max-age=31536000'],
         'field-offline-address-search.js'=>['67d74df4cfd4f0ad401f6471eccc2025069a9d1ddfc405907724a53db72e7aa6','text/javascript; charset=UTF-8','public, max-age=3600'],
-        'checklist-sw.js'=>['98b0052691c25b3cc9d340bbf48fb6104668776c743876064efee83f485ff254','text/javascript; charset=UTF-8','public, max-age=0'],
+        'checklist-sw.js'=>['4c4c8b5b53cb7f34d6491bee888393c62db2b7b50d8ad38dccbef4f2e4a5c13a','text/javascript; charset=UTF-8','public, max-age=0'],
         'control-queue.js'=>['eea93e1999d588aa89320cf0d1f7f5d3bc6ac768b91aa0927e73f928de42c31d','text/javascript; charset=UTF-8','public, max-age=3600'],
         'shlz-icons/delivery-box.svg'=>['b4517454d78cb79f5063022a65c7d685de5035b1baa204bc442fc181eb5afa04','image/svg+xml; charset=UTF-8','public, max-age=31536000, immutable'],
         'shlz-icons/folder-file-open.svg'=>['c6bbeccbe6b8351fe7d4401ebef95fcca76adec022c891e8126905c8bc1ffb66','image/svg+xml; charset=UTF-8','public, max-age=31536000, immutable'],
