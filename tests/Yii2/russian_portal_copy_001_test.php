@@ -42,10 +42,13 @@ $fields = [
     'floors' => '9', 'weight' => '400', 'speed' => '44',
     'pittype' => '40', 'pitmaterial' => '41',
     'cabinDoor' => 'Автоматические', 'shaftDoor' => 'Автоматические',
+    'frequencyDoor' => true, 'frequencyMain' => false,
+    'designPeriodRaw' => 'Сентябрь 2026 г. — 20 января 2027 г.', 'installationDays' => 45,
+    'equipmentRequestDate' => '2026-12-01', 'plannedStartDate' => '2027-01-21', 'plannedFinishDate' => '2027-03-06',
     'lift_type' => 'Пассажирский', 'futureInternalField' => 'Тестовое значение',
 ];
-$payload = array_map(static fn(string $value): array => ['raw' => $value, 'display' => $value], $fields);
-$html = $render('object-card', [
+$payload = array_map(static fn(mixed $value): array => ['raw' => $value, 'display' => $value], $fields);
+$cardData = [
     'identity' => $identity, 'csrf' => 'fixture', 'id' => 4512,
     'address' => $fields['address'], 'entrance' => '6', 'registrationNumber' => '33330',
     'factoryNumber' => null, 'status' => 'Требуется распоряжение',
@@ -57,17 +60,42 @@ $html = $render('object-card', [
     'completion' => ['pto_act' => null, 'declaration' => null],
     'equipmentFacts' => ['readinessDate' => null, 'firstShipmentDate' => null, 'fullShipmentDate' => null, 'status' => 'unavailable'],
     'technicalDocuments' => ['status' => 'empty'], 'events' => [],
-]);
+];
+$html = $render('object-card', $cardData);
 $xpath = $dom($html);
+assertSameValue(false, str_contains($html, 'Дополнительная характеристика'), 'No anonymous rows');
 $labels = [];
 foreach ($xpath->query('//*[contains(@class,"fm2-passport-technical")]//dt') as $node) $labels[] = trim($node->textContent);
-foreach (['Год', 'Регистрационный номер', 'УНОМ', 'Округ', 'Район', 'Адрес', 'Подъезд', 'Двери кабины', 'Двери шахты'] as $label) {
+foreach (['Год замены', 'Регистрационный номер', 'Уникальный номер здания (UNOM)', 'Округ', 'Район', 'Адрес', 'Подъезд', 'Двери кабины', 'Двери шахты'] as $label) {
     assertSameValue(true, in_array($label, $labels, true), 'Russian passport label: ' . $label);
 }
-assertSameValue(0, preg_match('/[A-Za-z]/', implode(' ', $labels)), 'No internal key becomes a passport label, including future fields');
-foreach (['2026', '33330', '12345', '6', '1,0', 'Глухая', 'Железобетон', 'Тестовое значение'] as $value) {
+assertSameValue(0, preg_match('/[A-Za-z]/', str_replace('UNOM', '', implode(' ', $labels))), 'No internal key becomes a passport label, including future fields');
+foreach (['2026', '33330', '12345', '6', '1,0', 'Глухая', 'Железобетон'] as $value) {
     assertSameValue(true, $xpath->query('//dd[normalize-space()="' . $value . '"]')->length > 0, 'Passport value preserved: ' . $value);
 }
+$passportValue = static function (string $html, string $label) use ($dom): string {
+    $nodes = $dom($html)->query('//*[contains(@class,"fm2-passport-technical")]//div[dt[normalize-space()="' . $label . '"]]/dd');
+    assertSameValue(1, $nodes->length, 'One meaningful passport field: ' . $label);
+    return trim($nodes->item(0)->textContent);
+};
+foreach ([
+    'Частотный преобразователь привода дверей' => 'Да',
+    'Частотный преобразователь главного привода' => 'Нет',
+    'Период проектирования' => $fields['designPeriodRaw'],
+    'Длительность монтажа, дней' => '45',
+    'Дата подачи заявки на оборудование' => '01.12.2026',
+    'Плановое начало работ' => '21.01.2027',
+    'Плановое завершение работ' => '06.03.2027',
+    'Этажность' => '9', 'Количество остановок' => 'Не указано',
+] as $label => $expected) assertSameValue($expected, $passportValue($html, $label), 'Passport value: ' . $label);
+assertSameValue(false, str_contains($html, 'Тестовое значение'), 'Unsupported metadata is not an anonymous public field');
+$withStops = $cardData;
+$withStops['objectDetails']['fields']['stops'] = ['raw' => 8, 'display' => '8'];
+$stopsHtml = $render('object-card', $withStops);
+assertSameValue('8', $passportValue($stopsHtml, 'Количество остановок'), 'Explicit stops stay distinct from floors');
+assertSameValue('9', $passportValue($stopsHtml, 'Этажность'), 'Floors remain independent');
+$withStops['objectDetails']['fields']['stops'] = ['raw' => null, 'display' => null];
+assertSameValue('Не указано', $passportValue($render('object-card', $withStops), 'Количество остановок'), 'Null stops never fall back to floors');
 foreach (['email', 'password', 'initial'] as $stage) {
     $page = $render('login', ['stage' => $stage, 'email' => 'fixture@shlz.ru', 'error' => '', 'path' => '/pilot/login']);
     assertSameValue(0, preg_match('/\bemail\b/i', $dom($page)->query('//main')->item(0)->textContent), 'Login copy: ' . $stage);

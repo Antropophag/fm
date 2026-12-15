@@ -3,6 +3,9 @@
   const Store = globalThis.FMonitorFieldStore;
   const userId = Number(document.body.dataset.authenticatedUserId);
   if (!Store || !Number.isInteger(userId)) return;
+  // Rejected inspection forms live at a POST-only URL; verify identity through their readable queue.
+  const actorPageUrl = document.querySelector("[data-control-queue]")
+    ? new URL("/pilot/construction-control", location.href).href : location.href;
 
   function workerCall(worker, message, timeout = 5000) {
     return new Promise((resolve, reject) => {
@@ -84,7 +87,7 @@
   }
 
   async function confirmExplicitLogin(worker, deviceId) {
-    const proofResult = await workerCall(worker, { type: "CONSUME_LOGIN_CONFIRM", userId, url: location.href });
+    const proofResult = await workerCall(worker, { type: "CONSUME_LOGIN_CONFIRM", userId, url: actorPageUrl });
     const proof = proofResult.confirmed ? proofResult.proof : null;
     if (!proof || Number(proof.userId) !== userId) {
       const agreed = await exactActorAgreement(worker, deviceId);
@@ -160,7 +163,7 @@
           type: "FIELD_ESTABLISH_ACTOR",
           userId,
           epoch: actor.epoch,
-          url: location.href,
+          url: actorPageUrl,
         });
         if (!established.ok) throw new Error("Не удалось подтвердить текущую сессию.");
       }
