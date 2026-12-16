@@ -821,6 +821,7 @@ print("FIXTURE_REACHABLE: "+boundary)
         return marker, result, summary, record
 
     def profile_environment(self, mode='run'):
+        shutil.copytree(ROOT / 'deploy/dependencies/fonts', self.repo / 'deploy/dependencies/fonts', dirs_exist_ok=True)
         for relative, content in (
             ('composer.json', '{}\n'), ('composer.lock', '{}\n'),
             ('pyproject.toml', '[project]\nname="fixture"\nversion="0"\n'),
