@@ -1051,6 +1051,8 @@
       "patterns": [
         "app/AssignmentOrderComposition/MariaDbTemplateSource.php",
         "app/InstallationProcess/ProductionPdfAssignmentOrderRenderer.php",
+        "app/InstallationProcess/NativeAssignmentOrderDocument.php",
+        "app/InstallationProcess/assets/hritov/**",
         "app/InstallationProcess/ProductionHtmlAssignmentOrderRenderer.php",
         "app/InstallationProcess/MariaDbLegacyInstallationObject.php",
         "app/InstallationProcess/AssignmentOrderDocumentTemplate.php",
