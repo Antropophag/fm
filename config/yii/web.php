@@ -120,6 +120,7 @@ return ArrayHelper::merge(require __DIR__ . '/common.php', [
                 'pilot/objects/<id:[1-9]\\d*>/checklist/photos/<photoId:[1-9]\\d*>' => 'checklist/photo-read',
                 'GET,HEAD pilot/objects/<id:[1-9]\\d*>' => 'object-card/view',
                 'POST pilot/objects/<id:[1-9]\\d*>/details' => 'object-card/details',
+                'POST pilot/objects/<id:[1-9]\\d*>/contract-norm' => 'object-card/contract-norm',
                 'POST pilot/objects/<id:[1-9]\\d*>/control-engineer-assignment' => 'object-card/assignment',
                 ...(require __DIR__ . '/deadline-certificate-routes.php'),
                 'POST pilot/objects/<id:[1-9]\\d*>/reclamations' => 'equipment-reclamation/add',

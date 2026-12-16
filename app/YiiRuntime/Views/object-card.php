@@ -261,7 +261,24 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                             <div><dt>Начало</dt><dd><?= $plannedStartDate ? '<time datetime="' . Html::encode($plannedStartDate) . '">' . $date($plannedStartDate) . '</time>' : 'Не указано' ?></dd></div>
                             <div><dt>Завершение</dt><dd><?= $plannedFinishDate ? '<time datetime="' . Html::encode($plannedFinishDate) . '">' . $date($plannedFinishDate) . '</time>' : 'Не указано' ?></dd></div>
                         </dl>
-                        <?php if (!is_array($contractNorm ?? null)): ?><p data-contractual-period-help>Не указан в адресном перечне АП. Для нового PDF и расчёта премии требуется загрузить договорный норматив из АП. Передайте адресный перечень администратору для импорта.</p><?php endif ?>
+                        <?php if (!is_array($contractNorm ?? null)): ?><p data-contractual-period-help>Не указан в адресном перечне АП. Укажите договорный норматив вручную или загрузите его из АП, чтобы сформировать новый PDF и рассчитать премию.</p><?php endif ?>
+                        <?php if (($detailEditor['allowed'] ?? false) === true): $normValues=$normForm??[]; ?>
+                        <details class="fm2-contract-norm-editor" id="contract-norm" <?= $normForm!==null?'open':'' ?>>
+                            <summary class="shlz-button shlz-button--secondary"><?= is_array($contractNorm??null)?'Изменить норматив':'Указать норматив вручную' ?></summary>
+                            <form method="post" action="/pilot/objects/<?= (int)$id ?>/contract-norm">
+                                <?= Html::hiddenInput('_csrf',$csrf) ?>
+                                <?= Html::hiddenInput('requestId',$normValues['requestId']??ViewSupport::uuid()) ?>
+                                <?= Html::hiddenInput('expectedRevision',$normValues['expectedRevision']??($contractNorm['revision']??0)) ?>
+                                <?php if(isset($normValues['error'])): ?><p role="alert"><?= Html::encode($normValues['error']) ?></p><?php endif ?>
+                                <label class="shlz-field"><span class="shlz-field__label">Норматив, календарных дней</span><input class="shlz-input" type="number" name="days" min="1" max="36600" step="1" required value="<?= Html::encode((string)($normValues['days']??$contractNorm['days']??'')) ?>"></label>
+                                <label class="shlz-field"><span class="shlz-field__label">Номер договора</span><input class="shlz-input" name="contractNumber" maxlength="255" required value="<?= Html::encode($normValues['contractNumber']??$contractNorm['contractNumber']??'') ?>"></label>
+                                <label class="shlz-field"><span class="shlz-field__label">Основание или причина изменения</span><input class="shlz-input" name="reason" maxlength="200" required value="<?= Html::encode($normValues['reason']??'') ?>"></label>
+                                <p>День начала входит в срок. Изменение применяется к новым документам и расчётам.</p>
+                                <button class="shlz-button shlz-button--primary" type="submit">Сохранить норматив</button>
+                            </form>
+                        </details>
+                        <?php endif ?>
+                        <?php if(is_array($contractNorm??null)&&str_starts_with($contractNorm['sourceRow'],'Ручной ввод: ')): ?><p><?= Html::encode($contractNorm['sourceRow']) ?></p><?php endif ?>
                         </section>
                         <section aria-labelledby="readiness-fact-title"><h3 id="readiness-fact-title">Факт</h3><dl>
                             <?php if ($opened): ?><div><dt>Начало работ</dt><dd><time datetime="<?= Html::encode($actualStartDate) ?>"><?= $date($actualStartDate) ?></time></dd></div><?php endif ?>

@@ -21,6 +21,7 @@ use FMonitor2\InstallationProcess\{ObjectDetailsEditCommand,ObjectDetailsFieldRe
 final class ObjectCardController extends PreopeningController
 {
     private ?array $detailsValidation=null;
+    private ?array $normForm=null;
     private ?array $commentValidation=null;
     private ?array $completionFormState=null;
     public function beforeAction($action):bool { if(in_array($action->id,['assignment','details'],true))$this->enableCsrfValidation=false;return parent::beforeAction($action); }
@@ -28,8 +29,47 @@ final class ObjectCardController extends PreopeningController
     {
         return array_merge(parent::behaviors(), ['verbs' => [
             'class' => VerbFilter::class,
-            'actions' => ['view' => ['GET', 'HEAD'], 'assignment' => ['POST'], 'details'=>['POST'], 'details-method'=>['POST'], 'prepare' => ['GET', 'HEAD'], 'gone' => ['GET', 'HEAD', 'POST'], 'method' => ['GET', 'HEAD']],
+            'actions' => ['view' => ['GET', 'HEAD'], 'contract-norm' => ['POST'], 'assignment' => ['POST'], 'details'=>['POST'], 'details-method'=>['POST'], 'prepare' => ['GET', 'HEAD'], 'gone' => ['GET', 'HEAD', 'POST'], 'method' => ['GET', 'HEAD']],
         ]]);
+    }
+
+    public function actionContractNorm(string $id): string|Response
+    {
+        $objectId=$this->canonicalId($id);
+        if($objectId===null)return $this->status(404);
+        if(!$this->cap('objects.read')||!$this->processCap('objects.details.edit'))return $this->status(403);
+        $input=Yii::$app->request->post();
+        $values=[];
+        foreach(['requestId','expectedRevision','days','contractNumber','reason'] as $key){
+            $value=$input[$key]??null;
+            if(!is_string($value))return $this->status(422);
+            $values[$key]=trim($value);
+        }
+        $error='Укажите целое число дней от 1 до 36600, номер договора и основание.';
+        $valid=preg_match('/^[1-9][0-9]{0,4}$/D',$values['days'])===1&&(int)$values['days']<=36600
+            &&preg_match('/^(0|[1-9][0-9]{0,8})$/D',$values['expectedRevision'])===1
+            &&$values['contractNumber']!==''&&mb_strlen($values['contractNumber'])<=255
+            &&$values['reason']!==''&&mb_strlen($values['reason'])<=200;
+        $code=422;
+        if($valid){
+            try{
+                $resources=new PreopeningResources(Yii::$app->db);
+                $command=['requestId'=>$values['requestId'],'objectId'=>$objectId,'actorId'=>$this->actor(),
+                    'expectedRevision'=>(int)$values['expectedRevision'],'days'=>(int)$values['days'],
+                    'contractNumber'=>$values['contractNumber'],'sourceRow'=>'Ручной ввод: '.$values['reason']];
+                // For manual entry this digest identifies the declaration, not an uploaded AP file.
+                $command['sourceSha256']=hash('sha256',json_encode($command,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
+                try{$result=(new \FMonitor2\InstallationProcess\ContractNormApplication($resources->db,$resources->prefix))->record($command);}
+                finally{$resources->db->close();}
+                if(in_array($result['status'],['applied','replayed'],true))return $this->redirect303('/pilot/objects/'.$objectId.'#contract-norm');
+                if(($result['reasonCode']??'')==='forbidden')return $this->status(403);
+                $code=$result['status']==='conflict'?409:503;
+                $error=$code===409?'Норматив уже изменён. Обновите карточку и проверьте актуальное значение.':'Сохранение не подтверждено. Повторите отправку этой формы; повтор не создаст вторую запись.';
+            }catch(\Throwable){$code=503;$error='Норматив временно недоступен. Повторите отправку формы позже.';}
+        }
+        $this->normForm=$values+['error'=>$error];
+        Yii::$app->response->statusCode=$code;
+        return $this->actionView($id);
     }
 
     public function actionView(string $id): string|Response
@@ -111,6 +151,7 @@ final class ObjectCardController extends PreopeningController
             return $this->render('@app/app/YiiRuntime/Views/object-card', $card + [
                 'identity' => $identity,
                 'canSelect' => $canSelect,
+                'normForm' => $this->normForm,
                 'currentEngineerAssignment'=>$assignment,'canAssignEngineer'=>$canAssignEngineer,'eligibleEngineers'=>$engineers,
                 'canOpen' => $canOpen,
                 'canUpload' => $documentAccess['canUpload'],

@@ -20,5 +20,19 @@ $f=new InspectionFixture(dirname(__DIR__,2));try{
  N::record($db,$p,60,2,1);$new=$reader->forDate('2026-10-10')[0];assertSameValue('2026-10-11',$new['deadline'],'new reader observes changed norm');assertSameValue($saved,$pub->read(96,$savedId),'published snapshot not recalculated by source update');
  $db->query("UPDATE {$p}fm_maintable SET workdatestart=NULL,plan_finish_date=NULL WHERE id=4512");assertSameValue('2026-10-11',$reader->forDate('2026-10-10')[0]['deadline'],'plan pair unnecessary for contractual norm');
  $event=$db->query("SELECT id,payload_json FROM {$p}fm2_process_events WHERE event_type='contract_norm_recorded' ORDER BY id DESC LIMIT 1")->fetch_assoc();$payload=json_decode($event['payload_json'],true,flags:JSON_THROW_ON_ERROR);$payload['previousEventId']=0;$db->prepare("UPDATE {$p}fm2_process_events SET payload_json=? WHERE id=?")->execute([json_encode($payload),$event['id']]);$state=N::facts($db,$p);$invalid=$reader->forDate('2026-10-10')[0];assertSameValue(null,$invalid['operands'],'corrupt norm blocks new money');assertSameValue(true,str_contains(json_encode($invalid['issues']),'CONTRACT_NORM_INVALID'),'exact invalid evidence diagnostic');$card=$h->request('GET','/pilot/objects/4512',[],$cookies);assertSameValue(503,$card['status'],'corrupt norm cannot display a valid card deadline');assertSameValue(false,str_contains($card['body'],'data-contractual-period'),'corrupt card does not render a current norm field');assertSameValue($state,N::facts($db,$p),'corrupt consumer reads preserve all historical facts');$db->prepare("UPDATE {$p}fm2_process_events SET payload_json=? WHERE id=?")->execute([$event['payload_json'],$event['id']]);
+ // Manual entry uses the same append-only owner and survives replay/conflicts.
+ $form=['_csrf'=>$h->token($cookies),'requestId'=>'76161616-1616-4616-8616-000000000250','expectedRevision'=>'2','days'=>'50','contractNumber'=>'Ручной договор 25','reason'=>'Пункт 4 договора'];
+ $url='/pilot/objects/4512/contract-norm';$before=N::facts($db,$p);
+ assertSameValue(422,$h->request('POST',$url,array_replace($form,['days'=>'0']),$cookies)['status'],'invalid manual duration rejected');
+ assertSameValue($before,N::facts($db,$p),'invalid input has no writes');
+ assertSameValue(400,$h->request('POST',$url,array_replace($form,['_csrf'=>'invalid']),$cookies)['status'],'manual entry requires CSRF');
+ assertSameValue(303,$h->request('POST',$url,$form,$cookies)['status'],'manual norm saved');
+ $after=N::facts($db,$p);assertSameValue(303,$h->request('POST',$url,$form,$cookies)['status'],'manual replay');assertSameValue($after,N::facts($db,$p),'manual replay no duplicate');
+ assertSameValue(409,$h->request('POST',$url,array_replace($form,['requestId'=>'76161616-1616-4616-8616-000000000251']),$cookies)['status'],'stale manual form conflicts');
+ $updated=$reader->forDate('2026-10-10')[0];assertSameValue('2026-10-01',$updated['deadline'],'manual norm feeds new calculation inclusively');
+ assertSameValue($saved,$pub->read(96,$savedId),'manual edit preserves published money');
+ $manualCard=$h->request('GET','/pilot/objects/4512',[],$cookies);assertSameValue(true,str_contains($manualCard['body'],'Ручной ввод: Пункт 4 договора'),'manual provenance visible');
+ $readonly=[];$h->login($readonly,95);assertSameValue(403,$h->request('POST',$url,array_replace($form,['_csrf'=>$h->token($readonly)]),$readonly)['status'],'reader cannot set norm');
+ assertSameValue($after,N::facts($db,$p),'conflict and reader no writes');
  echo "PASS A8 shared norm, dates, missing evidence, new inputs and immutable published history\n";
 }finally{$f->close();}

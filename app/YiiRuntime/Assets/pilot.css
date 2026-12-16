@@ -2519,3 +2519,5 @@ body.shlz-scope .fm2-shell [data-otiz-v2-calculation] .shlz-segment__input{inlin
 
 /* Contract duration can contain words, unlike the neighboring date values. */
 #object-panel-readiness .fm2-readiness-dates dl>div:is([data-contractual-period],[data-contractual-period-missing]){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+
+.fm2-contract-norm-editor{margin-block-start:12px}.fm2-contract-norm-editor>summary{white-space:normal}.fm2-contract-norm-editor form{display:grid;gap:12px;margin-block-start:16px;min-inline-size:0}.fm2-contract-norm-editor .shlz-input{box-sizing:border-box;inline-size:100%;min-inline-size:0}.fm2-contract-norm-editor form p{margin:0;color:var(--fm2-muted);font-size:12px;line-height:1.4}
