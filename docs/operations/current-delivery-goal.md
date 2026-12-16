@@ -1,3 +1,7 @@
+## Учёт существующей зависимости фабрики — 16.12.2026
+
+Fast CI run49805660763 выявил смену fingerprint существующего вызова ProductionInstallationProcessFactory → MariaDbLegacyInstallationObject после добавления processPrefix. Ровно существующая запись084c944362d3a6fc заменена41f70ffa4a6e80ed: класс и направление зависимости прежние, число исключений не увеличено. Новый prefix проверен split-namespace интеграционными сценариями; архитектурные правила не ослабляются.
+
 ## Завершение PR321 — 16.12.2026
 
 Owner поручил довести PR до зелёного CI без новых агентов/гейтов. Run49791156930: полный список16падений собран до исправлений. Root исправляет namespace договорного норматива (native process prefix отдельно от legacy), явные нормативы в happy-path fixtures, наблюдение PDF через Poppler, актуальные UI/asset contracts и native dependencies в Yii2 package. Fira Sans перенесён в deploy/dependencies/fonts и включён в dependency cache digest без встраивания app-кода в dependency image. Выполняются только конкретные упавшие проверки; полный local suite запрещён, затем exact-source GitHub CI.
