@@ -91,6 +91,7 @@ for relative in (
     "tools/delivery/Dockerfile.focused-checks.dockerignore",
     "tools/delivery/dependencies.env",
     "composer.json", "composer.lock", "pyproject.toml", "uv.lock",
+    "deploy/dependencies/fonts/FiraSans-Regular.ttf", "deploy/dependencies/fonts/FiraSans-Bold.ttf", "deploy/dependencies/fonts/OFL.txt",
 ):
     digest.update(relative.encode())
     digest.update(b"\0")

@@ -23,7 +23,7 @@ function compositionConnection(?string $database=null): mysqli
 function compositionRows(mysqli $connection,string $sql):array{return $connection->query($sql)->fetch_all(MYSQLI_ASSOC);}
 function compositionArtifactFiles(string $root):array{$files=[];$it=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root,FilesystemIterator::SKIP_DOTS));foreach($it as $entry){if($entry->isFile()&&!$entry->isLink())$files[]=str_replace(DIRECTORY_SEPARATOR,'/',substr($entry->getPathname(),strlen($root)+1));}sort($files);return $files;}
 function compositionRemoveArtifactRoot(string $root,string $parent):void{$realRoot=realpath($root);$realParent=realpath($parent);if($realRoot===false||$realParent===false||!str_starts_with($realRoot,$realParent.DIRECTORY_SEPARATOR))throw new LogicException('Unsafe composition artifact cleanup.');$it=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($realRoot,FilesystemIterator::SKIP_DOTS),RecursiveIteratorIterator::CHILD_FIRST);foreach($it as $entry){$entry->isDir()&&!$entry->isLink()?rmdir($entry->getPathname()):unlink($entry->getPathname());}rmdir($realRoot);}
-function expectedCompositionProjection(array $pdfArtifact):array
+function expectedCompositionProjection(array $pdfArtifact,array $normPayload):array
 {
     return [
         'installationObjectId'=>4512,'processState'=>'working','actualStartDate'=>'2026-08-28','openedAt'=>'2026-08-28T12:45:00+03:00','openedByUserId'=>18,
@@ -37,6 +37,7 @@ function expectedCompositionProjection(array $pdfArtifact):array
         'assignments'=>[['role'=>'installer','tabId'=>1042,'assignmentOrderVersion'=>1,'status'=>'preliminary'],['role'=>'control_engineer','userId'=>73,'assignmentOrderVersion'=>1,'status'=>'preliminary']],
         'openTasks'=>[],'installationOpened'=>true,'checklistAvailable'=>true,
         'events'=>[
+            ['type'=>'contract_norm_recorded','occurredAt'=>'2026-08-20T09:00:00Z','actorId'=>18,'payload'=>$normPayload],
             ['type'=>'assignment_order_prepared','occurredAt'=>'2026-08-26T21:30:00+00:00','actorId'=>18,'payload'=>['assignmentOrderVersion'=>1,'assignmentOrderDate'=>'2026-08-27','installerTabIds'=>[1042],'controlEngineerUserId'=>73,'organizationType'=>'individual','artifactSha256'=>['order'=>$pdfArtifact['sha256']]]],
             ['type'=>'assignment_order_registered','occurredAt'=>'2026-08-28T12:15:30+03:00','actorId'=>18,'payload'=>['assignmentOrderVersion'=>1,'registrationNumber'=>'12-Р','registrationSource'=>'manual','registrationActorType'=>'user']],
             ['type'=>'installation_opened','occurredAt'=>'2026-08-28T12:45:00+03:00','actorId'=>18,'payload'=>['actualStartDate'=>'2026-08-28','assignmentOrderVersion'=>1,'installerCount'=>1]],
@@ -61,6 +62,8 @@ try {
     $connection->query("INSERT INTO `{$processPrefix}fm2_process_user_capabilities` VALUES(18,'assignment_order.prepare',NULL),(18,'assignment_order.confirm_registration',NULL),(18,'installation.open',NULL),(73,'construction_control_engineer','Инженер строительного контроля')");
     $connection->query("INSERT INTO `{$processPrefix}fm2_installation_cases`(legacy_installation_object_id,process_state,created_at,updated_at,lock_version) VALUES(4512,'needs_assignment_order','2026-08-20T09:00:00+03:00','2026-08-20T09:00:00+03:00',1)");
 
+    $normPayload=\FMonitor2\Tests\Support\ContractNormFixture::legacyFact($connection,$processPrefix);
+
     // Opposite-namespace decoys use identical IDs but facts that must never appear.
     $connection->query("CREATE TABLE `{$processPrefix}fm_maintable` LIKE `{$legacyPrefix}fm_maintable`"); $connection->query("INSERT INTO `{$processPrefix}fm_maintable` VALUES(4512,'WRONG PROCESS-NAMESPACE OBJECT','9','WRONG','2020-01-01','2020-01-02',NULL,NULL,NULL)");
     $connection->query("CREATE TABLE `{$processPrefix}users_roles` LIKE `{$legacyPrefix}users_roles`"); $connection->query("INSERT INTO `{$processPrefix}users_roles` VALUES(5,'Wrong inactive role',0),(8,'Wrong inactive engineer role',0)");
@@ -84,7 +87,7 @@ try {
     $connection->close(); unset($process,$sequenceClock); $connection=compositionConnection($database);
     $forbiddenClock=new class implements Clock {public function now():string{throw new LogicException('Clock must not be read during public reload.');}};
     $reloaded=ProductionInstallationProcessFactory::create($connection,$config,$forbiddenClock);
-    assertSameValue(expectedCompositionProjection($pdfArtifact),$reloaded->getInstallationObjectProcess(4512),'Fresh factory/connection must hydrate the exact full PDF opened projection after external rows are unavailable.');
+    assertSameValue(expectedCompositionProjection($pdfArtifact,$normPayload),$reloaded->getInstallationObjectProcess(4512),'Fresh factory/connection must hydrate the exact full PDF opened projection after external rows are unavailable.');
 
     $timezoneBefore=date_default_timezone_get(); $systemNow=(new SystemClock())->now();
     assertSameValue(1,preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/D',$systemNow),'SystemClock must return seconds precision with explicit RFC3339 offset.');

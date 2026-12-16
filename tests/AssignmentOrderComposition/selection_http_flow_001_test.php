@@ -8,7 +8,7 @@ use FMonitor2\AssignmentOrderComposition as C;
 // ASSIGNMENT-ORDER-COMPOSITION-HTTP-001 v0.1: real public HTTP/native owners.
 $f=null;
 try {
-    $f=new F();$native=$f->original->selection;$before=$native->rows();$files=$f->original->privateFiles();
+    $f=new F();$native=$f->original->selection;\FMonitor2\Tests\Support\ContractNormFixture::amend($native->db,'',77);$before=$native->rows();$files=$f->original->privateFiles();
     $form=$f->request('GET',A::PATH);assertSameValue(200,$form['status'],'INTENDED_RED native selection form missing after real session setup');A::html($form);
     foreach(['Инженер теста','data-installer-dialog','data-installer-search','data-installer-results','data-search-url="/pilot/objects/4512/assignment-order/installers"','shlz-checkbox','shlz-radio'] as $marker)assertSameValue(true,str_contains($form['body'],$marker),'lazy picker/public control '.$marker);
     foreach(['Монтажник 7001','Монтажник 7002','synthetic-hr']as$marker)assertSameValue(false,str_contains($form['body'],$marker),'initial form does not dump catalogue '.$marker);

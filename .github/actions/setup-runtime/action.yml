@@ -58,5 +58,5 @@ runs:
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends ripgrep libreoffice-writer libreoffice-calc poppler-utils qpdf fontconfig
         sudo mkdir -p /usr/local/share/fonts/fmonitor
-        sudo cp app/InstallationProcess/assets/hritov/fonts/*.ttf /usr/local/share/fonts/fmonitor/
+        sudo cp deploy/dependencies/fonts/*.ttf /usr/local/share/fonts/fmonitor/
         sudo fc-cache -f

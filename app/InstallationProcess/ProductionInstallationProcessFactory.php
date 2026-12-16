@@ -17,7 +17,7 @@ final class ProductionInstallationProcessFactory
         $workforce = new MariaDbWorkforceCatalog($connection, $processPrefix);
         $directory = new MariaDbProcessUserDirectory($connection, $processPrefix, $legacyPrefix);
         $facts = new ProductionInstallationProcessFacts(
-            new MariaDbLegacyInstallationObject($connection, $legacyPrefix),
+            new MariaDbLegacyInstallationObject($connection, $legacyPrefix, $processPrefix),
             $workforce,
             $directory,
             new StoringAssignmentOrderRenderer(new ProductionPdfAssignmentOrderRenderer(),$store),

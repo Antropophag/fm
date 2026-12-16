@@ -10,7 +10,7 @@ rows. Example object/person data and author metadata are removed. Runtime clones
 the styled data row, inserts current facts and uses start + days - 1. Printing
 uses A4 landscape, one page wide, with repeated two-row column headings.
 
-Fira Sans regular/bold are redistributed under the adjacent SIL OFL license.
+Fira Sans regular/bold are redistributed under the SIL OFL license in `deploy/dependencies/fonts/OFL.txt`.
 LibreOffice and QPDF are runtime dependencies; conversion uses a unique
 private profile and temporary directory per request, and a bounded timeout.
 

@@ -25,8 +25,8 @@ function markAction(page, action) {
 
 function monitor(page, pageName) {
   pageActions.set(page, 'created');
-  page.on('console', message => { if (message.type() === 'error') output.errors.push(message.text()); });
-  page.on('pageerror', error => output.errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') (Array.isArray(output.errors) ? output.errors : output.errorDetails).push(message.text()); });
+  page.on('pageerror', error => (Array.isArray(output.errors) ? output.errors : output.errorDetails).push(error.message));
   page.on('requestfailed', request => {
     const errorText = request.failure()?.errorText || '';
     const action = pageActions.get(page) || null;
@@ -39,7 +39,7 @@ function monitor(page, pageName) {
     // Chromium cancels a document navigation when its validated response becomes a download.
     // This exact request is accepted only by the PDF-byte/download assertions below.
     if (templateDownloadAbort) { templateNavigationAborts += 1; return; }
-    output.errors.push(errorText);
+    (Array.isArray(output.errors) ? output.errors : output.errorDetails).push(errorText);
     try {
       if (output.requestFailures.length >= 20) return;
       output.requestFailures.push({
@@ -57,7 +57,7 @@ function monitor(page, pageName) {
     if (response.status() >= 400) {
       let body = '';
       try { body = (await response.text()).replace(/\s+/g, ' ').slice(0, 400); } catch {}
-      output.errors.push(`${new URL(response.url()).pathname}:${response.status()}:${body}`);
+      (Array.isArray(output.errors) ? output.errors : output.errorDetails).push(`${new URL(response.url()).pathname}:${response.status()}:${body}`);
     }
   });
   page.on('download', () => { output.downloads += 1; });

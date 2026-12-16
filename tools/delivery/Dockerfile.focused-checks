@@ -47,7 +47,7 @@ COPY --from=node /usr/local/ /usr/local/
 COPY --from=python /usr/local/ /usr/local/
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 COPY --from=uv /uv /uvx /usr/local/bin/
-COPY app/InstallationProcess/assets/hritov/fonts /usr/local/share/fonts/fmonitor
+COPY deploy/dependencies/fonts /usr/local/share/fonts/fmonitor
 RUN fc-cache -f
 COPY composer.json composer.lock /opt/fmonitor/composer/
 RUN composer validate --working-dir=/opt/fmonitor/composer --no-check-publish

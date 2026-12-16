@@ -11,6 +11,7 @@ try {
     I\ChecklistTemplateSchemaMigration::apply($db);
     I\InspectionEvidenceSchemaMigration::apply($db);I\InstallationCompletionDetailsSchemaMigration::apply($db);I\ObjectDetailSnapshotSchemaMigration::apply($db);
     foreach(['assignment_order.composition.apply','installation.open','objects.read','checklist.read'] as $cap)$native->schema->insert('fm2_pilot_role_permissions',['role_id'=>1,'permission'=>$cap]);
+    \FMonitor2\Tests\Support\ContractNormFixture::amend($db,'',77);
     $payload='{"sections":[{"id":1,"name":"Работы","items":[{"id":28,"name":"Работа","weight":2}]}]}';
     $native->schema->insert('fm2_checklist_template_snapshots',['snapshot_version'=>'manual-http-smoke-v1','captured_at'=>'2026-09-01 00:00:00','valid_from'=>'2026-09-01 00:00:00','validity_scope'=>'active_baseline_and_future_native_only','source_label'=>'synthetic HTTP smoke','content_sha256'=>hash('sha256',$payload),'payload_json'=>$payload,'created_at'=>'2026-09-01 00:00:00']);
     $db->query("UPDATE fm_maintable SET workdatestart='2026-09-04',plan_finish_date=NULL");

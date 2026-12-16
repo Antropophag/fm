@@ -1,3 +1,7 @@
+## Завершение PR321 — 16.12.2026
+
+Owner поручил довести PR до зелёного CI без новых агентов/гейтов. Run49791156930: полный список16падений собран до исправлений. Root исправляет namespace договорного норматива (native process prefix отдельно от legacy), явные нормативы в happy-path fixtures, наблюдение PDF через Poppler, актуальные UI/asset contracts и native dependencies в Yii2 package. Fira Sans перенесён в deploy/dependencies/fonts и включён в dependency cache digest без встраивания app-кода в dependency image. Выполняются только конкретные упавшие проверки; полный local suite запрещён, затем exact-source GitHub CI.
+
 ## Исправление бланка Хритова — 16.12.2026
 
 Owner отклонил самодельную PDF-вёрстку: нужны исходные колонтитулы, бланк, Fira Sans и разметка. Root заменяет TCPDF-вёрстку заполнением очищенных DOCX/XLSX источников и изолированной конвертацией LibreOffice с встраиваемым Fira Sans. Сборка сохраняет старые документы; новые PDF используют исходные формы. Dependencies runtime/test: LibreOffice Writer/Calc, Poppler, Fontconfig. Без дополнительных гейтов/агентов по owner override, тот же PR321 и локальный стенд.

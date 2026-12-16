@@ -1052,6 +1052,7 @@
         "app/AssignmentOrderComposition/MariaDbTemplateSource.php",
         "app/InstallationProcess/ProductionPdfAssignmentOrderRenderer.php",
         "app/InstallationProcess/NativeAssignmentOrderDocument.php",
+        "app/InstallationProcess/ProductionInstallationProcessFactory.php",
         "app/InstallationProcess/assets/hritov/**",
         "app/InstallationProcess/ProductionHtmlAssignmentOrderRenderer.php",
         "app/InstallationProcess/MariaDbLegacyInstallationObject.php",

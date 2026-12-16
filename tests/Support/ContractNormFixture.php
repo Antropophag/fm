@@ -46,6 +46,14 @@ final class ContractNormFixture
         return self::record($db, $prefix, $days, 100000000 + $object * 1000 + $revision, $revision, $object);
     }
 
+    /** Historical fixture facts for the pre-local-identity split-namespace adapter. */
+    public static function legacyFact(\mysqli $db,string $prefix,int $object=4512,int $days=77):array
+    {
+        $command=self::command($object,$days,0,$object);
+        $payload=['objectId'=>$object,'days'=>$days,'revision'=>1,'previousEventId'=>null,'contractNumber'=>$command['contractNumber'],'sourceSha256'=>$command['sourceSha256'],'sourceRow'=>$command['sourceRow'],'requestId'=>$command['requestId'],'requestFingerprint'=>I\ContractNormCommand::fingerprint($command)];
+        $statement=$db->prepare("INSERT INTO {$prefix}fm2_process_events(installation_case_id,event_type,occurred_at,actor_user_id,payload_json) SELECT id,'contract_norm_recorded','2026-08-20T09:00:00Z',18,? FROM {$prefix}fm2_installation_cases WHERE legacy_installation_object_id=?");$statement->execute([json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),$object]);\assertSameValue(1,$statement->affected_rows,'historical fixture norm seeded for exact object');return $payload;
+    }
+
     public static function pdfText(string $pdf): string
     {
         return implode(' ',array_column(self::pdfPages($pdf),'text'));

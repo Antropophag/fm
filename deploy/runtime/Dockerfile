@@ -41,7 +41,7 @@ COPY --from=shlz-ui-build /shlz-ui /workspace/shlz-ui
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 COPY composer.json composer.lock ./
 COPY app ./app
-COPY app/InstallationProcess/assets/hritov/fonts /usr/local/share/fonts/fmonitor
+COPY deploy/dependencies/fonts /usr/local/share/fonts/fmonitor
 RUN fc-cache -f
 COPY deploy/dependencies ./deploy/dependencies
 RUN bash deploy/dependencies/install --project /workspace/fmonitor-2 --mode auto \

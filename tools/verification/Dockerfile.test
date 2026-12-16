@@ -9,5 +9,5 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 RUN apt-get update && apt-get install -y --no-install-recommends qpdf && rm -rf /var/lib/apt/lists/*
-COPY app/InstallationProcess/assets/hritov/fonts /usr/local/share/fonts/fmonitor
+COPY deploy/dependencies/fonts /usr/local/share/fonts/fmonitor
 RUN fc-cache -f

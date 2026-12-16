@@ -32,8 +32,7 @@ final class TemplateGenerationFixture implements C\SelectionClock
         return C\ProductionAssignmentOrderTemplateFactory::dateReader($this->original->selection->db);
     }
     public static function pdfMarker(string $pdf,string $text):void {
-        preg_match_all('/stream\R(.*?)\Rendstream/s',$pdf,$matches);$needle=bin2hex(mb_convert_encoding($text,'UTF-16BE','UTF-8'));
-        foreach($matches[1] as $stream){$decoded=@gzuncompress($stream);if(str_contains(bin2hex(is_string($decoded)?$decoded:$stream),$needle))return;}
+        if(str_contains(ContractNormFixture::pdfText($pdf),$text))return;
         throw new \TestFailure('Real PDF semantic marker missing: '.$text);
     }
     public function close():void {$this->original->close();}

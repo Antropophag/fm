@@ -37,7 +37,7 @@ try {
             continue;
         }
         $body = $card['body'];
-        foreach (['Загрузить оригинал для ФН81', 'Монтажник 7001', 'Загрузить оригинал', 'подписанный PDF ещё не загружен'] as $text) {
+        foreach (['Подготовить распоряжение ФН81', 'Монтажник 7001', 'Загрузить оригинал', 'Подписанный оригинал загрузите после согласования'] as $text) {
             $check(true, str_contains($body, $text), 'pending copy ' . $text);
         }
         $check(1, substr_count($body, 'class="fm2-next-action"'), 'one primary action');
@@ -52,7 +52,7 @@ try {
     $check(303, $fixture->login($reader, 95)['status'], 'reader login');
     $restricted = $fixture->request('GET', '/pilot/objects/4512', [], $reader);
     $check(200, $restricted['status'], 'reader sees pending state');
-    foreach (['Загрузить оригинал для ФН81', 'Монтажник 7001', 'подписанный PDF ещё не загружен'] as $text) {
+    foreach (['Подготовить распоряжение ФН81', 'Монтажник 7001', 'Подписанный оригинал загрузите после согласования'] as $text) {
         $check(true, str_contains($restricted['body'], $text), 'reader state ' . $text);
     }
     foreach (['/assignment-orders/81/originals/submit', 'Открыть работы'] as $forbidden) {
@@ -66,7 +66,7 @@ try {
     foreach (['Готов к открытию', 'Вернуться к оригиналу', 'Подписанный оригинал.pdf'] as $text) {
         $check(true, str_contains($ready['body'], $text), 'ready behavior preserved ' . $text);
     }
-    foreach (['Загрузить оригинал для ФН81', 'подписанный PDF ещё не загружен'] as $text) {
+    foreach (['Подготовить распоряжение ФН81', 'Подписанный оригинал загрузите после согласования'] as $text) {
         $check(false, str_contains($ready['body'], $text), 'ready excludes pending copy ' . $text);
     }
     $readyReader = $fixture->request('GET', '/pilot/objects/4512', [], $reader);

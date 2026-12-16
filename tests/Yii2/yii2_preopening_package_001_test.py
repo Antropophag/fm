@@ -17,11 +17,11 @@ assert asset.is_file(), 'INTENDED_RED renderer logo must be owned by application
 assert hashlib.sha256(asset.read_bytes()).hexdigest() == EXPECTED, 'logo bytes preserved'
 tag = 'fmonitor-preopening-test:' + uuid.uuid4().hex
 payload = {
-    'assignmentOrderVersion': 7, 'assignmentOrderDate': '2026-09-01',
+    'appendixStartDate': '2026-10-01', 'assignmentOrderVersion': 7, 'assignmentOrderDate': '2026-09-01',
     'organizationType': 'individual',
     'installationObjectSnapshot': {'address': 'Москва, Проверочная 10', 'entrance': '2',
         'objectRegistrationNumber': 'TEST-4512', 'plannedStartDate': '2026-10-01',
-        'plannedFinishDate': '2026-12-01'},
+        'plannedFinishDate': '2026-12-01', 'normativePeriodDays': 62},
     'installers': [{'tabId': 7001, 'fullName': 'Монтажник 7001', 'position': 'Монтажник'}],
     'controlEngineer': {'userId': 73, 'fullName': 'Инженер теста', 'position': 'Инженер'},
 }
@@ -51,14 +51,12 @@ with tempfile.TemporaryDirectory(prefix='preopening-image-') as directory:
         assert rendered.returncode == 0, rendered.stderr.decode(errors='replace')
         pdf = rendered.stdout
         assert pdf.startswith(b'%PDF-') and b'%%EOF' in pdf[-80:], 'complete actual PDF'
-        streams = []
-        for stream in re.findall(rb'stream\r?\n(.*?)\r?\nendstream', pdf, re.S):
-            try:
-                streams.append(zlib.decompress(stream))
-            except zlib.error:
-                streams.append(stream)
+        pdf_path = Path(directory) / 'packet.pdf'
+        pdf_path.write_bytes(pdf)
+        text = subprocess.check_output(['pdftotext', '-raw', str(pdf_path), '-']).decode()
+        text = ' '.join(text.split())
         for marker in ['Монтажник 7001', 'Инженер теста', 'TEST-4512']:
-            assert any(marker.encode('utf-16-be') in stream for stream in streams), marker
+            assert marker in text, marker
         print('PASS: YII2-PREOPENING-JOURNEY-001 packaged PDF, exact owned logo, native runtime dependencies')
     finally:
         subprocess.run(['docker', 'image', 'rm', tag], stdout=subprocess.DEVNULL,
