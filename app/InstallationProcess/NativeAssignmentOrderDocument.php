@@ -51,7 +51,7 @@ final class NativeAssignmentOrderDocument
             $values=[(string)($i+1),$worker['position'],$worker['fullName'],str_pad((string)$worker['tabId'],6,'0',STR_PAD_LEFT),$input['organizationType']==='individual'?'Индивидуальная':'Бригадная',$object['address'],$object['entrance'],$object['objectRegistrationNumber'],$this->date($start),(string)$object['normativePeriodDays'],AssignmentOrderDocumentTemplate::finishDate($start,$object['normativePeriodDays']),$engineer['position'],$engineer['fullName']];
             foreach(iterator_to_array($row->childNodes) as $cell)if($cell instanceof \DOMElement){$col=preg_replace('/\d/','',$cell->getAttribute('r'));$cell->setAttribute('r',$col.$n);$this->cell($doc,$cell,$values[ord($col)-65]);}
             // Preserve the template row minimum; allow longer actual values room to wrap.
-            $height=47.25;foreach($values as $k=>$v)$height=max($height,ceil(mb_strlen($v)/[5,18,21,8,17,20,13,12,18,17,17,17,19][$k])*14);$row->setAttribute('ht',(string)$height);
+            $height=47.25;foreach($values as $k=>$v)$height=max($height,array_sum(array_map(static fn(string $line):float=>max(1,ceil(mb_strwidth($line)/max(1,floor([5,18,21,8,17,20,13,12,18,17,17,17,19][$k]*0.65)))),preg_split('/\R/u',$v)))*16+8);$row->setAttribute('ht',(string)$height);
             $data->insertBefore($row,$anchor);
         }
         $this->cell($doc,$xp->query('//s:c[@r="J5"]')->item(0),'Нормативный период замены лифта по договору (в кал.дн.)');
