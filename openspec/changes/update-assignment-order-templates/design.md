@@ -1,3 +1,7 @@
+## Owner correction16.12: retained-template rendering
+
+The owner rejected the approximate TCPDF layout. New PDF generation fills sanitized retained DOCX and XLSX packages in place, converts them with isolated LibreOffice profiles and merges pages with QPDF. Embedded Fira Sans fonts and original first-page graphics replace the reconstructed letterhead. Test observations use Poppler font maps. Existing stored PDF bytes remain unchanged. This supersedes rendering details below; the same business data, inclusive dates and authority rules apply.
+
 ## Context
 
 См. proposal.md и ASSIGNMENT-ORDER-DOCUMENT-TEMPLATES-001 A1–A8. Владелец16.12 утвердил отдельный норматив AP, запрет PDF без него, единый источник в карточке/новых расчётах и включительный срок. Прежнее решение по XLSX `начало+N` отменено.

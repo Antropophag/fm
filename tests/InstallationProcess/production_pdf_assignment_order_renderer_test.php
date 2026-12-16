@@ -31,27 +31,13 @@ function pdfInput(): array
 /** @return list<string> */
 function pdfDecodedStreams(string $pdf): array
 {
-    preg_match_all('/stream\R(.*?)\Rendstream/s',$pdf,$matches);
-    $streams=[];
-    foreach($matches[1] as $stream){$decoded=@gzuncompress($stream);$streams[]=is_string($decoded)?$decoded:$stream;}
-    return $streams;
+    return [\FMonitor2\Tests\Support\ContractNormFixture::pdfText($pdf)];
 }
 
 /** Read Unicode text-showing operands independently of TCPDF line wrapping. */
 function pdfVisibleText(array $streams): string
 {
-    $parts=[];
-    $literalPattern=<<<'REGEX'
-~\(((?:\\[\s\S]|[^\\()])*)\)~
-REGEX;
-    foreach($streams as $stream){
-        preg_match_all('/\bBT\b(.*?)\bET\b/s',$stream,$blocks);
-        foreach($blocks[1]as$block){
-            preg_match_all($literalPattern,$block,$strings);
-            foreach($strings[1]as$string){$raw=stripcslashes($string);if(strlen($raw)%2===0)$parts[]=mb_convert_encoding($raw,'UTF-8','UTF-16BE');}
-        }
-    }
-    return preg_replace('/\s+/u',' ',implode(' ',$parts));
+    return implode(' ',$streams);
 }
 function assertPdfTextMarker(array $streams,string $marker): void
 {

@@ -48,41 +48,22 @@ final class ContractNormFixture
 
     public static function pdfText(string $pdf): string
     {
-        preg_match_all('/stream\R(.*?)\Rendstream/s', $pdf, $matches);
-        $parts = [];
-        $pattern = '~\(((?:\\\\[\s\S]|[^\\\\()])*)\)~';
-        foreach ($matches[1] as $stream) {
-            $stream = @gzuncompress($stream) ?: $stream;
-            preg_match_all('/\bBT\b(.*?)\bET\b/s', $stream, $blocks);
-            foreach ($blocks[1] as $block) {
-                preg_match_all($pattern, $block, $strings);
-                foreach ($strings[1] as $text) {
-                    $raw = stripcslashes($text);
-                    if (strlen($raw) % 2 === 0) $parts[] = mb_convert_encoding($raw, 'UTF-8', 'UTF-16BE');
-                }
-            }
-        }
-        return preg_replace('/\s+/u', ' ', implode(' ', $parts));
+        return implode(' ',array_column(self::pdfPages($pdf),'text'));
     }
 
-    /** Page-scoped observation of TCPDF's explicit page/content objects, independent of layout code. */
+    /** Independent Poppler observation supports retained-template PDFs and embedded font maps. */
     public static function pdfPages(string $pdf): array
     {
-        preg_match_all('~(\d+)\s+0\s+obj\s*(.*?)endobj~s', $pdf, $matches, PREG_SET_ORDER);
-        $objects = [];
-        foreach ($matches as $match) $objects[(int)$match[1]] = $match[2];
-        $pages = [];
-        foreach ($objects as $body) {
-            if (!preg_match('~/Type\s*/Page\b~', $body)) continue;
-            if (!preg_match('~/MediaBox\s*\[\s*0(?:\.0+)?\s+0(?:\.0+)?\s+([0-9.]+)\s+([0-9.]+)\s*\]~', $body, $box)) throw new \TestFailure('Page MediaBox missing');
-            preg_match('~/Rotate\s+(-?\d+)~', $body, $rotation);
-            $rotate = ((int)($rotation[1] ?? 0) % 360 + 360) % 360;
-            $width = (float)$box[1]; $height = (float)$box[2];
-            if ($rotate === 90 || $rotate === 270) [$width,$height] = [$height,$width];
-            if (!preg_match('~/Contents\s+(\d+)\s+0\s+R~', $body, $content)) throw new \TestFailure('Page content reference missing');
-            $pages[] = ['width'=>$width,'height'=>$height,'text'=>self::pdfText($objects[(int)$content[1]] ?? '')];
-        }
-        return $pages;
+        $file=tempnam(sys_get_temp_dir(),'fm-pdf-observe-');file_put_contents($file,$pdf);
+        try{
+            $process=proc_open(['pdftotext','-bbox',$file,'-'],[0=>['file','/dev/null','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+            if(!is_resource($process))throw new \TestFailure('Poppler unavailable');
+            $xml=stream_get_contents($pipes[1]);$error=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);
+            if(proc_close($process)!==0)throw new \TestFailure('PDF observation failed: '.$error);
+            $doc=new \DOMDocument();if(!@$doc->loadXML($xml,LIBXML_NONET))throw new \TestFailure('Invalid PDF observation');
+            $process=proc_open(['pdftotext','-raw',$file,'-'],[0=>['file','/dev/null','r'],1=>['pipe','w'],2=>['file','/dev/null','w']],$pipes);$raw=stream_get_contents($pipes[1]);fclose($pipes[1]);if(proc_close($process)!==0)throw new \TestFailure('Raw PDF observation failed');$texts=explode("\f",$raw);
+            $pages=[];foreach($doc->getElementsByTagName('page')as$page){$words=[];foreach($page->getElementsByTagName('word')as$word)$words[]=$word->textContent;$pages[]=['width'=>(float)$page->getAttribute('width'),'height'=>(float)$page->getAttribute('height'),'text'=>preg_replace('/\s+/u',' ',trim($texts[count($pages)]??''))];}return $pages;
+        }finally{unlink($file);}
     }
 
     public static function facts(\mysqli $db, string $prefix): array

@@ -72,8 +72,9 @@ foreach(['pdf'=>new Pdf(),'html'=>new Html()]as$kind=>$renderer){try{
  foreach(['URI','OpenAction','JavaScript']as$token)assertSameValue(0,preg_match('~/'.preg_quote($token,'~').'\\b~',$bytes),'no active token');
  assertSameValue(true,str_contains($bytes,'/Subtype /Image'),'logo image retained');
  assertSameValue(true,substr_count($large,'Фактическая')>=2,'appendix headings repeat on continuation');
- assertSameValue(true,strrpos($large,'Руководитель отдела монтажа')>strrpos($large,'Монтажник 20'),'signatures follow final row');
- assertSameValue(true,str_contains($large,'FMonitor'),'footer retained');
+ assertSameValue(true,str_contains(N::pdfPages($bytes)[count(N::pdfPages($bytes))-1]['text'],'Руководитель отдела монтажа'),'signature block is on final appendix page');
+ assertSameValue(true,str_contains($bytes,'FiraSans'),'source Fira Sans embedded');
+ assertSameValue(false,str_contains($large,'FMonitor'),'invented footer removed');
 foreach($j['installers']as$worker)assertSameValue(true,str_contains($large,$worker['fullName']),'all rows survive pagination');assertSameValue(true,preg_match_all('/\/Type\s*\/Page\b/',$bytes)>=4,'large appendix paginates');if($out=getenv('FMONITOR_DOCUMENT_PREVIEW_DIR')){if(!is_dir($out))mkdir($out,0700,true);file_put_contents($out.'/large.pdf',$bytes);file_put_contents($out.'/initial.pdf',$renderer->renderAssignmentOrder(normDocumentInput())[0]['bytes']);file_put_contents($out.'/change.pdf',$renderer->renderAssignmentOrder($i)[0]['bytes']);}}
  echo "PASS $kind new document forms\n";
 }catch(Throwable$e){$failed++;echo "FAIL $kind: ".$e->getMessage()."\n";}}

@@ -20,7 +20,7 @@ FROM php:8.5-fpm-bookworm
 ENV FMONITOR_RUNTIME_BUILD_ID_FILE=/usr/local/share/fmonitor2/runtime-build-id
 COPY deploy/dependencies/install-sqlsrv /usr/local/bin/fmonitor-install-sqlsrv
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends nginx libfcgi-bin curl mariadb-client unzip util-linux ca-certificates gnupg unixodbc-dev libjpeg62-turbo-dev libpng-dev libwebp-dev \
+    && apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc poppler-utils fontconfig nginx libfcgi-bin curl mariadb-client unzip util-linux ca-certificates gnupg unixodbc-dev libjpeg62-turbo-dev libpng-dev libwebp-dev \
     && curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg \
     && echo "deb [signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/debian/12/prod bookworm main" > /etc/apt/sources.list.d/microsoft-prod.list \
     && apt-get update \
@@ -35,11 +35,14 @@ RUN apt-get update \
     && chmod 0700 /home/fmonitor/.local/state/fmonitor2 /home/fmonitor/.local/state/fmonitor2/artifacts /run/fmonitor-secrets /var/log/fmonitor \
     && rm -rf /var/lib/apt/lists/*
 
+RUN apt-get update && apt-get install -y --no-install-recommends qpdf && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace/fmonitor-2
 COPY --from=shlz-ui-build /shlz-ui /workspace/shlz-ui
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 COPY composer.json composer.lock ./
 COPY app ./app
+COPY app/InstallationProcess/assets/hritov/fonts /usr/local/share/fonts/fmonitor
+RUN fc-cache -f
 COPY deploy/dependencies ./deploy/dependencies
 RUN bash deploy/dependencies/install --project /workspace/fmonitor-2 --mode auto \
     && rm -rf /workspace/fmonitor-2/.composer-direct-archives
