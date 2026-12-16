@@ -236,11 +236,13 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
             </section>
         <?php elseif ($pendingComposition !== null): ?>
             <section class="fm2-next-action" aria-labelledby="next-action-heading">
-                <div><h2 id="next-action-heading">Загрузить оригинал для ФН<?= (int)$pendingComposition['orderId'] ?></h2><p>Для этого распоряжения подписанный PDF ещё не загружен.</p></div>
+                <div><h2 id="next-action-heading">Подготовить распоряжение ФН<?= (int)$pendingComposition['orderId'] ?></h2><p>Проверьте состав и сформируйте PDF. Подписанный оригинал загрузите после согласования.</p></div>
+                <?php if ($canSelect): ?><a class="shlz-button shlz-button--primary" href="/pilot/objects/<?= (int)$id ?>/assignment-order/selection">Продолжить подготовку</a><?php elseif ($canUpload): ?><a class="shlz-button shlz-button--primary" href="/pilot/objects/<?= (int)$id ?>/assignment-orders/<?= (int)$pendingComposition['orderId'] ?>/originals/submit">Загрузить оригинал</a><?php endif ?>
             </section>
         <?php else: ?>
             <section class="fm2-next-action" aria-labelledby="next-action-heading">
                 <div><h2 id="next-action-heading">Требуется распоряжение</h2><p>Выберите монтажников. Текущее закрепление инженера будет добавлено в распоряжение автоматически.</p></div>
+                <?php if ($canSelect): ?><a class="shlz-button shlz-button--primary" href="/pilot/objects/<?= (int)$id ?>/assignment-order/prepare">Подготовить распоряжение</a><?php endif ?>
             </section>
         <?php endif ?>
         <div class="shlz-tabs fm2-object-tabs" data-shlz-tabs>
@@ -255,10 +257,12 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                     <h2>Сроки монтажа</h2>
                     <div class="fm2-readiness-dates">
                         <section aria-labelledby="readiness-plan-title"><h3 id="readiness-plan-title">План</h3><dl>
-                            <?php if(is_array($contractNorm??null)): ?><div data-contractual-period><dt>Договорный норматив монтажа</dt><dd><?= (int)$contractNorm['days'] ?> календарных дней</dd></div><?php else: ?><div data-contractual-period-missing><dt>Договорный норматив монтажа</dt><dd>Не указан в адресном перечне AP. Вернитесь в адресный перечень и внесите норматив до формирования нового распоряжения или расчёта премии.</dd></div><?php endif ?>
+                            <?php if(is_array($contractNorm??null)): ?><div data-contractual-period><dt>Договорный норматив монтажа</dt><dd><?= (int)$contractNorm['days'] ?> календарных дней</dd></div><?php else: ?><div data-contractual-period-missing><dt>Договорный норматив монтажа</dt><dd>Не указан</dd></div><?php endif ?>
                             <div><dt>Начало</dt><dd><?= $plannedStartDate ? '<time datetime="' . Html::encode($plannedStartDate) . '">' . $date($plannedStartDate) . '</time>' : 'Не указано' ?></dd></div>
                             <div><dt>Завершение</dt><dd><?= $plannedFinishDate ? '<time datetime="' . Html::encode($plannedFinishDate) . '">' . $date($plannedFinishDate) . '</time>' : 'Не указано' ?></dd></div>
-                        </dl></section>
+                        </dl>
+                        <?php if (!is_array($contractNorm ?? null)): ?><p data-contractual-period-help>Не указан в адресном перечне АП. Для нового PDF и расчёта премии требуется загрузить договорный норматив из АП. Передайте адресный перечень администратору для импорта.</p><?php endif ?>
+                        </section>
                         <section aria-labelledby="readiness-fact-title"><h3 id="readiness-fact-title">Факт</h3><dl>
                             <?php if ($opened): ?><div><dt>Начало работ</dt><dd><time datetime="<?= Html::encode($actualStartDate) ?>"><?= $date($actualStartDate) ?></time></dd></div><?php endif ?>
                             <div><dt>Дата ПТО</dt><dd><?= $completion['pto_act'] !== null ? '<time datetime="' . Html::encode($completion['pto_act']['date']) . '">' . $date($completion['pto_act']['date']) . '</time>' : 'Не указана' ?></dd></div>
