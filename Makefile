@@ -252,4 +252,4 @@ quality-graph-validate:
 
 test-tools:
 	docker build --label "org.opencontainers.image.revision=$$(git rev-parse HEAD)" \
-		-t "$(TEST_TOOL_IMAGE)" -f tools/verification/Dockerfile.test tools/verification
+		-t "$(TEST_TOOL_IMAGE)" -f tools/verification/Dockerfile.test .
