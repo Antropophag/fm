@@ -81,6 +81,7 @@ final readonly class MariaDbYiiObjectCard
                 'factoryNumber' => trim((string) ($row['zavnumber'] ?? '')),
                 'plannedStartDate' => YiiObjectCardValues::date($row['workdatestart']),
                 'plannedFinishDate' => YiiObjectCardValues::date($row['plan_finish_date']),
+                'contractNorm' => ContractNormPersistenceFactory::reader($this->db->pdo,$this->prefix)->find($objectId),
                 'opened' => $present === 3,
                 'actualStartDate' => $row['actual_start_date'],
                 'openedAt' => $row['opened_at'],

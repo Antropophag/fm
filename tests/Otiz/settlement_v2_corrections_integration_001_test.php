@@ -86,7 +86,7 @@ $fixture = null;
 $yii = null;
 try {
     $fixture = new InspectionFixture(dirname(__DIR__, 2));
-    $fixture->open(actualStartDate:'2026-05-01');\FMonitor2\Tests\Support\OtizContractFixture::seed($fixture->http);
+    $fixture->open(actualStartDate:'2026-05-01');\FMonitor2\Tests\Support\OtizContractFixture::seed($fixture->http,215);
     $http = $fixture->http;
     $db = $http->db;
     $prefix = $http->p;
@@ -129,12 +129,12 @@ try {
     $yii->open();
     $builder = new OtizSettlementV2DraftBuilder($yii, $prefix, $prefix);
 
-    $db->query("UPDATE {$prefix}fm_maintable SET plan_finish_date='2026-07-15' WHERE id=4512");
+    $db->query("UPDATE {$prefix}fm_maintable SET plan_finish_date='2026-07-15' WHERE id=4512");\FMonitor2\Tests\Support\ContractNormFixture::amend($db,$prefix,76);
     $thirty = $builder->build(73, '2026-09-03');
     assertSameValue(5000, $thirty['objects'][0]['kssBp'], 'real canonical facts produce literal Kss 0.5');
-    $db->query("UPDATE {$prefix}fm_maintable SET plan_finish_date='2026-09-03' WHERE id=4512");
+    $db->query("UPDATE {$prefix}fm_maintable SET plan_finish_date='2026-09-03' WHERE id=4512");\FMonitor2\Tests\Support\ContractNormFixture::amend($db,$prefix,126);
     $kssOne = $builder->build(73, '2026-09-03');
-    $db->query("UPDATE {$prefix}fm_maintable SET plan_finish_date='2026-05-26' WHERE id=4512");
+    $db->query("UPDATE {$prefix}fm_maintable SET plan_finish_date='2026-05-26' WHERE id=4512");\FMonitor2\Tests\Support\ContractNormFixture::amend($db,$prefix,26);
     $kssZero = $builder->build(73, '2026-09-03');
     assertSameValue([10000, 5000, 0], [$kssOne['objects'][0]['kssBp'], $thirty['objects'][0]['kssBp'], $kssZero['objects'][0]['kssBp']], 'real canonical facts cover Kss 1, 0.5 and 0');
     assertSameValue(5000, $thirty['objects'][0]['deadlineBp'] ?? null, 'builder publishes the canonical owner coefficient');
@@ -142,7 +142,7 @@ try {
     // Add exactly ten percentage points after the 30% draft already exists.
     correctionSeedProgress($fixture, [2,3,4,5,6,7,9], $sequence, $revision, ['7002']);
     $db->query("UPDATE {$prefix}fm2_checklist_operations SET server_received_at='2026-09-03T11:00:00+03:00'");
-    $db->query("UPDATE {$prefix}fm_maintable SET plan_finish_date='2026-09-04' WHERE id=4512");
+    $db->query("UPDATE {$prefix}fm_maintable SET plan_finish_date='2026-09-04' WHERE id=4512");\FMonitor2\Tests\Support\ContractNormFixture::amend($db,$prefix,127);
     $forty = $builder->build(73, '2026-09-04');
     assertSameValue(4000, $forty['objects'][0]['confirmedBp'], 'real canonical fixture reaches 40%');
     assertSameValue([65000000, 19500000, 5000], [(int) $thirty['objects'][0]['fundCents'], (int) array_sum(array_column($thirty['objects'][0]['entitlements'],'grossCents')), (int) $thirty['objects'][0]['kssBp']], 'independent literal oracle inputs: 65,000,000-cent fund × 30% × Kss 0.5 = 9,750,000 payable cents');
@@ -179,14 +179,14 @@ try {
     $application=$db->query("SELECT application_id,original_revision_id,composition_sha256 FROM {$prefix}fm2_assignment_order_applications WHERE object_id=4512 ORDER BY application_sequence DESC LIMIT 1")->fetch_assoc();$producer=new FMonitor2\Otiz\OtizSettlementV2Admission($yii,$prefix);$producerEvidence=['acceptedOriginalId'=>(string)$application['original_revision_id'],'applicationId'=>(string)$application['application_id'],'effectiveAttributionRevision'=>(string)$application['composition_sha256']];$producerBlocked=$producer->record(73,'00000000-0000-4000-8000-000000009290','producer-incident',4512,'producer-same-source','blocked','COMPOSITION_MISMATCH',$producerEvidence,'2026-09-03T08:10:00+03:00');$producerAllow=$producer->record(73,'00000000-0000-4000-8000-000000009291','producer-incident',4512,'producer-same-source','allow',null,$producerEvidence,'2026-09-03T08:20:00+03:00');$producerReplay=$producer->record(73,'00000000-0000-4000-8000-000000009290','producer-incident',4512,'producer-same-source','blocked','COMPOSITION_MISMATCH',$producerEvidence,'2099-01-01T00:00:00+03:00');assertSameValue(['recorded','recorded','no_change',$producerBlocked['generation'],$producerAllow['generation'],2,'allow'],[$producerBlocked['status'],$producerAllow['status'],$producerReplay['status'],$producerReplay['generation'],$producerAllow['generation'],(int)$db->query("SELECT COUNT(*) FROM {$prefix}fm2_otiz_admission_events WHERE object_id=4512 AND source_revision='producer-same-source'")->fetch_column(),$access->admission(4512)['decision']],'same-source producer sequence and old-operation replay preserve two append-only events and current allow');try{$producer->record(73,'00000000-0000-4000-8000-000000009290','producer-incident',4512,'producer-same-source','allow',null,$producerEvidence,'2026-09-03T08:30:00+03:00');throw new TestFailure('producer replay conflict accepted');}catch(DomainException$e){assertSameValue('OPERATION_CONFLICT',$e->getMessage(),'same operation different payload conflicts without event');}
     $owner = new OtizSettlementV2($yii, $prefix, static fn(): string => '2026-09-04T12:00:00+03:00', static fn(int $objectId, string $phase): array => $access->admission($objectId));
 
-    $db->query("UPDATE {$prefix}fm_maintable SET plan_finish_date='2026-05-26' WHERE id=4512");
+    $db->query("UPDATE {$prefix}fm_maintable SET plan_finish_date='2026-05-26' WHERE id=4512");\FMonitor2\Tests\Support\ContractNormFixture::amend($db,$prefix,26);
     $zeroDraft = $owner->createDraft(73, $kssZero, '00000000-0000-4000-8000-000000009298');
     $zeroAccepted = $owner->accept(74, $zeroDraft['calculationId'], $zeroDraft['revision'], '00000000-0000-4000-8000-000000009299');
     assertSameValue([0, 19500000, 0], [$zeroAccepted['totalCents'], (int) $db->query("SELECT SUM(gross_cents) FROM {$prefix}fm2_otiz_entitlement_claims WHERE calculation_id=".(int) $zeroAccepted['calculationId'])->fetch_column(), (int) $db->query("SELECT COUNT(*) FROM {$prefix}fm2_otiz_recipient_obligations WHERE calculation_id=".(int) $zeroAccepted['calculationId'])->fetch_column()], 'Kss zero recognizes the whole work without a fake payment obligation');
     $crossActorExport=$http->request('GET','/pilot/otiz/calculations/'.$zeroAccepted['calculationId'].'/export.xlsx?mode=history',[],$fixture->cookies);$crossActorFiles=correctionZip($crossActorExport['body']);$crossActorMetadata=array_map('correctionCells',correctionRows($crossActorFiles[correctionSheetPath($crossActorFiles,'Метаданные')]));$crossActorMap=[];foreach($crossActorMetadata as$row)if(count($row)>=2)$crossActorMap[$row[0]['value']]=$row[1]['value'];assertSameValue(['73','74'],[(string)$db->query("SELECT actor_user_id FROM {$prefix}fm2_otiz_calculation_revisions WHERE id=".(int)$zeroAccepted['calculationId'])->fetch_column(),$crossActorMap['Принял']??null],'R07 creator 73 and accepter 74 remain distinct through persisted owner and HTTP XLSX metadata');
     $owner->cancel(73, $zeroAccepted['calculationId'], $zeroAccepted['revision'], 'Fixture releases right for remaining scenarios', '00000000-0000-4000-8000-000000009300');
 
-    $db->query("UPDATE {$prefix}fm_maintable SET plan_finish_date='2026-07-15' WHERE id=4512");
+    $db->query("UPDATE {$prefix}fm_maintable SET plan_finish_date='2026-07-15' WHERE id=4512");\FMonitor2\Tests\Support\ContractNormFixture::amend($db,$prefix,76);
     $draft30 = $owner->createDraft(73, $thirty, '00000000-0000-4000-8000-000000009301');
     $draft40 = $owner->createDraft(73, $forty, '00000000-0000-4000-8000-000000009302');
     correctionIntegrationDeny('DEDUCTION_EXCEEDS_AVAILABLE',fn()=>$owner->saveDeduction(73,$draft30['calculationId'],$draft30['revision'],4512,null,10000000,'Rereview canonical ceiling','R-H03','00000000-0000-4000-8000-000000009327'),'H03 canonical draft excessive deduction');
@@ -197,7 +197,7 @@ try {
     $expectedPayable30 = 9750000;
     assertSameValue([$expectedGross30, $expectedPayable30], [$accepted30['objects'][0]['grossCents'], $accepted30['totalCents']], 'builder to owner preserves independently calculated literal Kss cents');
     assertSameValue($expectedPayable30, (int) $db->query("SELECT SUM(amount_cents) FROM {$prefix}fm2_otiz_recipient_obligations WHERE calculation_id=".(int) $accepted30['calculationId'])->fetch_column(), 'accepted DB obligations equal the independent literal cents');
-    $db->query("UPDATE {$prefix}fm_maintable SET plan_finish_date='2026-09-04' WHERE id=4512");
+    $db->query("UPDATE {$prefix}fm_maintable SET plan_finish_date='2026-09-04' WHERE id=4512");\FMonitor2\Tests\Support\ContractNormFixture::amend($db,$prefix,127);
     correctionIntegrationDeny('STALE_ENTITLEMENT_BASELINE', fn() => $owner->accept(73, $draft40['calculationId'], $draft40['revision'], '00000000-0000-4000-8000-000000009304'), 'prebuilt 40% draft after 30% acceptance');
     $refreshed40 = $owner->refreshDraft(73, $draft40['calculationId'], $draft40['revision'], $builder->build(73, '2026-09-04'), '00000000-0000-4000-8000-000000009305');
     assertSameValue(6500000, $refreshed40['objects'][0]['grossCents'], 'refresh exposes only genuine 10% increment');

@@ -7,7 +7,7 @@ use FMonitor2\InstallationProcess\ProductionPdfAssignmentOrderRenderer;
 // ASSIGNMENT-ORDER-ORIGINAL-UPLOAD-HTTP-001: prior-day native template fact is a suggestion.
 $f=null;
 try {
-    $f=new F();$native=$f->http->original->selection;$yesterday=(new DateTimeImmutable('yesterday',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
+    $f=new F();$native=$f->http->original->selection;\FMonitor2\Tests\Support\ContractNormFixture::amend($native->db,'',50);$yesterday=(new DateTimeImmutable('yesterday',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
     $clock=new class($yesterday) implements C\SelectionClock {public function __construct(private string $date){}public function now():C\SelectionInstantLookup{return C\SelectionInstantLookup::found(new C\SelectionInstant($this->date.'T09:00:00Z'));}};
     $renderer=new ProductionPdfAssignmentOrderRenderer();$template=C\AssignmentOrderTemplateVerificationFactory::create($native->db,'',$clock,$renderer->renderAssignmentOrder(...))->generateAssignmentOrderTemplate(4512,81,18);
     assertSameValue('generated',$template['status'],'approved native template clock fixture');assertSameValue($yesterday,$template['templateDate'],'prior-day date independent from current HTTP day');

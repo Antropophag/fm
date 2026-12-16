@@ -15,6 +15,7 @@ characterization	python3	tests/Verification/verification_ci_001_test.py	governan
 characterization	python3	tests/Verification/verification_inventory_001_test.py	governance
 db	php	tests/AssignmentOrderComposition/confirmed_original_opening_001_test.php	integration
 db	php	tests/AssignmentOrderComposition/confirmed_original_opening_http_001_test.php	integration
+db	php	tests/AssignmentOrderComposition/contract_norm_template_001_test.php	integration
 db	php	tests/AssignmentOrderComposition/generated_template_passive_pdf_manual_pilot_test.php	integration
 db	php	tests/AssignmentOrderComposition/installer_search_http_manual_pilot_test.php	integration
 db	php	tests/AssignmentOrderComposition/local_navigation_permissions_manual_test.php	integration
@@ -88,6 +89,7 @@ db	php	tests/InstallationProcess/bitrix_workforce_schema_001_test.php	integratio
 db	php	tests/InstallationProcess/checklist_template_schema_001_test.php	integration
 db	php	tests/InstallationProcess/classification_provenance_schema_001_test.php	integration
 db	php	tests/InstallationProcess/construction_control_completed_filter_001_test.php	integration
+db	php	tests/InstallationProcess/contract_norm_001_test.php	integration
 db	php	tests/InstallationProcess/control_engineer_assignment_001_test.php	integration
 db	php	tests/InstallationProcess/deadline_transfer_certificate_001_test.php	integration
 db	php	tests/InstallationProcess/deadline_transfer_certificate_schema_001_test.php	integration
@@ -197,6 +199,7 @@ db	php	tests/Jobs/workforce_job_handler_001_test.php	integration
 db	php	tests/Jobs/workforce_job_idempotency_001_test.php	integration
 db	php	tests/Jobs/workforce_scheduler_001_test.php	integration
 db	php	tests/Jobs/workforce_scheduler_concurrency_001_test.php	integration
+db	php	tests/Otiz/contract_norm_consumers_001_test.php	integration
 db	php	tests/Otiz/excel_inputs_001_test.php	integration
 db	php	tests/Otiz/excel_publication_001_test.php	integration
 db	php	tests/Otiz/mikryukova_demo_recalculate_001_test.php	integration
@@ -493,6 +496,7 @@ unit	python3	tests/Deployment/yii2_workforce_sync_package_001_test.py	unit
 unit	php	tests/IdentityAccess/erp_factory_number_permission_001_test.php	unit
 unit	php	tests/InspectionEvidence/production_performance_thumbnail_001_test.php	unit
 unit	php	tests/InspectionEvidence/production_performance_thumbnail_orientation_001_test.php	unit
+unit	php	tests/InstallationProcess/assignment_order_document_templates_001_test.php	integration
 unit	php	tests/InstallationProcess/assignment_order_original_attempt_audit_001_test.php	unit
 unit	php	tests/InstallationProcess/assignment_order_original_command_lifecycle_001_test.php	unit
 unit	php	tests/InstallationProcess/assignment_order_original_command_shape_001_test.php	unit

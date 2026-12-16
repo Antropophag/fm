@@ -1052,13 +1052,30 @@
         "app/AssignmentOrderComposition/MariaDbTemplateSource.php",
         "app/InstallationProcess/ProductionPdfAssignmentOrderRenderer.php",
         "app/InstallationProcess/ProductionHtmlAssignmentOrderRenderer.php",
-        "app/InstallationProcess/MariaDbLegacyInstallationObject.php"
+        "app/InstallationProcess/MariaDbLegacyInstallationObject.php",
+        "app/InstallationProcess/AssignmentOrderDocumentTemplate.php",
+        "app/InstallationProcess/ContractNormApplication.php",
+        "app/InstallationProcess/MariaDbContractNormReader.php",
+        "app/InstallationProcess/ContractNormImportApplication.php",
+        "app/InstallationProcess/MariaDbContractNormStore.php",
+        "app/YiiRuntime/Commands/ContractNormController.php",
+        "app/InstallationProcess/ContractNormStore.php",
+        "app/InstallationProcess/MariaDbContractNormFactory.php",
+        "app/InstallationProcess/ContractNormCommand.php",
+        "app/InstallationProcess/ContractNormPersistenceFactory.php"
       ],
       "verifiers": [
         "tests/InstallationProcess/mikryukova_order_pdf_001_test.php",
-        "tests/AssignmentOrderComposition/template_generation_001_test.php"
+        "tests/AssignmentOrderComposition/template_generation_001_test.php",
+        "tests/AssignmentOrderComposition/contract_norm_template_001_test.php",
+        "tests/InstallationProcess/assignment_order_document_templates_001_test.php",
+        "tests/InstallationProcess/contract_norm_001_test.php",
+        "tests/Otiz/contract_norm_consumers_001_test.php"
       ],
-      "consumers": []
+      "consumers": [
+        "otiz-premium-norms",
+        "training-otiz-recalculation"
+      ]
     },
     {
       "name": "training-otiz-recalculation",

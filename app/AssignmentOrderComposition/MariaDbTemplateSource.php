@@ -32,10 +32,26 @@ final readonly class MariaDbTemplateSource
     public function input(array $source,string $date):array
     {
         $object=(new I\MariaDbLegacyInstallationObject($this->sql->db,$this->sql->prefix))->getInstallationObjectSnapshot($source['objectId']);
+        unset($object['normativePeriodDays']);
         foreach(['address','entrance','objectRegistrationNumber'] as $key)if(!is_string($object[$key]??null)||!SelectionScalar::text($object[$key],500))throw new \RuntimeException();
         foreach(['plannedStartDate','plannedFinishDate'] as $key)if($object[$key]!==null&&(!is_string($object[$key])||!SelectionScalar::date($object[$key])))throw new \RuntimeException();
+        $norm=I\ContractNormPersistenceFactory::reader($this->sql->db,$this->sql->prefix)->find($source['objectId']);
+        if($norm!==null)$object['normativePeriodDays']=$norm['days'];
         $h=$source['header'];$members=array_map(static fn($m)=>['tabId'=>MariaDbSelectionSql::number($m['installer_tab_id']),'fullName'=>$m['fio_snapshot'],'position'=>$m['position_snapshot']],$source['members']);
         return ['assignmentOrderId'=>MariaDbSelectionSql::number($h['assignment_order_id']),'assignmentOrderVersion'=>$source['version'],'assignmentOrderDate'=>$date,'organizationType'=>count($members)===1?'individual':'brigade','installationObjectSnapshot'=>$object,'installers'=>$members,
-            'controlEngineer'=>['userId'=>MariaDbSelectionSql::number($h['control_engineer_user_id']),'fullName'=>$h['control_engineer_fio_snapshot'],'position'=>$h['control_engineer_position_snapshot']]];
+            'controlEngineer'=>['userId'=>MariaDbSelectionSql::number($h['control_engineer_user_id']),'fullName'=>$h['control_engineer_fio_snapshot'],'position'=>$h['control_engineer_position_snapshot']],
+            'previousAssignmentOrder'=>$this->previousAssignmentOrder(MariaDbSelectionSql::number($h['installation_case_id']),$source['version'],MariaDbSelectionSql::number($h['assignment_order_id']))];
+    }
+
+    private function previousAssignmentOrder(int $caseId,int $currentVersion,int $currentOrderId):?array
+    {
+        $s=$this->sql;
+        $roots=$s->rows("SELECT i.assignment_order_id,i.order_version,i.source_kind,r.root_original_id,r.current_revision_id FROM ".$s->table('fm2_assignment_order_identities')." i JOIN ".$s->table('fm2_assignment_order_original_roots')." r ON r.installation_case_id=i.installation_case_id AND r.assignment_order_id=i.assignment_order_id WHERE i.installation_case_id=? AND i.order_version<? AND i.assignment_order_id<>? AND i.source_kind IN ('legacy_order','selection') ORDER BY i.order_version DESC LIMIT 1",[$caseId,$currentVersion,$currentOrderId]);
+        if($roots===[])return null;
+        if(count($roots)!==1||MariaDbSelectionSql::number($roots[0]['assignment_order_id'])===$currentOrderId||MariaDbSelectionSql::number($roots[0]['order_version'],1,65535)>=$currentVersion||!in_array($roots[0]['source_kind'],['legacy_order','selection'],true)||!is_string($roots[0]['root_original_id'])||$roots[0]['root_original_id']===''||!is_string($roots[0]['current_revision_id'])||$roots[0]['current_revision_id']==='')throw new \RuntimeException();
+        $rows=$s->rows('SELECT v.document_date,s.external_document_number FROM '.$s->table('fm2_assignment_order_original_revisions').' v JOIN '.$s->table('fm2_assignment_order_original_starts').' s ON s.request_id=v.request_id AND s.installation_case_id=? AND s.assignment_order_id=? WHERE v.revision_id=? AND v.root_original_id=?',[$caseId,$roots[0]['assignment_order_id'],$roots[0]['current_revision_id'],$roots[0]['root_original_id']]);
+        if(count($rows)!==1)throw new \RuntimeException();
+        $row=$rows[0];
+        return ['assignmentOrderId'=>MariaDbSelectionSql::number($roots[0]['assignment_order_id']),'externalDocumentNumber'=>$row['external_document_number'],'documentDate'=>$row['document_date']];
     }
 }

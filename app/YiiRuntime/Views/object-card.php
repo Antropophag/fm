@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use FMonitor2\YiiRuntime\ViewSupport;
 use FMonitor2\InstallationProcess\ObjectDetailsReferenceCatalogue;
-use FMonitor2\Otiz\ContractualReplacementPeriod;
 use yii\helpers\Html;
 
 $date = static function (?string $value, bool $withTime = false): string {
@@ -17,8 +16,6 @@ $date = static function (?string $value, bool $withTime = false): string {
         return 'Неизвестно';
     }
 };
-$contractualPeriod=null;
-try{$contractualPeriod=ContractualReplacementPeriod::fromContractDates((string)$plannedStartDate,(string)$plannedFinishDate);}catch(Throwable){}
 $statusClasses = [
     'Требуется распоряжение' => 'shlz-status--orange',
     'Готов к открытию' => 'shlz-status--source-blue',
@@ -258,7 +255,7 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                     <h2>Сроки монтажа</h2>
                     <div class="fm2-readiness-dates">
                         <section aria-labelledby="readiness-plan-title"><h3 id="readiness-plan-title">План</h3><dl>
-                            <div data-contractual-period><dt>Нормативный период</dt><dd title="Календарные дни"><?= $contractualPeriod === null ? 'Недоступен' : (int) $contractualPeriod . ' дней' ?></dd></div>
+                            <?php if(is_array($contractNorm??null)): ?><div data-contractual-period><dt>Договорный норматив монтажа</dt><dd><?= (int)$contractNorm['days'] ?> календарных дней</dd></div><?php else: ?><div data-contractual-period-missing><dt>Договорный норматив монтажа</dt><dd>Не указан в адресном перечне AP. Вернитесь в адресный перечень и внесите норматив до формирования нового распоряжения или расчёта премии.</dd></div><?php endif ?>
                             <div><dt>Начало</dt><dd><?= $plannedStartDate ? '<time datetime="' . Html::encode($plannedStartDate) . '">' . $date($plannedStartDate) . '</time>' : 'Не указано' ?></dd></div>
                             <div><dt>Завершение</dt><dd><?= $plannedFinishDate ? '<time datetime="' . Html::encode($plannedFinishDate) . '">' . $date($plannedFinishDate) . '</time>' : 'Не указано' ?></dd></div>
                         </dl></section>

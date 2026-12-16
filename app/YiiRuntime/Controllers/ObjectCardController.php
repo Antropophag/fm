@@ -91,7 +91,7 @@ final class ObjectCardController extends PreopeningController
                         $reclamationService=new EquipmentReclamations($deadlineResources->db,$deadlineResources->prefix,static fn():string=>gmdate('Y-m-d\TH:i:s\Z'));
                         $reclamations=$reclamationService->read($actor,(int)$deadlineObject['caseId']);
                         $normativeDeadline=null;
-                        if(is_string($card['actualStartDate']??null)&&is_string($card['plannedStartDate']??null)&&is_string($card['plannedFinishDate']??null))try{$norm=ContractualReplacementPeriod::fromContractDates($card['plannedStartDate'],$card['plannedFinishDate']);$normativeDeadline=ContractualReplacementPeriod::allowanceFinish($card['actualStartDate'],$norm);}catch(\Throwable){}
+                        if(is_string($card['actualStartDate']??null)&&is_int($card['contractNorm']['days']??null))try{$normativeDeadline=ContractualReplacementPeriod::allowanceFinish($card['actualStartDate'],$card['contractNorm']['days']);}catch(\Throwable){}
                         $certificateEvidence=$deadlineService->currentEvidence((int)$deadlineObject['caseId']);
                         if($normativeDeadline!==null||$certificateEvidence!==null)$reclamationDeadline=ReclamationDeadline::resolve($normativeDeadline,$certificateEvidence,$reclamations);
                     } catch (\DomainException $error) {

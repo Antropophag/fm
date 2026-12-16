@@ -9,6 +9,7 @@ function pdfInput(): array
 {
     return [
         'assignmentOrderVersion'=>7,
+        'appendixStartDate'=>'2026-10-05',
         'assignmentOrderDate'=>'2026-08-27',
         'organizationType'=>'brigade',
         'installationObjectSnapshot'=>[
@@ -17,6 +18,7 @@ function pdfInput(): array
             'objectRegistrationNumber'=>'77-000123',
             'plannedStartDate'=>'2026-10-05',
             'plannedFinishDate'=>'2026-12-20',
+            'normativePeriodDays'=>77,
         ],
         'installers'=>[
             ['tabId'=>1042,'fullName'=>'Иванов Иван Иванович','position'=>'Электромеханик по лифтам'],
@@ -77,16 +79,13 @@ $streams=pdfDecodedStreams($artifact['bytes']);
 foreach(['РАСПОРЯЖЕНИЕ','Перечень монтажников','Москва, ул. Проверочная, д. 10','Иванов Иван Иванович','Петров Пётр Петрович'] as $marker)assertPdfTextMarker($streams,$marker);
 
 $changeInput=pdfInput();
-$changeInput['documentInstallers']=[
-    $changeInput['installers'][1]+['workStatus'=>'Работа'],
-    $changeInput['installers'][0]+['workStatus'=>'Перемещён'],
-];
-$changeArtifact=$renderer->renderAssignmentOrder($changeInput)[0];
-$changeStreams=pdfDecodedStreams($changeArtifact['bytes']);
-assertPdfTextMarker($changeStreams,'Перемещён');
-assertPdfTextMarker($changeStreams,'Работа');
-assertSameValue(true,pdfMarkerPosition($changeStreams,'Сидоров Сергей Сергеевич')<pdfMarkerPosition($changeStreams,'Работа')&&pdfMarkerPosition($changeStreams,'Работа')<pdfMarkerPosition($changeStreams,'Иванов Иван Иванович')&&pdfMarkerPosition($changeStreams,'Иванов Иван Иванович')<pdfMarkerPosition($changeStreams,'Перемещён'),'PDF rows must correlate Sidorov with Work and Ivanov with Moved status in row order.');
-$noRemovalInput=pdfInput();$noRemovalInput['documentInstallers']=array_map(static fn(array$x):array=>$x+['workStatus'=>'Работа'],$noRemovalInput['installers']);$noRemovalStreams=pdfDecodedStreams($renderer->renderAssignmentOrder($noRemovalInput)[0]['bytes']);assertPdfTextMarker($noRemovalStreams,'Иванов Иван Иванович');assertPdfTextMarker($noRemovalStreams,'Сидоров Сергей Сергеевич');assertPdfTextMarker($noRemovalStreams,'Работа');assertPdfTextMarkerAbsent($noRemovalStreams,'Перемещён');
+$removed=$changeInput['installers'][0];
+$changeInput['installers']=[$changeInput['installers'][1]];
+$changeInput['organizationType']='individual';
+$changeInput['documentInstallers']=[$changeInput['installers'][0]+['workStatus'=>'Работа'],$removed+['workStatus'=>'Перемещён']];
+$changeStreams=pdfDecodedStreams($renderer->renderAssignmentOrder($changeInput)[0]['bytes']);
+assertPdfTextMarker($changeStreams,'Сидоров Сергей Сергеевич');
+foreach(['Перемещён','Статус работника','Иванов Иван Иванович']as$marker)assertPdfTextMarkerAbsent($changeStreams,$marker);
 
 $invalidCases=[
     'zero version'=>static function(array &$input):void{$input['assignmentOrderVersion']=0;},

@@ -29,13 +29,13 @@ final class AssignmentOrderTemplateController extends PreopeningController
             if ($model['status'] !== 'found') return $this->domain($model);
             if (Yii::$app->request->isGet || Yii::$app->request->isHead) {
                 $result = $resources->lastTemplate((int) $model['caseId'], $orderId, $this->actor());
-                if ($result['status'] !== 'generated') return $this->domain($result);
+                if ($result['status'] !== 'generated') return $this->templateFailure($result, $id);
                 $bytes = $result['bytes'];
             } else {
                 if (!$this->formMedia()) return $this->status(415);
                 $fields=$this->templateFields();if($fields===null)return$this->status(400);
                 $result = $resources->template((int) $model['caseId'], $orderId, $this->actor(), $fields['appendixStartDate']);
-                if ($result['status'] !== 'generated') return $this->domain($result);
+                if ($result['status'] !== 'generated') return $this->templateFailure($result, $id);
                 $bytes = $result['bytes'];
             }
             $response = Yii::$app->response;
@@ -55,6 +55,12 @@ final class AssignmentOrderTemplateController extends PreopeningController
     private function formMedia(): bool
     {
         return preg_match('~^application/x-www-form-urlencoded(?:\s*;\s*charset=utf-8)?$~iD', (string) Yii::$app->request->contentType) === 1;
+    }
+
+    private function templateFailure(array $result,string $objectId): Response|string
+    {
+        if(($result['reasonCode']??null)==='contract_norm_missing')return $this->pageError(422,'Для объекта не указан договорный норматив замены лифта из адресного перечня AP. Вернитесь к выбору объекта после заполнения норматива — без него сформировать новое распоряжение нельзя.','/preopening/'.$objectId,'Вернуться к выбору объекта');
+        return $this->domain($result);
     }
 
     private function templateFields():?array

@@ -5,7 +5,7 @@ require __DIR__.'/PreopeningFixture.php';
 // YII2-PREOPENING-JOURNEY-001: every transport rechecks current server-side authority.
 $f=null;
 try {
-    $f=new PreopeningFixture(dirname(__DIR__,2));
+    $f=new PreopeningFixture(dirname(__DIR__,2));\FMonitor2\Tests\Support\ContractNormFixture::amend($f->db,$f->p,62);
     assertSameValue('selected',$f->base->selection->app()->selectAssignmentOrderComposition(FMonitor2\Tests\Support\SelectionNativeFixture::command())->status()->value,'native selection setup');
     $original=$f->nativeOriginal();
     assertSameValue('accepted',$original->status()->value,'native original setup');

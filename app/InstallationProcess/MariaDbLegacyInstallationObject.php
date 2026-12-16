@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 namespace FMonitor2\InstallationProcess;
-use FMonitor2\Otiz\ContractualReplacementPeriod;
 
 final class MariaDbLegacyInstallationObject
 {
@@ -31,8 +30,8 @@ final class MariaDbLegacyInstallationObject
             throw new \RuntimeException('Legacy installation object not found.');
         }
 
-        $contractStart=self::plannedDate($row['workdatestart']);$contractFinish=self::plannedDate($row['plan_finish_date']);$actualStartDate=self::plannedDate($row['actual_start_date']);$normativePeriodDays=null;
-        if($contractStart!==null&&$contractFinish!==null){try{$normativePeriodDays=ContractualReplacementPeriod::fromContractDates($contractStart,$contractFinish);}catch(\InvalidArgumentException|\DomainException){}}
+        $contractStart=self::plannedDate($row['workdatestart']);$contractFinish=self::plannedDate($row['plan_finish_date']);$actualStartDate=self::plannedDate($row['actual_start_date']);
+        try{$norm=ContractNormPersistenceFactory::reader($this->connection,$this->tablePrefix)->find($installationObjectId);}catch(\RuntimeException $error){if($error->getMessage()!=='CONTRACT_NORM_UNAVAILABLE'||!$this->isTrulyLegacySchema())throw$error;$norm=null;}
         return [
             'address' => trim((string) $row['ordadr_address']),
             'entrance' => trim((string) $row['entrance']),
@@ -40,11 +39,17 @@ final class MariaDbLegacyInstallationObject
             'plannedStartDate' => self::plannedDate($row['workdatestart']),
             'plannedFinishDate' => self::plannedDate($row['workdateendadjusted'])??self::plannedDate($row['plan_finish_date']),
             'ptoActDate' => self::optionalDate($row['ptoactdate']),
-        ]+($normativePeriodDays===null?[]:['contractStartDate'=>$contractStart,'contractFinishDate'=>$contractFinish,'normativePeriodDays'=>$normativePeriodDays,'actualStartDate'=>$actualStartDate]);
+        ]+($norm===null?[]:['contractStartDate'=>$contractStart,'contractFinishDate'=>$contractFinish,'normativePeriodDays'=>$norm['days'],'contractNorm'=>$norm,'actualStartDate'=>$actualStartDate]);
     }
 
     private static function plannedDate(mixed $value): ?string
     { try { return self::optionalDate($value); } catch (\RuntimeException) { return null; } }
+
+    private function isTrulyLegacySchema():bool
+    {
+        return !MariaDbSchemaInspector::tableExists($this->connection,$this->tablePrefix.'fm2_installation_cases')
+            && !MariaDbSchemaInspector::tableExists($this->connection,$this->tablePrefix.'fm2_process_events');
+    }
 
     private static function optionalDate(mixed $value): ?string
     {

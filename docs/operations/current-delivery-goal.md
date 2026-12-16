@@ -1,3 +1,9 @@
+# Новые формы распоряжений и договорный норматив — 16.12.2026
+
+Owner поручил реализацию письма Хритова16.12 10:21 и уточнил: норматив — отдельное значение договора из AP, не разница дат; без него новый PDF запрещён; тот же источник в карточке и новых расчётах. Окончательная формула включает день начала: start+N−1, 13.08+50→01.10; прежнее согласие с XLSX отменено. Контракт [ASSIGNMENT-ORDER-DOCUMENT-TEMPLATES-001](../../specs/ASSIGNMENT-ORDER-DOCUMENT-TEMPLATES-001.md), change update-assignment-order-templates, worktree fmonitor-2-hritov-assignment-templates. Root specs/tests, отдельный sol/low executor и independent planner-required reviews. Sources/evidence вне Git. Focused local only; full exact-source CI. Старые bytes/snapshots/выплаты не переписывать; merge/deploy/live import/письма не входят. Предыдущие цели сохранены ниже.
+
+---
+
 # Исправление паспорта объекта — 15.12.2026
 
 Продолжение owner-authorized поставки русского интерфейса: исправить семь безымянных строк, всегда показывать отдельное количество остановок без подстановки этажности, уточнить UNOM. Dedicated worktree `fmonitor-2-object-passport-field-labels`. [Критерии и evidence](object-passport-field-labels-20261215.md). Путь поставки из текущей сессии сохраняется: green GitHub CI → merge → GitLab MR → production. Предыдущие записи ниже — история.
