@@ -140,11 +140,9 @@ trait MariaDbNativePremiumInputsProgress
         }
         uksort($con, "strcmp");
         [$facts, $cs] = $this->allCompletion($case);
-        if ($this->documentary($facts, $cs, "pto_act", $date)) {
-            $bp += 1000;
-        }
-        if ($bp >= 1000 && $this->documentary($facts, $cs, "declaration", $date)) {
-            $bp += 500;
+        if ($this->documentary($facts, $cs, "pto_act", $date)
+            && $this->documentary($facts, $cs, "declaration", $date)) {
+            $bp += 1500;
         }
         $canonical = [
             "reportDate" => $date,
