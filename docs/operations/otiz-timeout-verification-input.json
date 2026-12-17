@@ -1,0 +1,24 @@
+{
+  "change": "otiz-portfolio-timeout-20261218",
+  "planned_paths": [
+    "app/Otiz/MariaDbOtizPortfolioEconomy.php",
+    "app/YiiRuntime/Controllers/OtizSettlementController.php",
+    "tests/Otiz/settlement_v2_portfolio_001_test.php",
+    "tests/Yii2/production_performance_concurrency_001_test.php",
+    "specs/OTIZ-PORTFOLIO-TIMEOUT-001.md",
+    "docs/operations/current-delivery-goal.md",
+    "docs/operations/otiz-timeout-verification-input.json"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "OTIZ-PORTFOLIO-TIMEOUT-001",
+      "acceptance_id": "bounded-portfolio-and-session-release",
+      "spec_path": "specs/OTIZ-PORTFOLIO-TIMEOUT-001.md",
+      "seam": "OtizPortfolioEconomy.read;GET /pilot/otiz",
+      "tests": [
+        "tests/Otiz/settlement_v2_portfolio_001_test.php",
+        "tests/Yii2/production_performance_concurrency_001_test.php"
+      ]
+    }
+  ]
+}
