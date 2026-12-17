@@ -40,7 +40,9 @@ final class MariaDbAssignmentOrderSelectionSchemaProof
             foreach ($registry as $identity) { AssignmentOrderSelectionSchemaValues::require($identity['source_kind'] !== 'selection'); }
             return ['count' => count($shapes), 'collation' => $collation, 'snapshot' => null];
         }
-        $headers = AssignmentOrderSelectionSchemaComposition::prove($rows[0], $rows[1], $registry);
+        $originals=\FMonitor2\AssignmentOrderOriginal\AssignmentOrderHistoricalEmploymentProof::needed($rows[1])
+            ? MariaDbAssignmentOrderSelectionSchemaSql::rows($db,\FMonitor2\AssignmentOrderOriginal\MariaDbHistoricalAssignmentEvidenceQuery::query($prefix)) : [];
+        $headers = AssignmentOrderSelectionSchemaComposition::prove($rows[0], $rows[1], $registry, $originals);
         $cases = [];
         foreach (MariaDbAssignmentOrderSelectionSchemaSql::rows($db, "SELECT id,legacy_installation_object_id FROM `{$prefix}fm2_installation_cases` ORDER BY id") as $row) {
             $cases[(string)$row['id']] = (string)$row['legacy_installation_object_id'];
