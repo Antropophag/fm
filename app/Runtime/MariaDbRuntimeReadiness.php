@@ -88,6 +88,7 @@ final class MariaDbRuntimeReadiness
             Schema\AddressRegisterImportSchemaMigration::assertCompatible($connection, $prefix);
             Schema\FactoryNumberReconciliationSchemaMigration::assertCompatible($connection, $prefix);
             Schema\FactoryNumberRuntimeSchemaMigration::assertCompatible($connection, $prefix);
+            Schema\AssignmentOrderSelectionHistoricalEmploymentSchemaMigration::assertCompatible($connection, $prefix);
         } catch (\Throwable) {
             throw new \RuntimeException('SCHEMA_NOT_READY');
         }

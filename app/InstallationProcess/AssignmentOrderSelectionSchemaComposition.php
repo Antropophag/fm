@@ -4,7 +4,7 @@ namespace FMonitor2\InstallationProcess;
 
 final class AssignmentOrderSelectionSchemaComposition
 {
-    public static function prove(array $headers, array $members, array $registry): array
+    public static function prove(array $headers, array $members, array $registry, array $originals = []): array
     {
         $identities = []; $versions = []; $selections = [];
         foreach ($registry as $row) {
@@ -31,8 +31,10 @@ final class AssignmentOrderSelectionSchemaComposition
                 AssignmentOrderSelectionSchemaValues::text($member['workforce_source_snapshot'], 80);
                 AssignmentOrderSelectionSchemaValues::sourceInstant($member['workforce_source_updated_at_snapshot']);
                 $from=$member['employed_from_snapshot'];
-                AssignmentOrderSelectionSchemaValues::require($member['employment_status_snapshot'] === 'employed' && ($from===null?self::fullProof($member):$from <= $header['selection_date'])
-                    && ($member['employed_to_snapshot'] === null || $member['employed_to_snapshot'] >= $header['selection_date']));
+                AssignmentOrderSelectionSchemaValues::require(($member['employment_proof_kind'] ?? null) === 'historical_order'
+                    ? \FMonitor2\AssignmentOrderOriginal\AssignmentOrderHistoricalEmploymentProof::valid($member,$header,$originals)
+                    : ($member['employment_status_snapshot'] === 'employed' && ($from===null?self::fullProof($member):$from <= $header['selection_date'])
+                    && ($member['employed_to_snapshot'] === null || $member['employed_to_snapshot'] >= $header['selection_date'])));
                 $ids[] = (int)$member['installer_tab_id'];
             }
             $sorted = array_values(array_unique($ids)); sort($sorted, SORT_NUMERIC);
