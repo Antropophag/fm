@@ -1,0 +1,31 @@
+{
+  "change": "documentary-progress-pair-20261217",
+  "planned_paths": [
+    "app/Otiz/MariaDbNativePremiumInputsProgress.php",
+    "app/Otiz/MariaDbOtizSettlementV2DraftBuilder.php",
+    "tests/Otiz/excel_inputs_001_test.php",
+    "tests/Otiz/settlement_v2_rights_flow_001_test.php",
+    "tests/Otiz/settlement_v2_corrections_integration_001_test.php",
+    "specs/DOCUMENTARY-PROGRESS-PAIR-001.md",
+    "specs/OTIZ-EXCEL-INPUTS-001.md",
+    "specs/OTIZ-SETTLEMENT-V2-001.md",
+    "docs/operations/current-delivery-goal.md",
+    "tests/Support/ExcelInputsAdversarial.php"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "DOCUMENTARY-PROGRESS-PAIR-001",
+      "acceptance_id": "joint-documentary-progress-and-payment",
+      "spec_path": "specs/DOCUMENTARY-PROGRESS-PAIR-001.md",
+      "seam": "MariaDbNativePremiumInputs.forDate;OtizSettlementV2DraftBuilder.build",
+      "tests": [
+        "tests/Otiz/excel_inputs_001_test.php",
+        "tests/Otiz/settlement_v2_rights_flow_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Otiz/excel_inputs_001_test.php": "INTENDED_RED",
+        "tests/Otiz/settlement_v2_rights_flow_001_test.php": "INTENDED_RED"
+      }
+    }
+  ]
+}
