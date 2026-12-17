@@ -1,0 +1,24 @@
+{
+  "change": "mesh-shaft-coefficient-20261217",
+  "planned_paths": [
+    "app/Otiz/NativePremiumNorms.php",
+    "app/InstallationProcess/ObjectDetailsReferenceCatalogue.php",
+    "tests/Otiz/excel_inputs_001_test.php",
+    "tests/Otiz/object_register_paging_001_test.php",
+    "specs/MESH-SHAFT-COEFFICIENT-001.md",
+    "docs/operations/current-delivery-goal.md",
+    "docs/operations/mesh-shaft-verification-input.json"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "MESH-SHAFT-COEFFICIENT-001",
+      "acceptance_id": "mesh-coefficient-and-native-material",
+      "spec_path": "specs/MESH-SHAFT-COEFFICIENT-001.md",
+      "seam": "MariaDbNativePremiumInputs.forDate;ObjectDetailsReferenceCatalogue;NativePremiumNorms",
+      "tests": [
+        "tests/Otiz/excel_inputs_001_test.php",
+        "tests/Otiz/object_register_paging_001_test.php"
+      ]
+    }
+  ]
+}
