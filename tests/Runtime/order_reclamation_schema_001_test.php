@@ -25,7 +25,7 @@ $tests = [
     $result=Runner::run($db,$p,Catalogue::migrations());
     assertSameValue([0,47],[$result['exitCode'],$result['result']['schemaVersion']??null],'canonical upgrade reaches46');
     $before=$f->allState();$again=Runner::run($db,$p,Catalogue::migrations());
-    assertSameValue([0,46,[]],[$again['exitCode'],$again['result']['schemaVersion']??null,$again['result']['appliedVersions']??null],'46 replay');
+    assertSameValue([0,47,[]],[$again['exitCode'],$again['result']['schemaVersion']??null,$again['result']['appliedVersions']??null],'47 replay');
     assertSameValue($before,$f->allState(),'replay changes no facts or schema');
  },
  'deep readiness requires external number' => static function(Database $f): void {

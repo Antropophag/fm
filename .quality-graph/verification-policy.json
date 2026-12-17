@@ -1253,6 +1253,31 @@
         "canonical-migration-frontier",
         "current-schema-recovery"
       ]
+    },
+    {
+      "name": "historical-assignment-composition",
+      "patterns": [
+        "app/AssignmentOrderComposition/MariaDbSelectionState.php",
+        "app/AssignmentOrderOriginal/AssignmentOrderHistoricalEmploymentProof.php",
+        "app/AssignmentOrderOriginal/AssignmentOrderRegisteredSelectionComposition.php",
+        "app/AssignmentOrderOriginal/MariaDbHistoricalAssignmentEvidenceQuery.php",
+        "app/AssignmentOrderOriginal/MariaDbRegisteredCompositionQuery.php",
+        "app/InstallationProcess/AssignmentOrderSelectionHistoricalEmploymentSchemaMigration.php",
+        "app/InstallationProcess/AssignmentOrderSelectionSchemaComposition.php",
+        "app/InstallationProcess/MariaDbAssignmentOrderSelectionSchemaProof.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV47.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/historical_assignment_composition_001_test.php",
+        "tests/InstallationProcess/historical_assignment_composition_db_001_test.php",
+        "tests/Yii2/historical_assignment_card_001_test.php",
+        "tests/InstallationProcess/assignment_order_registered_composition_reader_001_test.php"
+      ],
+      "consumers": [
+        "assignment-order-current-eligibility",
+        "current-schema-recovery",
+        "yii-object-read-presentation"
+      ]
     }
   ],
   "full_argv": [
