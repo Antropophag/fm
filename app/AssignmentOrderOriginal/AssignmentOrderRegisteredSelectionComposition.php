@@ -5,7 +5,7 @@ namespace FMonitor2\AssignmentOrderOriginal;
 /** Validate only the requested immutable dateless selection, never global readiness. */
 final class AssignmentOrderRegisteredSelectionComposition
 {
-    public static function read(array $registry, array $header, array $members, int $case, int $order, int $version): AssignmentOrderCompositionSnapshot
+    public static function read(array $registry, array $header, array $members, int $case, int $order, int $version, array $originals = []): AssignmentOrderCompositionSnapshot
     {
         $engineer = AssignmentOrderRegisteredCompositionValues::integer($header['control_engineer_user_id']);
         $revision = AssignmentOrderRegisteredCompositionValues::integer($header['selection_revision'], 4294967295);
@@ -27,9 +27,11 @@ final class AssignmentOrderRegisteredSelectionComposition
             AssignmentOrderRegisteredCompositionValues::text($member['workforce_source_snapshot'], 80);
             AssignmentOrderRegisteredCompositionValues::sourceInstant($member['workforce_source_updated_at_snapshot']);
             $from = $member['employed_from_snapshot']; $to = $member['employed_to_snapshot'];
-            AssignmentOrderRegisteredCompositionValues::require($member['employment_status_snapshot'] === 'employed'
+            AssignmentOrderRegisteredCompositionValues::require(($member['employment_proof_kind'] ?? null) === 'historical_order'
+                ? AssignmentOrderHistoricalEmploymentProof::valid($member,$header,$originals)
+                : ($member['employment_status_snapshot'] === 'employed'
                 && ($from===null?self::fullProof($member):(AssignmentOrderOriginalDataScalar::date($from)&&$from <= $header['selection_date']))
-                && ($to === null || (AssignmentOrderOriginalDataScalar::date($to) && $to >= $header['selection_date'])));
+                && ($to === null || (AssignmentOrderOriginalDataScalar::date($to) && $to >= $header['selection_date']))));
             $ids[] = $id;
         }
         $result = AssignmentOrderRegisteredCompositionValues::result($case, $order, $version, $engineer, $ids);

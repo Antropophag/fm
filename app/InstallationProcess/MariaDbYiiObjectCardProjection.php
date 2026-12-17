@@ -63,14 +63,15 @@ final readonly class MariaDbYiiObjectCardProjection
     {
         $orderId = YiiObjectCardValues::positiveId($row['assignment_order_id']);
         $members = $orderId === null ? [] : $this->db->createCommand(
-            "SELECT installer_tab_id,fio_snapshot,position_snapshot FROM `{$this->prefix}fm2_assignment_order_selection_members` WHERE assignment_order_id=:order ORDER BY installer_tab_id",
+            "SELECT * FROM `{$this->prefix}fm2_assignment_order_selection_members` WHERE assignment_order_id=:order ORDER BY installer_tab_id",
             [':order' => $orderId],
         )->queryAll();
+        $this->validateHistoricalMembers($row,$members);
         $installers = array_map(static fn (array $person): array => [
             'tabId' => (int) $person['installer_tab_id'],
             'fullName' => (string) $person['fio_snapshot'],
             'position' => (string) $person['position_snapshot'],
-            'status' => 'employed',
+            'status' => (string) $person['employment_status_snapshot'],
         ], $members);
         $engineer = [
             'userId' => (int) $row['control_engineer_user_id'],
@@ -102,7 +103,15 @@ final readonly class MariaDbYiiObjectCardProjection
             throw new \RuntimeException('Malformed applied object linkage.');
         }
         YiiObjectCardApplicationIntegrity::validateComposition($row, $selected);
-        $installers = array_map(static fn (array $person): array => $person + ['status' => 'employed'], $selected['selectedInstallers']);
+        $statuses = $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_assignment_order_selection_members` WHERE assignment_order_id=:order ORDER BY installer_tab_id", [':order'=>(int)$row['assignment_order_id']])->queryAll();
+        $this->validateHistoricalMembers($row,$statuses);
+        $byId = array_column($statuses,'employment_status_snapshot','installer_tab_id');
+        $installers = array_map(static function (array $person) use ($byId): array {
+            $status=$byId[$person['tabId']]??($person['status']??null);
+            if(!in_array($status,['employed','dismissed'],true))throw new \RuntimeException('Missing employment snapshot.');
+            $person['status']=$status;
+            return $person;
+        }, $selected['selectedInstallers']);
         $engineer = $selected['selectedEngineer'];
         $card['status'] = $card['opened'] ? 'Монтажные работы' : 'Готов к открытию';
         $card['applicationId'] = (int) $row['application_id'];
@@ -116,11 +125,12 @@ final readonly class MariaDbYiiObjectCardProjection
     {
         $orderId = YiiObjectCardValues::positiveId($row['assignment_order_id']);
         $revision = trim((string) $row['current_revision_id']);
-        $members = $this->db->createCommand("SELECT installer_tab_id,fio_snapshot,position_snapshot FROM `{$this->prefix}fm2_assignment_order_selection_members` WHERE assignment_order_id=:order ORDER BY installer_tab_id", [':order' => $orderId])->queryAll();
+        $members = $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_assignment_order_selection_members` WHERE assignment_order_id=:order ORDER BY installer_tab_id", [':order' => $orderId])->queryAll();
         if ($orderId === null || $revision === '' || $members === []) {
             throw new \RuntimeException('Malformed confirmed original.');
         }
-        $installers = array_map(static fn (array $person): array => ['tabId' => (int) $person['installer_tab_id'], 'fullName' => (string) $person['fio_snapshot'], 'position' => (string) $person['position_snapshot'], 'status' => 'employed'], $members);
+        $this->validateHistoricalMembers($row,$members);
+        $installers = array_map(static fn (array $person): array => ['tabId' => (int) $person['installer_tab_id'], 'fullName' => (string) $person['fio_snapshot'], 'position' => (string) $person['position_snapshot'], 'status' => (string) $person['employment_status_snapshot']], $members);
         $engineer = ['userId' => (int) $row['control_engineer_user_id'], 'fullName' => (string) $row['control_engineer_fio_snapshot'], 'position' => (string) $row['control_engineer_position_snapshot']];
         $card['status'] = 'Готов к открытию';
         $card['applicationId'] ??= null;
@@ -129,6 +139,18 @@ final readonly class MariaDbYiiObjectCardProjection
         $card['controlEngineer'] = $engineer;
         array_unshift($card['events'], ['type' => 'assignment_order_signed_original_uploaded', 'occurredAt' => $this->utc($row['uploaded_at_utc']), 'actorId' => (int) $row['actor_user_id']]);
         return $card;
+    }
+
+    private function validateHistoricalMembers(array $row,array $members):void
+    {
+        $proof=\FMonitor2\AssignmentOrderOriginal\AssignmentOrderHistoricalEmploymentProof::class;
+        if(!$proof::needed($members))return;
+        $header=$this->one("SELECT * FROM `{$this->prefix}fm2_assignment_order_selections` WHERE assignment_order_id=:order AND installation_case_id=:case",[':order'=>(int)$row['assignment_order_id'],':case'=>(int)$row['installation_case_id']]);
+        if($header===null||$header['composition_identity']!==$row['composition_identity']||$header['composition_sha256']!==$row['composition_sha256'])throw new \RuntimeException('Historical composition unavailable.');
+        $originals=$this->db->createCommand(\FMonitor2\AssignmentOrderOriginal\MariaDbHistoricalAssignmentEvidenceQuery::query($this->prefix).' WHERE r.installation_case_id=:case AND r.assignment_order_id=:order',[':case'=>(int)$row['installation_case_id'],':order'=>(int)$row['assignment_order_id']])->queryAll();
+        foreach($members as$member){
+            if(($member['employment_proof_kind']??null)==='historical_order'&&!$proof::valid($member,$header,$originals))throw new \RuntimeException('Historical assignment evidence unavailable.');
+        }
     }
 
     private function order(int $objectId, array $row, array $engineer, array $installers, string $status, string $prepared): array

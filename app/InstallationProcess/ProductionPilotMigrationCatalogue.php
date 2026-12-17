@@ -54,6 +54,7 @@ final class ProductionPilotMigrationCatalogue
             44=>AddressRegisterImportSchemaMigration::class,
             45=>FactoryNumberReconciliationSchemaMigration::class,
             46=>FactoryNumberRuntimeSchemaMigration::class,
+            47=>AssignmentOrderSelectionHistoricalEmploymentSchemaMigration::class,
         ];
     }
 }
