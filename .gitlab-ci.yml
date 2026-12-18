@@ -12,8 +12,9 @@ deploy_fm2_production:
   script:
     - cd /opt/fm2
     - test "$(git branch --show-current)" = main
-    - make status
     - git pull --ff-only
     - test "$(git rev-parse HEAD)" = "$CI_COMMIT_SHA"
+    - make resume-update
+    - make status
     - make update
     - make status

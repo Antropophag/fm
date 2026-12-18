@@ -6,7 +6,7 @@ LOCAL_ENV_VALIDATE := bash tools/delivery/local-runtime-env --validate
 RUNTIME_COMPOSE := $(LOCAL_ENV_RUN) docker compose --env-file '@env-file' -f deploy/runtime/compose.yaml
 TEST_TOOL_IMAGE ?= fmonitor2-php-test:latest
 
-.PHONY: help up up-with-data down logs ps reset import-production import-legacy sync-workforce register-test \
+.PHONY: resume-update help up up-with-data down logs ps reset import-production import-legacy sync-workforce register-test \
 	env-init deploy status stop start backup update restore release \
 	test-env-up test-env-down test-db-reset migrate unit-test db-test \
 	characterization-test e2e-test architecture-check lint test verify fresh-test fresh-test-verify ci-setup test-tools setup doctor
@@ -90,7 +90,7 @@ logs:
 env-init:
 	@bash deploy/production/manage env-init --env-file "$(or $(ENV_FILE),.env)"
 
-deploy status stop start:
+deploy status stop start resume-update:
 	@bash deploy/production/manage $@ --env-file "$(or $(ENV_FILE),.env)"
 
 backup:

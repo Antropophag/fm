@@ -7,7 +7,7 @@ with tempfile.TemporaryDirectory(prefix='fm2-prod-no-effect-') as raw:
     home=pathlib.Path(raw);binpath=home/'bin';binpath.mkdir();trace=home/'called'
     fake=binpath/'docker';fake.write_text('#!/bin/sh\nprintf docker >> "'+str(trace)+'"\nexit 99\n');fake.chmod(0o755)
     env=dict(os.environ,PATH=str(binpath)+os.pathsep+os.environ['PATH'])
-    for verb in ['deploy','status','stop','start','backup','update','restore','release']:
+    for verb in ['deploy','status','stop','start','backup','update','resume-update','restore','release']:
         r=subprocess.run(['make','--no-print-directory',verb,'ENV_FILE='+str(home/'absent.env')],cwd=ROOT,env=env,text=True,capture_output=True,timeout=15)
         assert r.returncode!=0,'missing env fails: '+verb
         assert 'No rule to make target' not in r.stderr,'public Make target missing: '+verb
