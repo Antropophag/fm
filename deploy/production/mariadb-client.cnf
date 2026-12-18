@@ -1,0 +1,3 @@
+# Existing installed images also need to read current OTIZ snapshot rows.
+[client]
+max_allowed_packet=64M
