@@ -1,0 +1,38 @@
+# Test review: LEGACY-CHECKLIST-SYNC-001
+
+- Reviewer: Independent Gate 3 reviewer `/root/review`
+- Test author: Separate test executor under the owner-authorized authorship exception.
+- Reviewed source: Base `aa2259124ef8d6abaa16051e35ba099cc7c56e08`, candidate `aa94070b505b5f9b15bad40001301afda99307b80923368b0b7ffd1a2caf11c3`, retained in package `20261218T135619Z-f0b8fc0a24`.
+- Agreed review scope: R1–R4 and the OpenSpec scenarios. Planner selected CRITICAL, Gate 3 and final review.
+- Specification: `specs/LEGACY-CHECKLIST-SYNC-001.md`
+- Public seams: Import application command, checklist HTTP mutations and read projection, native progress reads, and jobs scheduler/worker runtime.
+- Red command and intended failure: `php tests/InspectionEvidence/legacy_checklist_sync_001_test.php` exited 255 with `INTENDED_RED LEGACY-CHECKLIST-SYNC-001 R1 hourly import application absent`. External evidence record `1797602168261515000-666e47e7929740a8ad198e216fdb7232.json` reports fixture status UNKNOWN.
+- Verdict: `CHANGES_REQUESTED`
+
+## Findings
+
+1. Line 11 checks class existence before booting the fixture or invoking the application. This records the missing class, while leaving the MariaDB schema, HTTP fixture, expected progress, and runtime setup unverified. Retain a focused preimplementation run that proves the fixture reaches the first missing behavior and capture the intended failing assertion.
+2. R1 checks completion, revision, replay, progress, and removal at lines 46–64. Checking row identity and item presence leaves imported provenance and attribution unverified. Assert the imported origin and absence of fabricated employee or installer evidence.
+3. R2 uses public native mutations and observes a mixed import at lines 66–93. This exercises the core case-specific item policy in sequence. The job-level advisory lock at lines 95–107 does not test serialization against native item operations. Exercise a controlled concurrent native write and import through distinct sessions and verify that the native operation protects the item.
+4. R3 checks stale, unknown, invalid and closed-case inputs. No case removes an observed source row after import, or presents competing source values whose ordering or mapping remains ambiguous. Add both and pin down how the contract recognizes ambiguity. Define and assert the behavioral boundaries for section completion and photos alongside the existing closed-case coverage.
+5. The R4 CLI checks stop at enqueue, and inject synthetic times for the scheduler unit portion. A missing or misconfigured production handler would pass. The OpenSpec source-failure scenario is untested, as are disable after enable and diagnostic redaction. Add a bounded production worker test using an isolated source that can fail after a successful import. Check persisted history and projection, the handling result, redaction of source credentials, and the behavior of already queued work under disable. Specify the latter policy so the assertions have an independent expectation.
+
+## Required changes
+
+Resolve the five findings, retain fresh RED and fixture evidence for the corrected source, and return the delta for independent Gate 3 rereview.
+
+## Rereview
+
+- Reviewed candidate `312508cc28f45018a69c30206bce1500083008c896de609a78f97cdf3ad2b979`, package `20261218T135918Z-fab3ad2808`.
+- The same focused command built the fixture, opened the case through HTTP, and reached the missing application constructor at line 39. External record `1797602343083831000-f7c2ffaf5d5147379e13adb64cf27ba7.json` captures the expected failure.
+- The revised candidate addresses the five original findings through the reached fixture, persisted provenance checks, a coordinated native transaction, absent and ambiguous source scenarios, and the production handler protocol with enable, disable and read-failure cases.
+- Verdict: `CHANGES_REQUESTED`.
+
+The clarified contract adds a premium invariant, and the planner includes native OTIZ admission and premium inputs in the affected paths. The current test establishes checklist progress and empty installer evidence but never observes the premium seam. A reader that counts every imported completion toward premium could pass this test. Add a focused regression through native premium admission and inputs that compares imported-only progress with a native completion and demonstrates that imported facts do not contribute to payable progress. Retain the executable evidence and return that delta for rereview.
+
+## Premium rereview
+
+- Reviewed candidate `6281250aa788f4128e5d6420a60d12ab8029bce23bb9dd0825b3ce79286b7773`, package `20261218T140108Z-6377805d41`.
+- The focused regression confirms object 4512 is present in the native premium inputs before import. It checks that an imported mark adds 200 basis points to visible checklist progress, leaves all native premium inputs unchanged, and yields `NATIVE_WORK_UNPROVEN` through native payout admission. The before/after comparison uses the same fixed clock and date. Existing native-path regressions remain part of the CI plan.
+- External evidence record `1797602448551540000-ad1641a5c26a438d84628a438a1c462c.json` captures the expected missing application constructor after the fixture, source schema and premium baseline assertions.
+- Verdict: `APPROVED` for Gate 3. Exact-source CI and independent final review remain required.
