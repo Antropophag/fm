@@ -5,7 +5,14 @@ use FMonitor2\IdentityAccess\MariaDbYiiLocalIdentityStore;use Yii;use yii\filter
 final class AuthController extends PilotController
 {
  public $layout=false;
- public function behaviors():array{return['verbs'=>['class'=>VerbFilter::class,'actions'=>['logout'=>['POST'],'first-password'=>['POST'],'forgot-password'=>['GET','HEAD','POST'],'reset-password'=>['GET','HEAD','POST']]]];}
+ public function behaviors():array{return['verbs'=>['class'=>VerbFilter::class,'actions'=>['logout'=>['POST'],'session-context'=>['GET','HEAD'],'first-password'=>['POST'],'forgot-password'=>['GET','HEAD','POST'],'reset-password'=>['GET','HEAD','POST']]]];}
+ public function actionSessionContext():Response
+ {
+  $response=Yii::$app->response;$response->format=Response::FORMAT_JSON;$response->headers->set('Cache-Control','no-store');$response->headers->set('X-Content-Type-Options','nosniff');
+  if(Yii::$app->user->isGuest){$response->statusCode=401;$response->data=['ok'=>false];return$response;}
+  $userId=(int)Yii::$app->user->id;if($userId<=0){$response->statusCode=401;$response->data=['ok'=>false];return$response;}
+  $response->statusCode=200;$response->data=['ok'=>true,'userId'=>$userId];return$response;
+ }
  public function actionLogin():string|Response
  {
   Yii::$app->session->open();$r=Yii::$app->request;$reauth=$r->get('reauth');$explicitReauth=is_string($reauth)&&$reauth==='1';if(!Yii::$app->user->isGuest&&!$r->isPost&&!$explicitReauth)return$this->localRedirect('/pilot/objects');

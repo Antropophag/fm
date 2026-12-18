@@ -16,7 +16,9 @@ final readonly class MariaDbSelectionState
             $members=$s->rows('SELECT m.* FROM '.$s->table('fm2_assignment_order_selection_members').' m JOIN '.$s->table('fm2_assignment_order_selections').' h ON h.assignment_order_id=m.assignment_order_id WHERE h.installation_case_id=? ORDER BY m.assignment_order_id,m.installer_tab_id',[$case]);
             // Shared schema proof expects lossless canonical string values, as its catalog reader supplies.
             $strings=static fn($rows)=>array_map(static fn($r)=>array_map(static fn($v)=>$v===null?null:(string)$v,$r),$rows);
-            AssignmentOrderSelectionSchemaComposition::prove($strings($headers),$strings($members),$strings($registry));
+            $originals=\FMonitor2\AssignmentOrderOriginal\AssignmentOrderHistoricalEmploymentProof::needed($members)
+                ? $s->rows(\FMonitor2\AssignmentOrderOriginal\MariaDbHistoricalAssignmentEvidenceQuery::query($s->prefix).' WHERE r.installation_case_id=?',[$case]) : [];
+            AssignmentOrderSelectionSchemaComposition::prove($strings($headers),$strings($members),$strings($registry),$originals);
             $latest=null;$accepted=null;
             foreach($headers as $h){
                 $roots=$s->rows('SELECT * FROM '.$s->table('fm2_assignment_order_original_roots').' WHERE assignment_order_id=?',[$h['assignment_order_id']]);

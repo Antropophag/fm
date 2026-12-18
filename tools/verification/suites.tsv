@@ -116,6 +116,7 @@ db	php	tests/InstallationProcess/erp_factory_number_runtime_schema_001_test.php	
 db	php	tests/InstallationProcess/erp_factory_number_saved_pages_001_test.php	integration
 db	php	tests/InstallationProcess/erp_factory_number_schema_001_test.php	integration
 db	php	tests/InstallationProcess/erp_factory_number_syntax_cache_001_test.php	integration
+db	php	tests/InstallationProcess/historical_assignment_composition_db_001_test.php	integration
 db	php	tests/InstallationProcess/identity_access_runtime_ddl_001_test.php	integration
 db	php	tests/InstallationProcess/identity_access_schema_001_test.php	integration
 db	php	tests/InstallationProcess/inspection_evidence_schema_001_test.php	integration
@@ -262,6 +263,7 @@ db	php	tests/Yii2/deadline_transfer_certificate_http_001_test.php	integration
 db	php	tests/Yii2/email_first_password_001_test.php	integration
 db	php	tests/Yii2/equipment_reclamation_001_test.php	integration
 db	php	tests/Yii2/erp_factory_number_reconciliation_001_test.php	integration
+db	php	tests/Yii2/historical_assignment_card_001_test.php	integration
 db	php	tests/Yii2/legacy_control_engineer_reads_001_test.php	integration
 db	php	tests/Yii2/mikryukova_directory_001_test.php	integration
 db	php	tests/Yii2/mikryukova_feedback_http_001_test.php	integration
@@ -550,6 +552,7 @@ unit	php	tests/InstallationProcess/erp_factory_number_preview_safety_001_test.ph
 unit	php	tests/InstallationProcess/erp_factory_number_source_adapter_001_test.php	unit
 unit	python3	tests/InstallationProcess/erp_order_document_link_20261030_test.py	unit
 unit	php	tests/InstallationProcess/harness_artifact_isolation_001_test.php	integration
+unit	php	tests/InstallationProcess/historical_assignment_composition_001_test.php	unit
 unit	php	tests/InstallationProcess/inspection_evidence_sql_owner_policy_test.php	governance
 unit	php	tests/InstallationProcess/inspection_item_complete_001_authorization_test.php	unit
 unit	php	tests/InstallationProcess/inspection_item_complete_001_conflict_revision_test.php	unit
@@ -683,6 +686,7 @@ unit	php	tests/Verification/yii2_worktree_autoload_001_test.php	governance
 unit	php	tests/WeeklyFkrReport/weekly_report_001_test.php	integration
 unit	php	tests/WeeklyFkrReport/weekly_schedule_001_test.php	integration
 unit	node	tests/Yii2/checklist_service_worker_navigation_001_test.mjs	unit
+unit	node	tests/Yii2/field_cache_retention_001_test.mjs	unit
 unit	php	tests/Yii2/order_local_preview_metadata_001_test.php	unit
 unit	node	tests/Yii2/production_performance_sw_001_test.mjs	unit
 unit	node	tests/Yii2/production_performance_upload_001_test.mjs	unit

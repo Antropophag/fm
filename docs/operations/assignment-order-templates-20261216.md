@@ -13,3 +13,11 @@ Root проверил11 страниц трёх PDF-примеров. Перво
 Оставшаяся поставка: независимый current-source test-delta/final review, draft PR и полный exact-source CI. Эти pending gates не считаются APPROVED/GREEN. Точное состояние читать harness.py state; будущие итоги — в prepared package/review records и remote PR/CI, не выводить их из этого pre-review текста.
 
 Ввод данных описан в [contract-norm-import](contract-norm-import.md). Это нормализованный JSON adapter для AP, а не угадывание колонок ещё не поступившего живого Excel. Реальные нормативы не загружены и стенды не изменены.
+
+## Интеграция после PR315 — 18.12.2026
+
+Owner поручил последовательную интеграцию315→321 и затем подтвердил: убрать вычисление норматива из договорных/плановых дат и использовать отдельное нормативное значение. Ветка уже реализует этот источник; интеграция сохраняет его без fallback по датам. Конфликты resolved: paired PTO+declaration permission из main вместе с explicit ContractNormFixture; offline cache asset и новый shell hash; сохранена история целей.
+
+Production read-only проверка: объект2736 показывает50дней как разность04.06.2026–23.07.2026 включительно; в legacy snapshot нет отдельного N, событийcontract_norm_recorded пока0. Числа из дат автоматически не переносятся в нормативы. Рабочие нормативы заполняются через публичный owner из AP или ручной формы, старые PDF/snapshots/выплаты не пересчитываются.
+
+Focused GREEN после интеграции: contract_norm owner/replay/authority; общие потребители карточки/ОТиЗ и immutable history; public template flow missing norm/accepted predecessor; native PDF/HTML forms в Linux; paired documentary rights flow; приглашённый/pending_password инженер и opening authorization; production HTTP cutover. Project gate-серия и ожидание длительного CI отменены владельцем в текущей сессии, новый CI асинхронно. Production-поставка идёт после восстановления backup и успешной поставки315.
