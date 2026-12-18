@@ -18,3 +18,10 @@ The concurrency fixture teardown now releases the barrier and waits for both dat
 ## Required changes
 
 Use the matched case snapshot to determine item eligibility without an undocumented numerical ceiling. Cover a positive ID above 41 that appears in the snapshot and retain the high-ID rejection case for an item absent from the snapshot. Return the corrected source and focused evidence for independent rereview.
+
+## Final rereview
+
+- Reviewed commit `da4a93d7`, candidate `277c66542e7aace56eb4de02412b9593390f7788ffae4873d99d09821fa214fa`, package `20261218T141016Z-ab1166a264`.
+- The approved scope clarification resolves the previous blocker. The source query's 1–41 boundary matches the current mounting catalog and the importer still requires the matched case snapshot to define the item uniquely. The documented pilot assigns item 42 and its 15% to documentary closure. The focused guard supplies an explicit legacy completion for item 42 present in the case snapshot, and places a valid mounting mark beside it. Only the mounting item appends and it contributes the expected 200 basis points.
+- `php tests/InspectionEvidence/legacy_checklist_sync_001_test.php` is GREEN for the reviewed candidate in external record `1797602993356283000-579fda6f66ce4d7e9926d9d8f6283c3e.json`.
+- Verdict: `APPROVED` for Gate 5. No blocking findings remain. Exact-source full CI and any merge authorization are tracked separately.
