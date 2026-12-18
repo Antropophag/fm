@@ -1,3 +1,21 @@
+# Последовательная интеграция PR315 и PR321 — 18.12.2026
+
+Владелец поручил разрешить конфликты и последовательно слить PR315, затем PR321. Ранее в текущей сессии отменены проектные gate-циклы и ожидание длительного CI; сохраняем историю, данные и focused проверки затронутого поведения. Root выполняет интеграцию в изолированных worktrees. PR315 совмещает managed cache/session probe с актуальными русскими сообщениями, поиском и ERP assets. PR321 обновляется после merge315; production нормативы проверяются отдельно, без выдумывания значений. Предыдущие записи ниже — история.
+
+---
+
+# Текущая цель — managed field offline cache и UI
+
+Owner28.11.2026 включил в тот же проход budget100МиБ/резерв200МиБ, все свои автоматически,7дней подмены (явно подтверждено), safe cleanup без потери pending. Контракт FIELD-CACHE-RETENTION-001; change `manage-field-offline-cache`. Root specs/tests; отдельный sol/low executor; независимые planner-required Gates3/final. Три UI-исправления прежнего поручения сохраняются. Только bounded local checks, full suite один exact-source CI. Merge/deploy не запрошены.
+
+---
+
+# Текущая цель — offline construction-control UI correction
+
+Поручение28.11.2026: проверить без сети привычный стройконтроль, убрать кнопку документарного закрытия при сохранении15% пояснения, выровнять текст общих фото. Scope/authorship/acceptance: [delivery record](offline-construction-checklist-ui-20261128.md). Выделенный worktree `fmonitor-2-offline-construction-checklist-ui`; root tests/spec, sol/low executor, independent final review. Локально bounded checks; полный suite только CI. Merge/home deploy этим поручением не запрошены. Предыдущая цель сохранена ниже.
+
+---
+
 # Ошибка создания расчёта ОТиЗ — 18.12.2026
 
 Текущее поручение: исправить SERVICE_UNAVAILABLE при «Новый расчёт» на fm.shlz.ru. Установлен лимит MariaDB SQL-пакета 16 МиБ, недостаточный для текущего снимка. Bounded operational/configuration fix: 64 МиБ без изменения финансовой логики и данных; [контракт и evidence](otiz-calculation-packet-20261218.md). Dedicated worktree `fmonitor-2-otiz-calculation-packet`. Root — контракт/тест; отдельный executor — configuration fix; независимое preliminary/Gate3 и final review; focused checks и draft PR с exact-source CI. Старые задачи ниже — история.
