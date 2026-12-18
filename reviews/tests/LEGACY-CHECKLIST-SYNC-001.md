@@ -44,3 +44,11 @@ The clarified contract adds a premium invariant, and the planner includes native
 - The concurrency cleanup waits for both database clients before taking the trigger metadata lock and preserves the ownership assertions.
 - External evidence record `1797602939230559000-916b78d1d1e046e2ad20466e9c60bce2.json` captures the expected missing application constructor after the isolated case, amended snapshot, source journal and premium baseline reached setup.
 - Verdict: `APPROVED` for the Gate 3 delta.
+
+## Production handoff CI fixture delta
+
+- Reviewed candidate `428743041fc7f17853631f2466e08347f4d639ff053f106534b51da8be7059c9`, package `20261218T142836Z-d1b982e7a7`.
+- The inherited assertion failed in unit job `155194012145`, in PR328 job `155027613683`, and in the retained local reproduction. The existing update contract records a healthy installation before probing external integrations and treats integration probe failures as diagnostic.
+- The corrected method injects a fatal migration error in the Docker fixture, checks the update trace reached migration, and retains the failed receipt, backup, blocked start/status and configuration assertions. The integration failure switch and its existing callers remain in place.
+- Independently ran `python3 tests/Deployment/production_handoff_001_test.py Handoff.test_update_failure_retains_backup_and_blocks_start`. It passed.
+- Verdict: `APPROVED` for the focused test delta.

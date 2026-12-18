@@ -25,3 +25,10 @@ Use the matched case snapshot to determine item eligibility without an undocumen
 - The approved scope clarification resolves the previous blocker. The source query's 1–41 boundary matches the current mounting catalog and the importer still requires the matched case snapshot to define the item uniquely. The documented pilot assigns item 42 and its 15% to documentary closure. The focused guard supplies an explicit legacy completion for item 42 present in the case snapshot, and places a valid mounting mark beside it. Only the mounting item appends and it contributes the expected 200 basis points.
 - `php tests/InspectionEvidence/legacy_checklist_sync_001_test.php` is GREEN for the reviewed candidate in external record `1797602993356283000-579fda6f66ce4d7e9926d9d8f6283c3e.json`.
 - Verdict: `APPROVED` for Gate 5. No blocking findings remain. Exact-source full CI and any merge authorization are tracked separately.
+
+## Production handoff CI fixture correction
+
+- Reviewed candidate `428743041fc7f17853631f2466e08347f4d639ff053f106534b51da8be7059c9`, package `20261218T142836Z-d1b982e7a7`.
+- The change is confined to the failing handoff test and its opt-in Docker fixture fault. The fatal migration fault occurs after backup and before successful installation, exercising the intended receipt and startup guards under the existing update contract. The trace assertion requires the migration call and the original outcome assertions remain.
+- The corrected method passed independently. Delivery also reported five passing resume cases. The package records focused checklist GREEN in external record `1797604097619937000-cfc91e2093044b6094985bc4c6778f53.json`.
+- Verdict: `APPROVED` for the isolated CI correction. Full exact-source CI remains separate.
