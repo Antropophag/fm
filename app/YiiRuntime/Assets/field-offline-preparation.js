@@ -121,7 +121,7 @@
     return new Promise((resolve, reject) => {
       const channel = new MessageChannel(),
         timer = setTimeout(
-          () => reject(Error("Service worker did not respond")),
+          () => reject(Error("Не удалось получить ответ от модуля работы без сети. Обновите страницу.")),
           timeoutMs,
         );
       channel.port1.onmessage = (event) => {
@@ -355,10 +355,10 @@
           } catch (error) {
             if (!isCurrent(runToken, descriptor)) return;
             item.state = done.has(item.objectId) ? "stale" : "error";
-            item.error = error.message;
+            item.error = Store.publicMessage(error.message);
             errors.push({
               objectId: item.objectId,
-              message: error.message,
+              message: Store.publicMessage(error.message),
               reasonCode: error.reasonCode,
             });
           }
@@ -421,7 +421,7 @@
         updatedAt,
       );
     } catch (error) {
-      if (currentRunToken === runToken) summary("error", 0, 0, error.message);
+      if (currentRunToken === runToken) summary("error", 0, 0, Store.publicMessage(error.message));
     } finally {
       if (activeAttempt?.runToken === runToken) {
         completedAttempt = activeAttempt;
@@ -535,7 +535,7 @@
       search.addEventListener("input",apply);completed?.addEventListener("change",apply);
       document.querySelector("[data-clear-filters]")?.addEventListener("click",()=>{search.value="";if(completed)completed.checked=false;apply();search.focus();});apply();
     } catch (error) {
-      state.textContent = error.message;
+      state.textContent = Store.publicMessage(error.message);
       document.querySelector("[data-offline-login]").hidden = false;
     }
   }
@@ -565,7 +565,7 @@
       await renderShell();
     })().catch((error) => {
       document.querySelector("[data-offline-state]").textContent =
-        error.message;
+        Store.publicMessage(error.message);
       document.querySelector("[data-offline-login]").hidden = false;
     });
   } else prepare();

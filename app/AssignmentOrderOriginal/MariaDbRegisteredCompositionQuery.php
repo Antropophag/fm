@@ -36,7 +36,9 @@ final class MariaDbRegisteredCompositionQuery
             && AssignmentOrderRegisteredCompositionValues::integer($header[$legacy ? 'version_no' : 'order_version'], 65535) === $version);
         $members = $sql->rows('SELECT * FROM ' . $sql->table($legacy ? 'fm2_order_installers' : 'fm2_assignment_order_selection_members') . ' WHERE assignment_order_id=' . $order . ' ORDER BY installer_tab_id' . $suffix);
         $observer?->observe(AssignmentOrderRegisteredCompositionReadPhase::MEMBERS_READ);
+        $originals = !$legacy && AssignmentOrderHistoricalEmploymentProof::needed($members)
+            ? $sql->rows('SELECT r.installation_case_id,r.assignment_order_id,r.composition_identity,r.composition_sha256,v.revision_id,v.pdf_sha256,v.document_date FROM '.$sql->table('fm2_assignment_order_original_roots').' r JOIN '.$sql->table('fm2_assignment_order_original_revisions').' v ON v.root_original_id=r.root_original_id WHERE r.installation_case_id='.$case.' AND r.assignment_order_id='.$order.$suffix) : [];
         return $legacy ? AssignmentOrderRegisteredLegacyComposition::read($header, $members, $case, $order, $version)
-            : AssignmentOrderRegisteredSelectionComposition::read($registry, $header, $members, $case, $order, $version);
+            : AssignmentOrderRegisteredSelectionComposition::read($registry, $header, $members, $case, $order, $version, $originals);
     }
 }

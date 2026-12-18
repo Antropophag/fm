@@ -1,0 +1,31 @@
+# Исправление паспорта после PR319 — 15.12.2026
+
+Owner сообщил о семи одинаковых «Дополнительная характеристика», отсутствии количества остановок и спросил о написании UNOM. Это продолжение исправления русского интерфейса; сохраняется поручение green GitHub CI → merge → GitLab MR → production. Root — автор bounded correction и regression; отдельный независимый reviewer. Полный local make test/verify запрещён; дополнительной gate-серии нет.
+
+Критерии: все21 поля реально сохранённого production payload имеют осмысленные подписи, числа/boolean/date корректно отображаются. Семь полей: frequencyDoor, frequencyMain, designPeriodRaw, installationDays, equipmentRequestDate, plannedStartDate, plannedFinishDate. Значение остановок только stops: всегда отдельная строка, при отсутствии «Не указано», никакого fallback floors. Технические неизвестные ключи не создают безымянных публичных строк. UNOM: «Уникальный номер здания (UNOM)». Нет изменения данных, прав или расчётов.
+
+Read-only inventory всех2668 snapshot payload и ручных edits:21ключ; stops в исходных payload отсутствует, explicit stops edits=0. Заголовки/типы сверены с исходным AddressRegisterWorkbook в сохранённом address-import worktree (evidence only; importer не переносится). Первичные данные остаются вне Git. Проверки — реальный Yii-render полного публичного набора полей, отсутствующее/отличающееся от floors значение stops, обоих boolean, дат/длительности и неизвестного ключа.
+
+Проверки: RED «No anonymous rows» на исходном renderer; после исправления real-render regression PASS (включая отсутствие внешнего shlz-ui), PHP syntax, git diff --check, focus contract и Impeccable detector PASS. Просмотрен полный styled desktop/mobile render всех полей, а не только верх скриншота. Проверены stops отсутствует/null и stops8 при floors9; исходные true/false, длительность45 и даты сохраняют смысл. Данные не переписывались.
+
+UNOM: официальные московские документы используют и UNOM, и УНОМ; для карточки выбрана расшифрованная подпись с исходным обозначением. Источники: https://www.mos.ru/upload/documents/files/2006/4404226122017.pdf (стр.21) и https://www.mos.ru/upload/documents/oiv/o_bazovom_registre_informatsii_neobkhodimoy_dlya_predostavleniya_gosudarstvennykh_uslug_v_gorode_moskve.pdf (стр.30).
+
+Независимая финальная проверка `/root/portal_audit`: APPROVED, открытых замечаний нет. Reviewer сверил21production keys/types, source headers, real-render tests и мобильный render. Унаследованная доступная модель (sol/low отсутствует); root — автор реализации и regression.
+
+## CI и обнаруженный холодный запуск worker
+
+CI49504672817 attempt1: все unit/fast/governance/integration GREEN; ровно один e2e timeout ожидания sync-banner после фото в неизменённом production browser flow. После полного inventory и независимого review выполнен один same-source failed-job rerun; исходный FAIL сохранён, его причина UNKNOWN. Attempt2: прежний сценарий PASS, единственный failure — hidden submit формы инспекции. Verify/QualityGraph в обоих случаях красные вследствие e2e; оба полных inventory/логи вне Git в `~/.local/share/fmonitor-2/object-passport-labels-20261215/`.
+
+Второй сбой воспроизведён локально точечным browser profile. Подтверждена гонка холодного worker: первое подтверждение actor происходит на документе отклонённого POST `/inspection-plan`; прежний location.href проверялся GET, получал405 и скрывал `.fm2-shell`. Детерминированная browser-регрессия задерживает первый register до rejected POST, затем освобождает его и все дальнейшие navigation через sessionStorage flag; обычные assertions 503/date/action/requestId/no-hidden-retry/privacy и остальная journey сохранены. RED3.49s: «Не удалось подтвердить текущую сессию»; GREEN6.80s после исправления.
+
+Для страницы с data-control-queue lifecycle использует канонический same-origin GET `/pilot/construction-control` в establishment и explicit-login confirmation. Проверки server userId, epoch, tombstone и nonce worker не меняются; POST не воспроизводится. Независимый reviewer одобрил regression и безопасный public read до implementation. Unit worker compatibility/identity/privacy PASS. Единственный изменившийся asset contract hash — генерируемый checklist-sw.js из-за обновлённого lifecycle; actual controller checksum проверен. Новых endpoints, прав или domain writes нет. Это подтверждённое исправление реального UI-дефекта, а не ослабление проверки.
+
+Независимая финальная проверка расширенного исправления: APPROVED, открытых замечаний нет. Первый sync-banner timeout остаётся UNKNOWN; его исправление не заявляется. Focused production web cutover PASS, включая actual asset bytes и security/readonly matrix.
+
+## Принятие сервером во время чтения UI
+
+CI49515984073 повторил единственный production browser timeout после последнего фото; остальные unit/fast/governance/integration GREEN, inspection regression PASS. Подтверждена потеря invalidation в Session.refresh: onChanged от accept присоединяется к старому чтению и не требует нового. В результате UI сохраняет sending при уже принятой очереди. Детерминированный public-session RED удерживает старый list, передаёт серверное принятие/onChanged и проверяет accepted/online без дополнительного события.
+
+Критерий исправления: все поступившие уведомления должны вызвать актуальное чтение до завершения ожидающих refresh; известный устаревший результат не публикуется. Сохранить operationsRevision, close/privacy, per-pass Blob URL cleanup и прежний preview до замены. SyncEngine, durable writes, retries, operation statuses не менять. Root — bounded correction/regression; независимый reviewer подтвердил причину и минимальный drain-loop до реализации.
+
+После fix все18 Session/Store cases GREEN, включая coalesced receipts и close во время чтения; worker identity/generation/privacy/navigation GREEN. Независимый final review APPROVED: открытых замечаний нет, reviewer повторил18cases и actual asset controller hash. Полный failed-job inventory49515984073 проверен: e2e — единственный regression; verify/Quality Graph — зависимые aggregates. Production browser запускается отдельно на host с Docker: browser profile не содержит docker CLI (SETUP_FAILURE до сценария, не regression). Новый exact-source CI остаётся обязательным до merge.

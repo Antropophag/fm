@@ -6,11 +6,24 @@ use FMonitor2\InstallationProcess\ErpEquipmentFactsDeliveryConfig;
 /** Explicit Jobs configuration; no filesystem, manifest, endpoint or prefix inference. */
 final readonly class JobsRuntimeConfiguration
 {
-    private function __construct(private array $environment) {}
+    private function __construct(private array $environment,private ?array $factoryRuntime=null) {}
     public static function fromEnvironment(): self
     {
         $environment=getenv();if(!is_array($environment))throw new \InvalidArgumentException();
         $config=new self($environment);
+        $path=$config->optionalValue('FMONITOR_ERP_FACTORY_RUNTIME_CONFIG_FILE');
+        if($path!==null){
+            if($path[0]!=='/')throw new \InvalidArgumentException('CONFIGURATION_INVALID');
+            if(file_exists($path)||is_link($path)){
+                try{$settings=json_decode($config->boundedJsonFileValue('FMONITOR_ERP_FACTORY_RUNTIME_CONFIG_FILE'),true,64,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \InvalidArgumentException('CONFIGURATION_INVALID');}
+                $keys=is_array($settings)?array_keys($settings):[];sort($keys);
+                if($keys!==['dictionaryEvidence','ownerEmail','scopeKey','version']||$settings['version']!==1
+                    ||!is_string($settings['scopeKey'])||preg_match('/^[0-9a-f]{64}$/D',$settings['scopeKey'])!==1
+                    ||!is_string($settings['ownerEmail'])||strlen($settings['ownerEmail'])>254||filter_var($settings['ownerEmail'],FILTER_VALIDATE_EMAIL)===false
+                    ||!is_array($settings['dictionaryEvidence']))throw new \InvalidArgumentException('CONFIGURATION_INVALID');
+                $config=new self($environment,$settings);
+            }
+        }
         foreach(['HOST','NAME','USER','PASSWORD'] as $suffix){
             $value=$config->value('FMONITOR_DB_'.$suffix);
             if(str_contains($value,"\0"))throw new \InvalidArgumentException();
@@ -68,6 +81,24 @@ final readonly class JobsRuntimeConfiguration
         $value=$this->value('FMONITOR_ERP_EQUIPMENT_FACTS_HMAC_KEY');
         if(strlen($value)<32||strlen($value)>4096||preg_match('/[\x00-\x1f\x7f]/',$value)===1)throw new \InvalidArgumentException('CONFIGURATION_INVALID');
         return$value;
+    }
+    public function erpFactoryNumberScopeKey():?string
+    {
+        $value=$this->optionalValue('FMONITOR_ERP_FACTORY_NUMBER_SCOPE_KEY')??($this->factoryRuntime['scopeKey']??null);if($value!==null&&preg_match('/^[0-9a-f]{64}$/D',$value)!==1)throw new \InvalidArgumentException('CONFIGURATION_INVALID');return$value;
+    }
+    public function erpFactoryNumberOwnerEmail():?string
+    {
+        $value=$this->optionalValue('FMONITOR_ERP_FACTORY_NUMBER_OWNER_EMAIL')??($this->factoryRuntime['ownerEmail']??null);if($value!==null&&(filter_var($value,FILTER_VALIDATE_EMAIL)===false||strlen($value)>254))throw new \InvalidArgumentException('CONFIGURATION_INVALID');return$value;
+    }
+    public function erpFactoryNumberDictionaryEvidence():?array
+    {
+        if($this->optionalValue('FMONITOR_ERP_FACTORY_DICTIONARY_FILE')===null)return $this->factoryRuntime['dictionaryEvidence']??null;
+        try{$value=json_decode($this->boundedJsonFileValue('FMONITOR_ERP_FACTORY_DICTIONARY_FILE'),true,64,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \InvalidArgumentException('CONFIGURATION_INVALID');}
+        if(!is_array($value))throw new \InvalidArgumentException('CONFIGURATION_INVALID');return$value;
+    }
+    private function boundedJsonFileValue(string$name):string
+    {
+        $path=$this->value($name);$before=@lstat($path);if($path[0]!=='/'||$before===false||(($before['mode']&0170000)!==0100000)||is_link($path)||$before['size']<1||$before['size']>1048576)throw new \InvalidArgumentException('CONFIGURATION_INVALID');$handle=@fopen($path,'rb');if($handle===false)throw new \InvalidArgumentException('CONFIGURATION_INVALID');try{$opened=fstat($handle);$bytes=stream_get_contents($handle,1048577);$after=@lstat($path);}finally{fclose($handle);}if($opened===false||$after===false||!is_string($bytes)||strlen($bytes)>1048576||$before['dev']!==$opened['dev']||$before['ino']!==$opened['ino']||$after['dev']!==$opened['dev']||$after['ino']!==$opened['ino'])throw new \InvalidArgumentException('CONFIGURATION_INVALID');return$bytes;
     }
     private function bounded(string$name,int$minimum,int$maximum):int
     {

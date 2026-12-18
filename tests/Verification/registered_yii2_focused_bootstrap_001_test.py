@@ -238,6 +238,7 @@ raise SystemExit(75)
  'tests/Yii2/yii2_otiz_settlement_v2_001_test.php': 'browser',
  'tests/Yii2/yii2_otiz_settlement_v2_browser_001_test.php': 'browser',
  'tests/Yii2/yii2_otiz_v2_acceptance_001_test.php': 'browser',
+ 'tests/Yii2/yii2_search_suggestions_001_test.php': 'browser',
  'tests/Yii2/yii2_session_failure_001_test.php': 'browser',
  'tests/Yii2/yii2_shlz_select_001_test.php': 'browser',
  'tests/Yii2/yii2_user_access_001_test.php': 'browser',

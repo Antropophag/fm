@@ -1,0 +1,14 @@
+# SEARCH-SUGGESTIONS-CI-001 — complete CI correction
+
+## Scope and acceptance
+Root completes the owner-requested search suggestions after first full CI46378599405 at58aa2ea8. Complete failed-job/REGRESSION_FAILURE inventory: four tests in governance, Integration2/2 and e2e; verify and Quality Graph fail only as aggregates. Unit and Integration1/2 passed. Full logs, check output and inventory are retained outside Git at `/tmp/fm-search-ci-46378599405/`. Every failure was inspected before correction push.
+
+CI1: the exact expected focused-profile roster includes only the additional registered `yii2_search_suggestions_001_test.php: browser` pair. Preserve equality of the entire whitelist and every previous entry.
+CI2: public asset contract fingerprints match the independently reviewed approved bytes for pilot.css, transformed control-queue.js and generated checklist-sw.js. Include the newly public search-suggestions.js in the byte/header contract. Preserve MIME, cache, nosniff, same-origin, worker scope, route authorization, no-legacy-load and read-only assertions. After the bounded CSS correction, refresh only its deterministic CSS/worker fingerprints against final reviewed source.
+CI3: construction-control has no document overflow at every viewport in the existing mobile-list browser contract, including1032px. The added explicit search button remains usable. At intermediate/tablet widths the toolbar can stack and its filter group wrap, without changing which table columns are visible or changing mobile/wide-screen behavior.
+CI4: the existing installer picker still renders current-work utilization. The browser oracle must wait for that existing rendered semantic predicate, not assume response headers imply completed JSON parsing/DOM rendering. Keep the exact text assertion, read-only audit and directory return-state checks. No picker production change is requested.
+
+## Evidence and authorship
+Gov roster failure was reproduced locally before correction in0.432s. CSS overflow is a real presentation regression caused by the additional submit button in a nowrap toolbar; existing1032px assertion is the RED oracle. Picker production code/selector are unchanged; the prior response-then-immediate-text assertion races asynchronous JSON/rendering. Asset fingerprints were stale after approved asset edits; public bytes/headers stay strictly checked, with the new asset added.
+
+Root authors normative criteria and test/fixture corrections. Separate sol/low executor owns the minimal toolbar CSS correction after planner-required Gate3 approval. Independent reviewer retains all original feature approvals/RED lineage and reviews this whole correction. No financial rules, permission changes, schema, deployment or outgoing email. Full local suite remains prohibited. All four failed consumers must be GREEN, review approved, and the new exact committed candidate must pass the existing CI consumer; original failures remain retained.

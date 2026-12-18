@@ -6,6 +6,7 @@ namespace FMonitor2\YiiRuntime\Controllers;
 
 use FMonitor2\Workforce\MariaDbInstallerUtilization;
 use FMonitor2\YiiRuntime\ReadOnlySession;
+use FMonitor2\YiiRuntime\SearchSuggestions;
 use Yii;
 use yii\filters\AccessControl;
 use yii\filters\VerbFilter;
@@ -44,6 +45,7 @@ final class InstallerDirectoryController extends PilotController
                 (string) (getenv('FMONITOR_LEGACY_TABLE_PREFIX') ?: ''),
             ))->directory($filters);
             if((int)$model['summary']['total']===0)$model['rows']=[];
+            if(SearchSuggestions::requested())return SearchSuggestions::response(mb_strlen($filters['q'])<2?[]:SearchSuggestions::employees($model['rows']));
             return $this->render('@app/app/YiiRuntime/Views/installers', $model + [
                 'identity' => $identity,
                 'canAdmin' => $canAdmin,
@@ -57,7 +59,7 @@ final class InstallerDirectoryController extends PilotController
             $response->statusCode = 503;
             $response->format = Response::FORMAT_RAW;
             $response->headers->set('Retry-After', '60');
-            $response->content = "Service unavailable.\n";
+            $response->content = "Сервис временно недоступен. Повторите попытку позже.\n";
             return $response;
         }
     }

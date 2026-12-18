@@ -1,0 +1,82 @@
+{
+  "change": "prepare-erp-factory-number-candidates-admin",
+  "planned_paths": [
+    "app/InstallationProcess/FactoryNumberMatchInvalidation.php",
+    "app/InstallationProcess/MariaDbObjectDetailsEditStore.php",
+    "app/InstallationProcess/FactoryNumberAddressCorrectionApplication.php",
+    "app/InstallationProcess/MariaDbFactoryNumberReconciliationStore.php",
+    "app/IdentityAccess/AuthorizeLocalActor.php",
+    "app/YiiRuntime/Controllers/FactoryNumberReconciliationController.php",
+    "app/YiiRuntime/Controllers/ObjectCardController.php",
+    "app/YiiRuntime/Controllers/PilotAssetController.php",
+    "app/YiiRuntime/Views/factory-number-reconciliation.php",
+    "app/YiiRuntime/Views/factory-number-reconciliation-preview.php",
+    "app/YiiRuntime/Views/object-card.php",
+    "app/YiiRuntime/Views/roles.php",
+    "app/YiiRuntime/Assets/FactoryNumberReconciliationAssetBundle.php",
+    "app/YiiRuntime/Assets/factory-number-reconciliation.css",
+    "app/YiiRuntime/Assets/factory-number-reconciliation.js",
+    "app/YiiRuntime/FactoryNumberReconciliationReturn.php",
+    "app/YiiRuntime/MainNavigation.php",
+    "config/yii/web.php",
+    "tests/Support/FactoryNumberReconciliationFixture.php",
+    "tests/Support/factory_number_reconciliation_browser.cjs",
+    "tests/InstallationProcess/erp_factory_number_publication_limits_001_test.php",
+    "tests/InstallationProcess/erp_factory_number_fm_edit_invalidation_001_test.php",
+    "tests/InstallationProcess/erp_factory_number_reconciliation_projection_001_test.php",
+    "tests/Yii2/erp_factory_number_reconciliation_001_test.php",
+    "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php",
+    ".quality-graph/verification-policy.json",
+    "tools/verification/suites.tsv"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "fm-edit-atomic-invalidation",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "ObjectDetailsEditApplication.edit + FactoryNumberMatchInvalidation.afterObjectChange",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_fm_edit_invalidation_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_fm_edit_invalidation_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "administrative-projections-and-epoch",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "FactoryNumberAddressCorrectionApplication.scopes/read/preview/execute",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_reconciliation_projection_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_reconciliation_projection_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "reconciliation-http-and-fm-return",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "GET/POST /pilot/admin/factory-number-reconciliation and existing object details POST",
+      "tests": [
+        "tests/Yii2/erp_factory_number_reconciliation_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/erp_factory_number_reconciliation_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-FACTORY-NUMBER-CANDIDATES-001",
+      "acceptance_id": "responsive-operational-reconciliation",
+      "spec_path": "openspec/changes/prepare-erp-factory-number-candidates/specs/integrations/erp-factory-number-candidates/spec.md",
+      "seam": "Browser: comparison/house search/preview at desktop and mobile",
+      "tests": [
+        "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php": "INTENDED_RED"
+      }
+    }
+  ]
+}

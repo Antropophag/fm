@@ -73,7 +73,7 @@ async function waitObserved(predicate, label, timeout = 30000) {
 }
 
 async function login(page, email) {
-  await page.getByLabel('Корпоративный email', { exact: true }).fill(email);
+  await page.getByLabel('Корпоративная почта', { exact: true }).fill(email);
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
   await page.getByLabel('Пароль', { exact: true }).fill('Synthetic protected E2E 2026');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
@@ -279,6 +279,7 @@ async function completeDocuments(ownerPage) {
   } catch (error) {
     output.result = 'FAIL';
     output.failure = error.message;
+    output.failureStack = error.stack;
     try { await ownerPage.screenshot({ path: path.join(artifactRoot, 'failure-page.png'), fullPage: true }); } catch (screenshotError) { output.failureScreenshotError = screenshotError.message; }
     process.exitCode = 1;
   } finally {

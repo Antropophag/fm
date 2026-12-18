@@ -23,3 +23,9 @@ A4: general-object camera/file labels are visually centered (text center within 
 No schema/frontier/import/backup/restore/domain change. Sensitive offline mechanisms are intentionally untouched; any required change to those reopens scope and planner review selection. Root owns this record and executable tests; separate sol/low executor implements, independent sol/low final reviewer verifies the full candidate. Full local make test/verify is forbidden; bounded local tests plus planner-selected exact-source GitHub CI. Current request authorizes implementation/testing, not a new home deployment or merge. Previous task history and other worktrees are preserved.
 
 Evidence lives outside Git at `/Users/antropophag/.local/share/fmonitor-2/offline-construction-checklist-ui`. Live-home reproduction uses an isolated browser profile and read-only business navigation, with offline emulation; no production checklist facts are created.
+
+## Интеграция с main — 18.12.2026
+
+Owner поручил последовательно разрешить и слить PR315/321; проектные gate-циклы и ожидание длительного CI отменены в текущей сессии. Root интегрировал main00930ca7 без переписывания истории. Семь конфликтующих файлов объединены: cache budget/reason codes/session generation из PR сохранены вместе с русскими сообщениями, безопасным actorPageUrl, поисковыми/ERP assets и актуальным HTTP asset hash. Старые pending операции/фото/epoch/schema не меняются.
+
+Focused GREEN: managed cache retention; worker navigation/recovery/compatibility; public Russian errors и SW performance; native offline UI/browser; authenticated/guest session-context и offline HTTP; production HTTP cutover; архитектурный HTTP frontier и global-call qualification. Полный local suite не запускался. Новый exact-head GitHub CI выполняется асинхронно и не считается зелёным заранее.

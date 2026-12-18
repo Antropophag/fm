@@ -50,6 +50,7 @@ db	php	tests/AssignmentOrderComposition/template_generation_boundaries_001_test.
 db	php	tests/IdentityAccess/email_password_migration_001_test.php	integration
 db	php	tests/IdentityAccess/email_password_schema_001_test.php	integration
 db	php	tests/IdentityAccess/legacy_identity_link_001_test.php	integration
+db	php	tests/InstallationProcess/address_register_import_schema_001_test.php	integration
 db	php	tests/InstallationProcess/artifact_store_001_test.php	integration
 db	php	tests/InstallationProcess/assignment_order_identity_registry_001_test.php	integration
 db	php	tests/InstallationProcess/assignment_order_identity_registry_concurrency_001_test.php	integration
@@ -100,6 +101,20 @@ db	php	tests/InstallationProcess/erp_equipment_facts_read_001_test.php	integrati
 db	php	tests/InstallationProcess/erp_equipment_facts_schema_001_test.php	integration
 db	php	tests/InstallationProcess/erp_equipment_facts_schema_compatibility_001_test.php	integration
 db	php	tests/InstallationProcess/erp_equipment_facts_source_scope_001_test.php	integration
+db	php	tests/InstallationProcess/erp_factory_number_address_correction_001_test.php	integration
+db	php	tests/InstallationProcess/erp_factory_number_daily_recovery_001_test.php	integration
+db	php	tests/InstallationProcess/erp_factory_number_fm_edit_invalidation_001_test.php	integration
+db	php	tests/InstallationProcess/erp_factory_number_link_runtime_001_test.php	integration
+db	php	tests/InstallationProcess/erp_factory_number_link_safety_001_test.php	integration
+db	php	tests/InstallationProcess/erp_factory_number_notifications_001_test.php	integration
+db	php	tests/InstallationProcess/erp_factory_number_publication_limits_001_test.php	integration
+db	php	tests/InstallationProcess/erp_factory_number_reconciliation_projection_001_test.php	integration
+db	php	tests/InstallationProcess/erp_factory_number_refresh_001_test.php	integration
+db	php	tests/InstallationProcess/erp_factory_number_runtime_schema_001_test.php	integration
+db	php	tests/InstallationProcess/erp_factory_number_saved_pages_001_test.php	integration
+db	php	tests/InstallationProcess/erp_factory_number_schema_001_test.php	integration
+db	php	tests/InstallationProcess/erp_factory_number_syntax_cache_001_test.php	integration
+db	php	tests/InstallationProcess/historical_assignment_composition_db_001_test.php	integration
 db	php	tests/InstallationProcess/identity_access_runtime_ddl_001_test.php	integration
 db	php	tests/InstallationProcess/identity_access_schema_001_test.php	integration
 db	php	tests/InstallationProcess/inspection_evidence_schema_001_test.php	integration
@@ -160,6 +175,7 @@ db	php	tests/Jobs/durable_queue_concurrency_001_test.php	integration
 db	php	tests/Jobs/durable_queue_connection_loss_001_test.php	integration
 db	php	tests/Jobs/erp_equipment_facts_scheduler_001_test.php	integration
 db	php	tests/Jobs/erp_equipment_facts_worker_001_test.php	integration
+db	php	tests/Jobs/factory_number_integration_refresh_001_test.php	integration
 db	php	tests/Jobs/jobs_extensions_schema_001_test.php	integration
 db	php	tests/Jobs/jobs_runtime_cli_001_test.php	integration
 db	php	tests/Jobs/jobs_runtime_contract_001_test.php	integration
@@ -213,6 +229,7 @@ db	php	tests/Otiz/snapshot_publication_001_test.php	integration
 db	php	tests/Otiz/snapshot_publication_http_001_test.php	integration
 db	php	tests/Runtime/deadline_transfer_certificate_recovery_001_test.php	integration
 db	php	tests/Runtime/erp_equipment_facts_readiness_001_test.php	integration
+db	php	tests/Runtime/erp_factory_schema44_restore_001_test.php	integration
 db	php	tests/Runtime/initial_owner_provisioning_001_test.php	integration
 db	php	tests/Runtime/migration_concurrency_lock_001_test.php	integration
 db	php	tests/Runtime/migration_parallel_runners_001_test.php	integration
@@ -242,6 +259,8 @@ db	php	tests/Workforce/installer_utilization_observations_001_test.php	integrati
 db	php	tests/Yii2/deadline_transfer_certificate_http_001_test.php	integration
 db	php	tests/Yii2/email_first_password_001_test.php	integration
 db	php	tests/Yii2/equipment_reclamation_001_test.php	integration
+db	php	tests/Yii2/erp_factory_number_reconciliation_001_test.php	integration
+db	php	tests/Yii2/historical_assignment_card_001_test.php	integration
 db	php	tests/Yii2/legacy_control_engineer_reads_001_test.php	integration
 db	php	tests/Yii2/mikryukova_directory_001_test.php	integration
 db	php	tests/Yii2/mikryukova_feedback_http_001_test.php	integration
@@ -398,6 +417,7 @@ e2e	php	tests/Runtime/production_runtime_compose_001_test.php	e2e
 e2e	php	tests/Runtime/runtime_settlement_compatibility_001_test.php	e2e
 e2e	php	tests/Support/ObjectRegisterPagingBrowserFixture.php	e2e
 e2e	php	tests/Yii2/email_password_browser_001_test.php	e2e
+e2e	php	tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php	e2e
 e2e	php	tests/Yii2/excel_publication_browser_001_test.php	e2e
 e2e	php	tests/Yii2/object_general_photos_browser_001_test.php	e2e
 e2e	php	tests/Yii2/offline_indicator_001_test.php	e2e
@@ -431,6 +451,7 @@ e2e	php	tests/Yii2/yii2_otiz_shlz_ui_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_preopening_browser_001_test.php	e2e
 e2e	python3	tests/Yii2/yii2_preopening_package_001_test.py	e2e
 e2e	php	tests/Yii2/yii2_required_engineer_select_browser_001_test.php	e2e
+e2e	php	tests/Yii2/yii2_search_suggestions_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_shlz_select_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_shlz_visual_contract_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_sidebar_state_icons_001_test.php	e2e
@@ -471,6 +492,7 @@ unit	python3	tests/Deployment/yii2_imports_workforce_package_001_test.py	unit
 unit	python3	tests/Deployment/yii2_local_data_bootstrap_001_test.py	unit
 unit	python3	tests/Deployment/yii2_local_integration_config_001_test.py	unit
 unit	python3	tests/Deployment/yii2_workforce_sync_package_001_test.py	unit
+unit	php	tests/IdentityAccess/erp_factory_number_permission_001_test.php	unit
 unit	php	tests/InspectionEvidence/production_performance_thumbnail_001_test.php	unit
 unit	php	tests/InspectionEvidence/production_performance_thumbnail_orientation_001_test.php	unit
 unit	php	tests/InstallationProcess/assignment_order_original_attempt_audit_001_test.php	unit
@@ -514,8 +536,19 @@ unit	php	tests/InstallationProcess/erp_equipment_facts_delivery_001_test.php	uni
 unit	php	tests/InstallationProcess/erp_equipment_facts_operational_001_test.php	unit
 unit	php	tests/InstallationProcess/erp_equipment_facts_owner_boundary_001_test.php	unit
 unit	php	tests/InstallationProcess/erp_equipment_facts_probe_001_test.php	unit
+unit	php	tests/InstallationProcess/erp_factory_number_address_coverage_001_test.php	unit
+unit	php	tests/InstallationProcess/erp_factory_number_address_grammar_001_test.php	unit
+unit	php	tests/InstallationProcess/erp_factory_number_candidates_001_test.php	unit
+unit	php	tests/InstallationProcess/erp_factory_number_dictionary_001_test.php	unit
+unit	php	tests/InstallationProcess/erp_factory_number_entrance_fill_001_test.php	unit
+unit	php	tests/InstallationProcess/erp_factory_number_manual_evidence_001_test.php	unit
+unit	php	tests/InstallationProcess/erp_factory_number_order_identity_001_test.php	unit
+unit	php	tests/InstallationProcess/erp_factory_number_preparation_001_test.php	unit
+unit	php	tests/InstallationProcess/erp_factory_number_preview_safety_001_test.php	unit
+unit	php	tests/InstallationProcess/erp_factory_number_source_adapter_001_test.php	unit
 unit	python3	tests/InstallationProcess/erp_order_document_link_20261030_test.py	unit
 unit	php	tests/InstallationProcess/harness_artifact_isolation_001_test.php	integration
+unit	php	tests/InstallationProcess/historical_assignment_composition_001_test.php	unit
 unit	php	tests/InstallationProcess/inspection_evidence_sql_owner_policy_test.php	governance
 unit	php	tests/InstallationProcess/inspection_item_complete_001_authorization_test.php	unit
 unit	php	tests/InstallationProcess/inspection_item_complete_001_conflict_revision_test.php	unit
@@ -595,6 +628,7 @@ unit	php	tests/InstallationProcess/selected_original_binding_001_test.php	integr
 unit	php	tests/InstallationProcess/selected_original_lifecycle_001_test.php	integration
 unit	php	tests/InstallationProcess/terminology_object_001_test.php	unit
 unit	php	tests/InstallationProcess/workforce_worker_cli_manual_pilot_test.php	integration
+unit	php	tests/Jobs/erp_factory_number_dictionary_configuration_001_test.php	unit
 unit	php	tests/Jobs/optional_smtp_001_test.php	unit
 unit	php	tests/Jobs/weekly_fkr_report_delivery_001_test.php	integration
 unit	php	tests/Jobs/weekly_fkr_unknown_delivery_001_test.php	integration
@@ -655,6 +689,8 @@ unit	node	tests/Yii2/production_performance_upload_001_test.mjs	unit
 unit	node	tests/Yii2/reliable_field_offline_recovery_001_test.mjs	unit
 unit	node	tests/Yii2/reliable_field_offline_worker_001_test.mjs	unit
 unit	python3	tests/Yii2/runtime_help_001_test.py	unit
+unit	php	tests/Yii2/russian_portal_copy_001_test.php	unit
+unit	node	tests/Yii2/russian_portal_errors_001_test.mjs	unit
 unit	php	tests/Yii2/yii2_bitrix_order_document_links_console_001_test.php	unit
 unit	php	tests/Yii2/yii2_canonical_migrations_ownership_001_test.php	unit
 unit	php	tests/Yii2/yii2_completed_checklist_admission_001_test.php	integration

@@ -34,7 +34,7 @@ services:
     image: ${FMONITOR_DATABASE_IMAGE}
     labels:
       io.portainer.accesscontrol.users: dev_3d-dev
-    command: ["--character-set-server=utf8mb4","--collation-server=utf8mb4_unicode_ci"]
+    command: ["--character-set-server=utf8mb4","--collation-server=utf8mb4_unicode_ci","--max-allowed-packet=64M"]
     environment: {MARIADB_DATABASE: "${FMONITOR_DB_NAME}", MARIADB_ROOT_PASSWORD: "${FMONITOR_MIGRATION_DB_PASSWORD}"}
     volumes: [database:/var/lib/mysql]
     healthcheck: {test: ["CMD","healthcheck.sh","--connect","--innodb_initialized"], interval: 5s, timeout: 3s, retries: 24, start_period: 15s}
@@ -116,6 +116,7 @@ services:
       io.portainer.accesscontrol.users: dev_3d-dev
     command: ["php","bin/yii","jobs/worker","--interactive=0"]
     environment:
+      FMONITOR_ERP_FACTORY_RUNTIME_CONFIG_FILE: /home/fmonitor/.local/state/fmonitor2/factory-number/runtime.json
       <<: *env
       FMONITOR_BITRIX_CONFIG: /run/fmonitor-secrets/bitrix-config.json
       FMONITOR_BITRIX_ORDER_DOCUMENT_ROOT_ID: ${FMONITOR_BITRIX_ORDER_DOCUMENT_ROOT_ID:-}
@@ -149,6 +150,7 @@ services:
       io.portainer.accesscontrol.users: dev_3d-dev
     command: ["php","bin/yii","jobs/scheduler","--interactive=0"]
     environment:
+      FMONITOR_ERP_FACTORY_RUNTIME_CONFIG_FILE: /home/fmonitor/.local/state/fmonitor2/factory-number/runtime.json
       <<: *env
       FMONITOR_ERP_HOST: ${FMONITOR_ERP_HOST}
       FMONITOR_ERP_DATABASE: ${FMONITOR_ERP_DATABASE}

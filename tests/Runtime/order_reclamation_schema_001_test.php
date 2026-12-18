@@ -23,9 +23,9 @@ $tests = [
     assertSameValue(null,$new['external_document_number'],'historical number stays unknown');
     assertSameValue(true,Start::isCompleteCompatible($db,$p),'v39 accepts valid additive42');
     $result=Runner::run($db,$p,Catalogue::migrations());
-    assertSameValue([0,43],[$result['exitCode'],$result['result']['schemaVersion']??null],'canonical upgrade reaches43');
+    assertSameValue([0,47],[$result['exitCode'],$result['result']['schemaVersion']??null],'canonical upgrade reaches46');
     $before=$f->allState();$again=Runner::run($db,$p,Catalogue::migrations());
-    assertSameValue([0,43,[]],[$again['exitCode'],$again['result']['schemaVersion']??null,$again['result']['appliedVersions']??null],'43 replay');
+    assertSameValue([0,47,[]],[$again['exitCode'],$again['result']['schemaVersion']??null,$again['result']['appliedVersions']??null],'47 replay');
     assertSameValue($before,$f->allState(),'replay changes no facts or schema');
  },
  'deep readiness requires external number' => static function(Database $f): void {

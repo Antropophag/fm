@@ -29,21 +29,38 @@ $statusClasses = [
     'Требуется изменение' => 'shlz-status--pink',
 ];
 $detailLabels = [
-    'floors' => 'Этажность', 'stops' => 'Количество остановок', 'weight' => 'Грузоподъёмность, кг', 'speed' => 'Скорость, м/с',
-    'pittype' => 'Тип шахты', 'pitmaterial' => 'Материал шахты', 'lift_type' => 'Тип лифта',
+    'year' => 'Год замены', 'regnumber' => 'Регистрационный номер', 'unom' => 'Уникальный номер здания (UNOM)',
+    'sourceArea' => 'Округ', 'sourceDistrict' => 'Район', 'area' => 'Округ', 'district' => 'Район',
+    'address' => 'Адрес', 'entrance' => 'Подъезд', 'zavnumber' => 'Заводской номер',
+    'floors' => 'Этажность', 'stops' => 'Количество остановок', 'weight' => 'Грузоподъёмность, кг',
+    'pittype' => 'Тип шахты', 'pitmaterial' => 'Материал шахты',
+    'cabinDoor' => 'Двери кабины', 'shaftDoor' => 'Двери шахты',
+    'doorcabin_type' => 'Двери кабины', 'typepitdoor' => 'Двери шахты', 'speed' => 'Скорость, м/с',
+    'frequencyDoor' => 'Частотный преобразователь привода дверей',
+    'frequencyMain' => 'Частотный преобразователь главного привода',
+    'designPeriodRaw' => 'Период проектирования', 'installationDays' => 'Длительность монтажа, дней',
+    'equipmentRequestDate' => 'Дата подачи заявки на оборудование',
+    'plannedStartDate' => 'Плановое начало работ', 'plannedFinishDate' => 'Плановое завершение работ',
 ];
-$technicalDisplay = static function (string $name, array $field): string {
+$technicalDisplay = static function (string $name, array $field) use ($date): string {
     $codeLabels = [
         'pittype' => ['40' => 'Глухая'],
         'pitmaterial' => ['41' => 'Железобетон'],
     ];
-    $value = trim((string) ($field['display'] ?? $field['raw'] ?? ''));
+    $value = $field['display'] ?? $field['raw'] ?? null;
+    if (in_array($name, ['frequencyDoor', 'frequencyMain'], true)) {
+        if (in_array($value, [true, 1, '1'], true)) return 'Да';
+        if (in_array($value, [false, 0, '0'], true)) return 'Нет';
+    }
+    $value = trim((string) $value);
     if ($value === '') return 'Не указано';
+    if (in_array($name, ['equipmentRequestDate', 'plannedStartDate', 'plannedFinishDate'], true)) return $date($value);
     if ($name === 'speed' && $value === '44') return '1,0';
-    if (in_array($name, ['floors', 'stops', 'weight', 'speed'], true)) return $value;
+    if (in_array($name, ['floors', 'stops', 'weight', 'speed', 'year', 'regnumber', 'unom', 'entrance', 'zavnumber', 'installationDays'], true)) return $value;
     if (preg_match('/^-?\d+(?:[.,]\d+)?$/D', $value) !== 1) return $value;
     return $codeLabels[$name][$value] ?? 'Не указано';
 };
+$passportFields = $objectDetailsStatus === 'available' ? $objectDetails['fields'] : [];
 $eventLabels = [
     'assignment_order_composition_selected' => 'Состав распоряжения выбран',
     'assignment_order_composition_applied' => 'Состав распоряжения применён',
@@ -153,7 +170,7 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
         'pittype'=>$objectDetails['fields']['pittype']['raw']??'','pitmaterial'=>$objectDetails['fields']['pitmaterial']['raw']??'','lift_type'=>$objectDetails['fields']['lift_type']['raw']??'','paired'=>$objectDetails['fields']['paired']['raw']??'',
     ];$persistedWireValues=array_map(static fn($value):string=>(string)($value??''),$persistedEditorValues);$editorValues=array_replace($persistedEditorValues,$detailEditor['values']??[]);$editorErrors=$detailEditor['errors']??[]; ?>
     <dialog class="shlz-modal fm2-object-details-modal" data-object-details-dialog <?= ($detailEditor['open']??false)?'data-object-details-invalid':'' ?> aria-labelledby="object-details-title"><form class="shlz-modal__surface" method="post" action="/pilot/objects/<?= (int)$id ?>/details" data-object-details-baseline="<?= Html::encode(json_encode($persistedWireValues,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)) ?>"><header class="shlz-modal__header"><h2 class="shlz-modal__title" id="object-details-title">Редактировать данные объекта</h2><button class="shlz-modal__close" type="button" data-object-details-close aria-label="Закрыть"><span aria-hidden="true">×</span></button></header><div class="shlz-modal__body">
-        <?= Html::hiddenInput('_csrf',$csrf) ?><?= Html::hiddenInput('requestId',ViewSupport::uuid()) ?><?= Html::hiddenInput('expectedRevision',(int)$detailEditor['revision']) ?>
+        <?= Html::hiddenInput('_csrf',$csrf) ?><?= Html::hiddenInput('requestId',ViewSupport::uuid()) ?><?= Html::hiddenInput('expectedRevision',(int)$detailEditor['revision']) ?><?php foreach($reconciliationReturn??[]as$key=>$value)echo Html::hiddenInput($key,$value); ?>
         <?php if(isset($editorErrors['_form'])): ?><p class="fm2-problem" role="alert"><?= Html::encode($editorErrors['_form']) ?></p><?php endif ?>
         <fieldset><legend>Идентификация и размещение</legend><?php foreach(['address'=>'Адрес','entrance'=>'Подъезд','regnumber'=>'Регистрационный номер','zavnumber'=>'Заводской номер']as$name=>$label): $error=$editorErrors[$name]??null; ?><label class="fm2-details-field"><span><?= $label ?></span><input class="shlz-input" name="<?= $name ?>" value="<?= Html::encode((string)($editorValues[$name]??'')) ?>" <?= in_array($name,['address','entrance'],true)?'required':'' ?> <?= $name==='zavnumber'?'maxlength="120"':'' ?> <?= $error!==null?'aria-invalid="true" aria-describedby="details-error-'.$name.'"':'' ?>><?php if($error!==null): ?><span id="details-error-<?= $name ?>" role="alert"><?= Html::encode($error) ?></span><?php endif ?></label><?php endforeach ?></fieldset>
         <fieldset><legend>Классификация оборудования</legend><?php foreach(['floors'=>'Этажность','stops'=>'Количество остановок','weight'=>'Грузоподъёмность','speed'=>'Скорость']as$name=>$label): $error=$editorErrors[$name]??null; ?><label class="fm2-details-field"><span><?= $label ?></span><input class="shlz-input" inputmode="decimal" name="<?= $name ?>" value="<?= Html::encode((string)($editorValues[$name]??'')) ?>" <?= $error!==null?'aria-invalid="true" aria-describedby="details-error-'.$name.'"':'' ?>><?php if($error!==null): ?><span id="details-error-<?= $name ?>" role="alert"><?= Html::encode($error) ?></span><?php endif ?></label><?php endforeach ?><?php foreach(['pittype'=>'Тип шахты','pitmaterial'=>'Материал шахты','lift_type'=>'Тип лифта']as$name=>$label): $error=$editorErrors[$name]??null;$selected=(string)($editorValues[$name]??'');$persistedSelected=(string)($persistedEditorValues[$name]??'');$options=[''=>'Не изменять']+ObjectDetailsReferenceCatalogue::options($name);foreach([$selected,$persistedSelected]as$available)if($available!==''&&!array_key_exists($available,$options))$options=[$available=>'Недопустимое значение: '.$available]+$options;$attributes=[];if($error!==null){$attributes['aria-invalid']='true';$attributes['aria-describedby']='details-error-'.$name;} ?><div class="fm2-details-field"><?= ViewSupport::choice($name,$selected,$options,$label,$attributes) ?><?php if($error!==null): ?><span id="details-error-<?= $name ?>" role="alert"><?= Html::encode($error) ?></span><?php endif ?></div><?php endforeach ?><div class="fm2-details-field"><?= ViewSupport::choice('paired',(string)($editorValues['paired']??''),[''=>'Не изменять','1'=>'Да','0'=>'Нет'],'Спаренность лифта') ?></div></fieldset>
@@ -165,7 +182,7 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
         <section class="fm2-passport-technical" aria-labelledby="object-technical-heading">
             <h3 class="fm2-visually-hidden" id="object-technical-heading">Технические характеристики</h3>
             <dl>
-                <?php if ($objectDetailsStatus === 'available'): ?><?php foreach ($objectDetails['fields'] as $name => $field): if (in_array($name, ['paired', 'lift_type'], true)) continue; $value = $technicalDisplay((string) $name, $field); ?><div class="fm2-fact"><dt><?= Html::encode($detailLabels[$name] ?? $name) ?></dt><dd><?= Html::encode($value) ?></dd></div><?php endforeach ?><?php endif ?>
+                <?php foreach ($detailLabels as $name => $label): if (!array_key_exists($name, $passportFields) && $name !== 'stops') continue; $value = $technicalDisplay($name, $passportFields[$name] ?? []); ?><div class="fm2-fact"><dt><?= Html::encode($label) ?></dt><dd><?= Html::encode($value) ?></dd></div><?php endforeach ?>
                 <div class="fm2-fact"><dt>Тип лифта</dt><dd><?= Html::encode($liftTypeDisplay) ?></dd></div>
             </dl>
             <?php if ($objectDetailsStatus === 'available'): ?>

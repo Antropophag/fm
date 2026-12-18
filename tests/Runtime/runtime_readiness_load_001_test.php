@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
-require dirname(__DIR__) . '/bootstrap.php';
+require_once dirname(__DIR__).'/bootstrap.php';
+assertSameValue(true,class_exists(FMonitor2\InstallationProcess\AddressRegisterImportSchemaMigration::class),'INTENDED_RED ERP-FACTORY-NUMBER-CANDIDATES-001 current45 prerequisite');
+
+require_once dirname(__DIR__) . '/bootstrap.php';
 require dirname(__DIR__, 2) . '/app/autoload.php';
 use FMonitor2\InstallationProcess\CanonicalMigrationApplication;
 use FMonitor2\InstallationProcess\ProductionPilotMigrationCatalogue;
@@ -27,6 +30,6 @@ try{
  $other=new mysqli($host,$user,$password,$otherDatabase,$port);CanonicalMigrationApplication::run($other,$prefix,ProductionPilotMigrationCatalogue::migrations());$other->close();rrlFails(RuntimeConfiguration::fromEnvironment(rrlEnv($host,$port,$otherDatabase,$user,$password,$prefix,$state,$buildA)),'database mismatch');
  $valid=file_get_contents($file);file_put_contents($file,'{}');rrlFails($config,'incomplete attestation');file_put_contents($file,$valid);chmod($file,0600);unlink($file);symlink('/dev/null',$file);rrlFails($config,'symlink attestation');unlink($file);file_put_contents($file,$valid);chmod($file,0600);
  $db->query("DROP TABLE `{$prefix}fm2_pilot_object_details`");$failed=rrlCli($repo,$env);assertSameValue([70,"{\"ok\":false,\"reason\":\"SCHEMA_NOT_READY\"}\n",''],$failed,'failed repeat deep check');rrlFails($config,'failed repeat invalidates prior success');
- assertSameValue(43,max(array_keys(ProductionPilotMigrationCatalogue::migrations())),'readiness reuses current canonical frontier');
+ assertSameValue(47,max(array_keys(ProductionPilotMigrationCatalogue::migrations())),'readiness reuses current canonical frontier');
  echo "PASS: RUNTIME-READINESS-LOAD-001 startup-bound constant-work readiness\n";$db->close();
 }finally{try{$admin->close();}catch(Throwable){}$cleanup=new mysqli($host,$user,$password,'',$port);foreach([$database,$otherDatabase]as$name)$cleanup->query("DROP DATABASE IF EXISTS `{$name}`");$cleanup->close();rrlRemove($state);foreach([$state.'-build-a',$state.'-build-b']as$buildFile)if(is_file($buildFile))unlink($buildFile);}

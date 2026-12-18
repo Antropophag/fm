@@ -3,11 +3,14 @@
   const Store = globalThis.FMonitorFieldStore;
   const userId = Number(document.body.dataset.authenticatedUserId);
   if (!Store || !Number.isInteger(userId)) return;
+  // Rejected inspection forms live at a POST-only URL; verify identity through their readable queue.
+  const actorPageUrl = document.querySelector("[data-control-queue]")
+    ? new URL("/pilot/construction-control", location.href).href : location.href;
 
   function workerCall(worker, message, timeout = 5000) {
     return new Promise((resolve, reject) => {
       const channel = new MessageChannel();
-      const timer = setTimeout(() => reject(new Error("Service worker did not respond")), timeout);
+      const timer = setTimeout(() => reject(new Error("Не удалось получить ответ от модуля работы без сети. Обновите страницу.")), timeout);
       channel.port1.onmessage = (event) => {
         clearTimeout(timer);
         resolve(event.data || {});
@@ -35,7 +38,7 @@
     if (!value.active && !navigator.serviceWorker.controller) {
       await Promise.race([
         navigator.serviceWorker.ready,
-        new Promise((_, reject) => setTimeout(() => reject(new Error("Service worker activation timed out")), 15000)),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("Модуль работы без сети не запустился вовремя. Обновите страницу.")), 15000)),
       ]);
     }
     return value;
@@ -102,7 +105,7 @@
   }
 
   async function confirmExplicitLogin(worker, deviceId) {
-    const proofResult = await workerCall(worker, { type: "CONSUME_LOGIN_CONFIRM", userId, url: location.href });
+    const proofResult = await workerCall(worker, { type: "CONSUME_LOGIN_CONFIRM", userId, url: actorPageUrl });
     const proof = proofResult.confirmed ? proofResult.proof : null;
     if (!proof || Number(proof.userId) !== userId) {
       const agreed = await exactActorAgreement(worker, deviceId);
@@ -180,7 +183,7 @@
           userId,
           epoch: actor.epoch,
           generation: runtime.generation,
-          url: location.href,
+          url: actorPageUrl,
         });
         if (!established.ok) throw new Error("Не удалось подтвердить текущую сессию.");
       }
@@ -310,6 +313,6 @@
 
   ready.catch((error) => {
     if (error.code === "UPDATE_WAITING") showUpdateNotice();
-    else hidePrivate(error.message, error.code === "AUTH_REQUIRED");
+    else hidePrivate(Store.publicMessage(error.message), error.code === "AUTH_REQUIRED");
   });
 })();

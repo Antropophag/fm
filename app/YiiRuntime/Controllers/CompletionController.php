@@ -59,7 +59,7 @@ final class CompletionController extends PreopeningController
         } catch (\DomainException $error) {
             return $this->domainError($objectId, $form, $error->getMessage(), $command['action']);
         } catch (\Throwable) {
-            return $this->text(503, 'Service unavailable.', true);
+            return $this->text(503, 'Сервис временно недоступен. Повторите попытку позже.', true);
         } finally {
             if ($resources instanceof PreopeningResources) $resources->close();
         }
@@ -82,7 +82,7 @@ final class CompletionController extends PreopeningController
             'FACT_NOT_FOUND' => $this->cardError($objectId, $form, $action, 409, 'Исправляемая запись не найдена.'),
             'REASON_REQUIRED' => $this->cardError($objectId, $form, $action, 422, 'Укажите причину исправления.', 'reason'),
             'INVALID_FACT' => $this->validationError($action),
-            default => $this->text(503, 'Service unavailable.', true),
+            default => $this->text(503, 'Сервис временно недоступен. Повторите попытку позже.', true),
         };
     }
 

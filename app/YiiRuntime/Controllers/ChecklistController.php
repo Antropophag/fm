@@ -185,6 +185,7 @@ if(array_filter($raw,static fn(mixed$value):bool=>!is_string($value))!==[])retur
 [$ownership,$query,$completed,$page]=$raw;$query=trim($query);$page=filter_var($page,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
 if(!in_array($ownership,['mine','all'],true)||!in_array($completed,['0','1'],true)||$page===false||mb_strlen($query)>160)return$this->plain(404);
 $filters=['ownership'=>$ownership,'query'=>$query,'completed'=>$completed];$now=(new \DateTimeImmutable('now',new \DateTimeZone('Europe/Moscow')))->format(DATE_ATOM);$objects=$this->owner(null,$now)->queue($this->actor(),(int)$page,50,$ownership,$query,$completed==='1');
+if(\FMonitor2\YiiRuntime\SearchSuggestions::requested())return \FMonitor2\YiiRuntime\SearchSuggestions::response(mb_strlen($query)<2?[]:\FMonitor2\YiiRuntime\SearchSuggestions::objects($objects));
 Yii::$app->response->statusCode=$status;return$this->render('@app/app/YiiRuntime/Views/construction-control',['identity'=>Yii::$app->user->identity,'objects'=>$objects,'filters'=>$filters,'failedInspection'=>$failed,'inspectionMessage'=>$message,'today'=>(new \DateTimeImmutable($now))->format('Y-m-d'),'canSchedule'=>Yii::$app->canonicalAccess->checkAccess($this->actor(),'inspection.schedule')]);
 } catch(\DomainException)
     {return$this->plain(403);
@@ -220,7 +221,7 @@ return$r;
     private function plain(int$status,bool$retry=false):Response{$r=Yii::$app->response;
 $r->statusCode=$status;
 $r->format=Response::FORMAT_RAW;
-$r->content=$status===503?"Service unavailable.\n":($status===404?"Not found.\n":"Access denied.\n");
+$r->content=$status===503?"Сервис временно недоступен. Повторите попытку позже.\n":($status===404?"Страница не найдена.\n":"Доступ запрещён.\n");
 if($retry)$r->headers->set('Retry-After','60');
 return$r;
 }

@@ -1,0 +1,48 @@
+{
+  "change": "search-suggestions-ci-correction",
+  "planned_paths": [
+    "app/YiiRuntime/Assets/pilot.css",
+    "tests/Verification/registered_yii2_focused_bootstrap_001_test.py",
+    "tests/Support/yii2_production_web_cutover_contract.php",
+    "tests/Yii2/installer_utilization_stage_one_browser.mjs",
+    "docs/operations/search-suggestions-ci-repair.md"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "SEARCH-SUGGESTIONS-CI-001",
+      "acceptance_id": "CI1-CI4",
+      "spec_path": "docs/operations/search-suggestions-ci-repair.md",
+      "seam": "Exact profile roster/public asset HTTP/real responsive queue and rendered picker",
+      "tests": [
+        "tests/Verification/registered_yii2_focused_bootstrap_001_test.py",
+        "tests/Runtime/yii2_production_web_cutover_001_test.php",
+        "tests/Yii2/yii2_construction_control_mobile_list_browser_001_test.php",
+        "tests/Yii2/yii2_installer_utilization_browser_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Verification/registered_yii2_focused_bootstrap_001_test.py": "GREEN",
+        "tests/Runtime/yii2_production_web_cutover_001_test.php": "GREEN",
+        "tests/Yii2/yii2_construction_control_mobile_list_browser_001_test.php": "INTENDED_RED",
+        "tests/Yii2/yii2_installer_utilization_browser_001_test.php": "GREEN"
+      }
+    }
+  ],
+  "lifecycle": {
+    "intent": "COMPACT_MAINTENANCE",
+    "issue": "owner-2026-11-30-search-suggestions-ci",
+    "change_kind": "BOUNDED_FIX",
+    "requirement_status": "CURRENT",
+    "semantic_change": "ESTABLISHED_BEHAVIOR_FIX",
+    "canonical_requirements": [
+      {
+        "path": "docs/operations/search-suggestions-ci-repair.md"
+      }
+    ],
+    "executable_regression": "tests/Verification/registered_yii2_focused_bootstrap_001_test.py",
+    "sensitivity": {
+      "classification": "ORDINARY",
+      "boundaries": [],
+      "rationale": "One exact expected profile entry for an already approved registered browser test; no production policy, gate, admission or runtime behavior changes."
+    }
+  }
+}

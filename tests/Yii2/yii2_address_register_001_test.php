@@ -75,7 +75,7 @@ try{
  assertSameValue(true,$found,'rendered second-page link');
  // A corrupt dependency fails safely, preserving the previously accepted preference bytes.
  $file=$state.'/address-register-preferences/user-9101/revision-0000000001.json';$bytes=file_get_contents($file);file_put_contents($file,'BROKEN-SECRET-STATE');
- $unavailable=$h->request('GET','/pilot/address-register',[],$a);assertSameValue([503,"Service unavailable.\n"],[$unavailable['status'],$unavailable['body']],'safe unavailable page');
+ $unavailable=$h->request('GET','/pilot/address-register',[],$a);assertSameValue([503,"Сервис временно недоступен. Повторите попытку позже.\n"],[$unavailable['status'],$unavailable['body']],'safe unavailable page');
  $unavailable=$h->request('POST','/pilot/address-register/preferences',$form,$a);assertSameValue([503,['error'=>'preferences_unavailable']],[$unavailable['status'],json_decode($unavailable['body'],true)],'safe unavailable save');assertSameValue('60',$unavailable['headers']['retry-after'][0]??null,'retry hint');assertSameValue('BROKEN-SECRET-STATE',file_get_contents($file),'failed save preserves corrupt evidence');file_put_contents($file,$bytes);
  $r=$h->request('GET','/pilot/address-register?q=no-such-object',[],$a);assertSameValue(200,$r['status'],'empty readable');assertSameValue(true,str_contains($r['body'],'data-register-open'),'empty can configure');
  foreach(['/pilot/assets/address-register.js','/pilot/assets/address-register.css','/pilot/objects']as$path)assertSameValue(200,$h->request('GET',$path,[],$a)['status'],'assets/adjacent queue '.$path);

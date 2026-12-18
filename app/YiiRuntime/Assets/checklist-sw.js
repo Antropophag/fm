@@ -145,14 +145,14 @@ self.addEventListener("fetch", (event) => {
 
 async function installShell() {
   const manifestResponse = await fetch(ASSET_MANIFEST, { cache: "no-store" });
-  if (!manifestResponse.ok) throw new Error("Shell manifest unavailable");
+  if (!manifestResponse.ok) throw new Error("Список файлов для работы без сети недоступен.");
   const manifest = await manifestResponse.clone().json();
   if (!Array.isArray(manifest.assets) || manifest.assets.length === 0) {
-    throw new Error("Shell manifest invalid");
+    throw new Error("Список файлов для работы без сети повреждён.");
   }
   const generation = String(manifest.generation || "");
   if (generation !== BUILD_GENERATION || !/^[a-f0-9]{64}$/.test(generation))
-    throw new Error("Shell generation invalid");
+    throw new Error("Версия файлов для работы без сети не определена.");
   const attempt = crypto.randomUUID
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -169,7 +169,7 @@ async function installShell() {
     for (const raw of manifest.assets) {
       const url = new URL(raw, self.location.origin);
       if (url.origin !== self.location.origin || !url.pathname.startsWith("/pilot/assets/"))
-        throw new Error("Shell manifest asset invalid");
+        throw new Error("Один из файлов для работы без сети недоступен.");
       const response = await fetch(url.href, { cache: "no-store" });
       if (!response.ok)
         throw new Error(`Mandatory manifest asset unavailable: ${url.pathname}`);
@@ -177,7 +177,7 @@ async function installShell() {
     }
     await cache.put(ASSET_MANIFEST, manifestResponse);
     if (!(await completeShellCache(cache, manifest)))
-      throw new Error("Staged shell validation failed");
+      throw new Error("Не удалось проверить подготовленные файлы для работы без сети.");
     const targetName=`fmonitor2-field-shell-${BUILD_GENERATION}`,targetBytes=(await caches.keys()).includes(targetName)?await FMonitorFieldCache.cacheBytes(await caches.open(targetName)):0,growth=(await FMonitorFieldCache.cacheBytes(cache))-targetBytes;
     if(!(await FMonitorFieldCache.capacity(Math.max(0,growth))).ok)throw new Error("Shell cache budget exhausted");
   } catch (error) {
@@ -233,7 +233,7 @@ async function publishInstalledShell() {
     });
     return;
   }
-  throw new Error("Complete staged shell unavailable");
+  throw new Error("Подготовка файлов для работы без сети не завершена.");
 }
 
 async function clearBuildStaging() {
@@ -273,11 +273,11 @@ async function promoteShellCache(staging, cacheName, manifest) {
   try {
     for (const request of await staging.keys()) {
       const response = await staging.match(request);
-      if (!response) throw new Error("Staged shell entry missing");
+      if (!response) throw new Error("Не найден подготовленный файл для работы без сети.");
       await published.put(request, response);
     }
     if (!(await completeShellCache(published, manifest)))
-      throw new Error("Published shell validation failed");
+      throw new Error("Не удалось проверить сохранённые файлы для работы без сети.");
   } catch (error) {
     await caches.delete(cacheName);
     FMonitorFieldCache.invalidate();
@@ -539,7 +539,7 @@ async function returnLoginProof(data, port) {
           target.origin !== self.location.origin ||
           !target.pathname.startsWith("/pilot/")
         )
-          throw new Error("Invalid login landing");
+          throw new Error("Не удалось подтвердить страницу входа. Войдите снова.");
         const protectedResponse = await fetch(target.href, {
           credentials: "include",
           cache: "no-store",
@@ -549,7 +549,7 @@ async function returnLoginProof(data, port) {
         const verifiedUser = await authenticated(protectedResponse);
         if (Number(verifiedUser) !== Number(data.userId)) {
           await cache.delete(LOGIN_PENDING_KEY);
-          throw new Error("Login actor mismatch");
+          throw new Error("Учётная запись изменилась. Войдите снова.");
         }
         proof = {
           userId: Number(data.userId),
@@ -1219,7 +1219,7 @@ function racedFetch(request, milliseconds) {
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(() => {
       controller.abort();
-      reject(new DOMException("Timed out", "TimeoutError"));
+      reject(new DOMException("Время ожидания истекло. Повторите попытку.", "TimeoutError"));
     }, milliseconds);
   });
   return Promise.race([
