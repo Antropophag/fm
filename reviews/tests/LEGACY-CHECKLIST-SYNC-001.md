@@ -36,3 +36,11 @@ The clarified contract adds a premium invariant, and the planner includes native
 - The focused regression confirms object 4512 is present in the native premium inputs before import. It checks that an imported mark adds 200 basis points to visible checklist progress, leaves all native premium inputs unchanged, and yields `NATIVE_WORK_UNPROVEN` through native payout admission. The before/after comparison uses the same fixed clock and date. Existing native-path regressions remain part of the CI plan.
 - External evidence record `1797602448551540000-ad1641a5c26a438d84628a438a1c462c.json` captures the expected missing application constructor after the fixture, source schema and premium baseline assertions.
 - Verdict: `APPROVED` for Gate 3. Exact-source CI and independent final review remain required.
+
+## Documentary item and fixture cleanup rereview
+
+- Reviewed RED candidate `20a20f0b2a9ffccba354f198b9129aea9e69f3e72bd501b632bbb8b07c04ae28`, package `20261218T140917Z-f63985e013`. The test and specification match the delivery checkout byte for byte.
+- The clarified contract limits import to the current mounting catalog, items 1–41. Pilot specifications assign item 42 and its 15% to documentary closure. The amended fixture associates a genuine snapshot containing item 42, then submits source marks for items 28 and 42 together. It requires only item 28 to appear in the persisted journal and verifies 200 basis points through the standard progress read.
+- The concurrency cleanup waits for both database clients before taking the trigger metadata lock and preserves the ownership assertions.
+- External evidence record `1797602939230559000-916b78d1d1e046e2ad20466e9c60bce2.json` captures the expected missing application constructor after the isolated case, amended snapshot, source journal and premium baseline reached setup.
+- Verdict: `APPROVED` for the Gate 3 delta.

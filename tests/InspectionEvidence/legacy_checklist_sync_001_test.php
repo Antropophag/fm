@@ -15,10 +15,18 @@ require dirname(__DIR__).'/Yii2/InspectionFixture.php';
 $fixture = new InspectionFixture(dirname(__DIR__, 2));
 $sourceUser = null;
 try {
-    $fixture->open();
     $native = $fixture->http;
     $db = $native->db;
     $prefix = $native->p;
+    $snapshot = $native->rows('fm2_checklist_template_snapshots')[0];
+    $template = json_decode($snapshot['payload_json'],true,flags:JSON_THROW_ON_ERROR);
+    $template['sections'][] = ['id'=>8,'name'=>'Документарное закрытие','items'=>[
+        ['id'=>42,'name'=>'Акт ввода лифта в эксплуатацию','weight'=>15],
+    ]];
+    $withDocumentaryItem = json_encode($template,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
+    $db->prepare("UPDATE {$prefix}fm2_checklist_template_snapshots SET payload_json=?,content_sha256=? WHERE id=?")
+        ->execute([$withDocumentaryItem,hash('sha256',$withDocumentaryItem),$snapshot['id']]);
+    $fixture->open();
     $env = $native->environment();
     $db->query("CREATE TABLE legacy_install_checklists_values_log (
         id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
@@ -56,9 +64,10 @@ try {
     };
 
     $event(4512,28,1,'2026-09-10 12:00:00');
+    $event(4512,42,1,'2026-09-10 12:00:00');
     $run('2026-09-10T10:00:00.000000Z');
     $first = $history();
-    assertSameValue(1,count($first),'R1 source completion appends one accepted operation');
+    assertSameValue([28],array_map('intval',array_column($first,'item_id')),'R1 only the installation item appends, documentary item 42 is excluded');
     assertSameValue([1,1,true,200],[$revision(),$projection()['revision'],isset($projection()['items'][28]),$progress()],'R1 checked item, revision and visible progress agree');
     $premiumAfter = $premium->forDate('2026-09-11');
     assertSameValue($premiumBefore,$premiumAfter,'R1 imported mark contributes no native premium progress, inputs, or evidence');
@@ -100,7 +109,7 @@ try {
     assertSameValue([2,$first[0],2,false,0],[count($removed),$removed[0],$revision(),isset($projection()['items'][28]),$progress()],'R1 removal appends and clears progress');
 
     $retractionSource = json_decode($removed[1]['payload_json'],true,flags:JSON_THROW_ON_ERROR);
-    assertSameValue([2,$first[0]['client_operation_id']],[$retractionSource['sourceEventId'],$retractionSource['originalClientOperationId']],'R1 legacy retraction links both source event and original mark');
+    assertSameValue([3,$first[0]['client_operation_id']],[$retractionSource['sourceEventId'],$retractionSource['originalClientOperationId']],'R1 legacy retraction links both source event and original mark');
 
     $event(4512,28,1,'2026-09-10 12:01:00');
     $event(4512,999,1,'2026-09-10 14:03:00');
