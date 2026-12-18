@@ -316,9 +316,12 @@ try {
         fclose($nativePipes[1]);
         fclose($nativePipes[2]);
         $nativeExit = proc_close($nativeProc);
-        $db->query('DROP TRIGGER pause_native_mark');
-        if ($runningHandler!==null) {
-            $concurrentResult = $finishHandler($runningHandler);
+        try {
+            if ($runningHandler!==null) {
+                $concurrentResult = $finishHandler($runningHandler);
+            }
+        } finally {
+            $db->query('DROP TRIGGER pause_native_mark');
         }
     }
     assertSameValue([0,'','accepted','completed',11],[

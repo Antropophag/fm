@@ -42,9 +42,9 @@ trait MariaDbNativePremiumInputsProgress
             $this->issue($issues, "DEFINITION_VERSION_UNPROVEN");
         }
         $q = $this->db->prepare(
-            "SELECT * FROM `{$p}fm2_checklist_operations` WHERE installation_case_id=? AND operation_type IN('item_completed','item_installers_changed','completion_retracted') AND LEFT(device_time,10)<=? AND LEFT(server_received_at,10)<=? ORDER BY accepted_revision,id",
+            "SELECT * FROM `{$p}fm2_checklist_operations` WHERE installation_case_id=? AND NOT (actor_user_id=0 AND device_installation_id=?) AND operation_type IN('item_completed','item_installers_changed','completion_retracted') AND LEFT(device_time,10)<=? AND LEFT(server_received_at,10)<=? ORDER BY accepted_revision,id",
         );
-        $q->execute([$case, $date, substr((string) ($this->clock)(), 0, 10)]);
+        $q->execute([$case, \FMonitor2\InspectionEvidence\MariaDbLegacyChecklistSync::DEVICE_ID, $date, substr((string) ($this->clock)(), 0, 10)]);
         $ops = $q->get_result()->fetch_all(MYSQLI_ASSOC);
         $ids = array_column($ops, "client_operation_id");
         $attrs = [];
