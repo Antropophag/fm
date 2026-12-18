@@ -125,6 +125,7 @@ backup_core(){
       -e FMONITOR_ORIGINAL_SAFE_LOG_FILE=/home/fmonitor/.local/state/fmonitor2/log/original-safe.jsonl \
       --mount "type=volume,source=${COMPOSE_PROJECT_NAME}_state,target=/home/fmonitor/.local/state" \
       --mount "type=volume,source=${COMPOSE_PROJECT_NAME}_secrets,target=/run/fmonitor-secrets" \
+      --mount "type=bind,source=$ROOT/deploy/production/mariadb-client.cnf,target=/etc/mysql/mariadb.conf.d/99-fmonitor-packet.cnf,readonly" \
       --mount "type=bind,source=$stage,target=/backup" "$backup_image" \
       php bin/fmonitor2-runtime-recovery.php backup --destination /backup/runtime \
       --source-commit "$backup_source" --image-reference "$backup_image_reference" --image-id "$backup_image_id" --writers-stopped ); then
