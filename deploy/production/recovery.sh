@@ -175,12 +175,38 @@ update_cmd(){
   if ! backup_core "$backup_path" true "$old_image_id" "$old_source" "$old_image_id" "$old_image"; then return 1; fi
   [[ $(docker image inspect "$old_image_id" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == "$old_source" ]] || { note 'Old installed image identity changed during backup.' >&2; return 1; }
   IMAGE_ID=$new_image_id; receipt updating
-  if ! provision || ! qualify_integrations || ! start_services || ! receipt installed; then
+  if ! provision || ! start_services || ! receipt installed; then
     stop_all_writers || true
     receipt failed || note 'Failed update receipt remains unresolved.' >&2
     note "Update failed; writers stopped. Recovery backup: $backup_path" >&2
     return 1
   fi
+  # External source outages must not leave an otherwise healthy update stopped.
+  qualify_integrations || note 'Integration verification failed; updated application remains running.' >&2
+}
+
+resume_update_cmd(){
+  lock; prereq
+  local f="${FMONITOR_DEPLOY_STATE_DIR}/installed" expected actual
+  [[ -f $f && ! -L $f ]] || fail installation
+  if grep -qx 'state=installed' "$f"; then installed; installed_image; return; fi
+  grep -qx 'state=failed' "$f" || fail update
+  ensure_unowned_or_owned || return 1
+  expected=$(sed -n 's/^config_hash=//p' "$f"); actual=$(sha256sum "$ENV_FILE" | awk '{print $1}')
+  [[ $expected == "$actual" ]] || fail update
+  grep -qx "source=${FMONITOR_SOURCE_REVISION}" "$f" || fail update
+  grep -qx "image=${FMONITOR_RUNTIME_IMAGE}" "$f" || fail update
+  image verify || return 1
+  installed_image || return 1
+  # A failed receipt is written only after update's successful backup. Resume
+  # that exact immutable candidate; never promote an arbitrary current checkout.
+  stop_all_writers || return 1
+  if ! provision || ! start_services || ! receipt installed; then
+    stop_all_writers || true
+    note 'Interrupted update could not be resumed; failed receipt retained.' >&2
+    return 1
+  fi
+  note 'Interrupted update resumed; external integrations retry through scheduled jobs.'
 }
 
 recovery_verify_bundle(){

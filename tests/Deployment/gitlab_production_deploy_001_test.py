@@ -56,6 +56,7 @@ if name=='git':
 elif args==['status']:
  count=sum(x==['make','status'] for x in prior)
  sys.exit(12 if (mode=='preflight' and count==0) or (mode=='postflight' and count==1) else 0)
+elif args==['resume-update']:sys.exit(15 if mode=='resume' else 0)
 elif args==['update']:sys.exit(14 if mode=='update' else 0)
 else:sys.exit(92)
 '''
@@ -79,8 +80,9 @@ else:sys.exit(92)
     def test_successful_update_uses_preflight_exact_source_and_postflight(self):
         code, calls = self.run_job()
         self.assertEqual(0, code)
-        self.assertEqual([['git', 'branch', '--show-current'], ['make', 'status'],
+        self.assertEqual([['git', 'branch', '--show-current'],
                           ['git', 'pull', '--ff-only'], ['git', 'rev-parse', 'HEAD'],
+                          ['make', 'resume-update'], ['make', 'status'],
                           ['make', 'update'], ['make', 'status']], calls)
 
     def test_wrong_branch_stops_before_preflight_and_pull(self):
@@ -88,10 +90,17 @@ else:sys.exit(92)
         self.assertNotEqual(0, code)
         self.assertEqual([['git', 'branch', '--show-current']], calls)
 
-    def test_preflight_failure_does_not_pull_or_update(self):
+    def test_preflight_failure_after_exact_source_does_not_update(self):
         code, calls = self.run_job('preflight')
         self.assertNotEqual(0, code)
-        self.assertEqual([['git', 'branch', '--show-current'], ['make', 'status']], calls)
+        self.assertEqual([['git', 'branch', '--show-current'], ['git', 'pull', '--ff-only'],
+                          ['git', 'rev-parse', 'HEAD'], ['make', 'resume-update'], ['make', 'status']], calls)
+
+    def test_failed_resume_stops_before_status_or_new_update(self):
+        code, calls = self.run_job('resume')
+        self.assertNotEqual(0, code)
+        self.assertEqual(['make', 'resume-update'], calls[-1])
+        self.assertNotIn(['make', 'update'], calls)
 
     def test_pull_failure_does_not_update(self):
         code, calls = self.run_job('pull')

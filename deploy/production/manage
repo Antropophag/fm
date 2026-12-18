@@ -596,7 +596,7 @@ main(){
   [[ $VERB != deploy ]] || prepare_managed_paths
   export_config
   case $VERB in
-    deploy) deploy;; status) status_cmd;; logs) installed; installed_image; dc logs --follow;; stop) stop_cmd;; start) start_cmd;; backup) do_backup;; update) update_cmd;; restore) restore_cmd;; release) release_cmd;; *) fail verb;;
+    deploy) deploy;; status) status_cmd;; logs) installed; installed_image; dc logs --follow;; stop) stop_cmd;; start) start_cmd;; backup) do_backup;; update) update_cmd;; resume-update) resume_update_cmd;; restore) restore_cmd;; release) release_cmd;; *) fail verb;;
   esac
 }
 main "$@"

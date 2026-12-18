@@ -47,8 +47,8 @@ Compose project. Имена внутренних каталогов и конт�
 работает от отдельного пользователя `gitlab-runner`.
 
 Файл `.gitlab-ci.yml` запускает `deploy_fm2_production` при push в `main` или
-Run pipeline для `main`. Задача проверяет ветку серверного checkout и выполняет
-`make status`, затем `git pull --ff-only`, сверяет HEAD с коммитом pipeline,
+Run pipeline для `main`. Задача проверяет ветку серверного checkout, выполняет `git pull --ff-only`,
+сверяет HEAD с коммитом pipeline, затем `make resume-update` и `make status`,
 запускает `make update` и повторяет `make status`. Параллельные выкладки
 сериализованы группой `web-03-fm2`. Ошибка любого шага останавливает задачу.
 
@@ -69,3 +69,9 @@ Runner должен видеть существующие `.env`, состоян
 
 Эта запись сохраняет адреса и доступы, а не разрешение на выкладку, изменение
 данных или прав. Перед изменением подтвердить целевой контур по текущему поручению.
+
+## Возобновление обновления — 18.12.2026
+
+`make resume-update` ничего не меняет для уже установленного состояния. Для `state=failed` он допускает только записанный в receipt immutable image/source с теми же конфигурацией, project/identity и volume/network identities, повторяет canonical provision/readiness, запускает сервисы и лишь затем отмечает installed. Неполные, чужие и несовпадающие записи не разрешают запуск. Backup при этом не обходится: failed update receipt возникает после успешного pre-update backup.
+
+По указанию владельца отключено блокирование обычного update внешней синхронизацией: ERP/workforce/documents проверяются после запуска и записи healthy installed; их сбой явно остаётся в журнале, приложение не останавливается. Schema/readiness, backup, image/source/config/volume проверки и проверки прав сохранены. Первичная установка сохраняет прежнюю обязательную квалификацию интеграций.
