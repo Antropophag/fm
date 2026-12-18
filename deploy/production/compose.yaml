@@ -34,7 +34,7 @@ services:
     image: ${FMONITOR_DATABASE_IMAGE}
     labels:
       io.portainer.accesscontrol.users: dev_3d-dev
-    command: ["--character-set-server=utf8mb4","--collation-server=utf8mb4_unicode_ci"]
+    command: ["--character-set-server=utf8mb4","--collation-server=utf8mb4_unicode_ci","--max-allowed-packet=64M"]
     environment: {MARIADB_DATABASE: "${FMONITOR_DB_NAME}", MARIADB_ROOT_PASSWORD: "${FMONITOR_MIGRATION_DB_PASSWORD}"}
     volumes: [database:/var/lib/mysql]
     healthcheck: {test: ["CMD","healthcheck.sh","--connect","--innodb_initialized"], interval: 5s, timeout: 3s, retries: 24, start_period: 15s}
