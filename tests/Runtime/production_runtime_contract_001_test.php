@@ -24,6 +24,15 @@ function runtimeContractFile(string $relative): string
 
 $dockerfile = runtimeContractFile('deploy/runtime/Dockerfile');
 $compose = runtimeContractFile('deploy/runtime/compose.yaml');
+// OTIZ-CALCULATION-PACKET-001: current calculation snapshots exceed the 16 MiB default.
+foreach (['deploy/runtime/compose.yaml', 'deploy/production/compose.yaml', 'tools/delivery/compose.runtime.yaml.in'] as $composePath) {
+    $definition = runtimeContractFile($composePath);
+    preg_match('/^  db:\n(?<db>.*?)(?=^  [a-z][a-z0-9-]*:|\z)/ms', $definition, $databaseService);
+    preg_match('/^    command:\s*(\[[^\n]+\])/m', $databaseService['db'] ?? '', $databaseCommand);
+    $arguments = isset($databaseCommand[1]) ? json_decode($databaseCommand[1], true, flags: JSON_THROW_ON_ERROR) : [];
+    assertSameValue(true, in_array('--max-allowed-packet=64M', $arguments, true), "{$composePath}: db accepts current OTIZ calculation snapshot packets after recreation");
+}
+
 $nginx = runtimeContractFile('deploy/runtime/nginx.conf');
 $fpm = runtimeContractFile('deploy/runtime/php-fpm.conf');
 runtimeContractFile('deploy/runtime/php.ini');

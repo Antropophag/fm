@@ -1,0 +1,41 @@
+{
+  "change": "otiz-calculation-packet-20261218",
+  "planned_paths": [
+    "deploy/production/compose.yaml",
+    "deploy/runtime/compose.yaml",
+    "tools/delivery/compose.runtime.yaml.in",
+    "tests/Runtime/production_runtime_contract_001_test.php",
+    "docs/operations/current-delivery-goal.md",
+    "docs/operations/otiz-calculation-packet-20261218.md",
+    "docs/operations/otiz-calculation-packet-verification-input.json"
+  ],
+  "lifecycle": {
+    "intent": "COMPACT_MAINTENANCE",
+    "issue": "Owner SERVICE_UNAVAILABLE new OTIZ calculation 2026-12-18",
+    "change_kind": "BOUNDED_FIX",
+    "requirement_status": "CURRENT",
+    "semantic_change": "ESTABLISHED_BEHAVIOR_FIX",
+    "canonical_requirements": [
+      {
+        "path": "docs/operations/otiz-calculation-packet-20261218.md"
+      }
+    ],
+    "executable_regression": "tests/Runtime/production_runtime_contract_001_test.php",
+    "sensitivity": {
+      "classification": "ORDINARY",
+      "boundaries": [],
+      "rationale": "Bounded database transport capacity configuration; no financial semantics, schema, rights or durable-data changes."
+    }
+  },
+  "acceptances": [
+    {
+      "spec_id": "OTIZ-CALCULATION-PACKET-001",
+      "acceptance_id": "packet-capacity",
+      "spec_path": "docs/operations/otiz-calculation-packet-20261218.md",
+      "seam": "MariaDB db service launch and public OTIZ createDraft",
+      "tests": [
+        "tests/Runtime/production_runtime_contract_001_test.php"
+      ]
+    }
+  ]
+}
