@@ -50,7 +50,7 @@
   "dependency_direction": [
     "dependency|app/InstallationProcess/MariaDbControlEngineerAssignment.php|c4b0e18284731e7b",
     "dependency|app/InstallationProcess/ProductionControlEngineerAssignmentFactory.php|e02f514a4f409660",
-    "dependency|app/InstallationProcess/ProductionInstallationProcessFactory.php|084c944362d3a6fc",
+    "dependency|app/InstallationProcess/ProductionInstallationProcessFactory.php|41f70ffa4a6e80ed",
     "dependency|app/InstallationProcess/ProductionInstallationProcessFactory.php|0978b61b0cb96ba5",
     "dependency|app/InstallationProcess/ProductionInstallationProcessFactory.php|09f3a689d90f14b0",
     "dependency|app/InstallationProcess/ProductionInstallationProcessFactory.php|5317c16a1c0c5e0f",
@@ -413,6 +413,7 @@
     "app/InstallationProcess/YiiInspectionPlanning.php::scheduleInspection",
     "app/InstallationProcess/FactoryNumberSnapshotPreparation.php::prepare",
     "app/InstallationProcess/FactoryNumberSnapshotRefresh.php::prepareCurrent",
-    "app/InstallationProcess/MariaDbFactoryNumberDailyStore.php::record"
+    "app/InstallationProcess/MariaDbFactoryNumberDailyStore.php::record",
+    "app/InstallationProcess/ContractNormApplication.php::record"
   ]
 }

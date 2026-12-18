@@ -5,7 +5,7 @@ require dirname(__DIR__).'/bootstrap.php';require __DIR__.'/PreopeningFixture.ph
 $f=null;
 foreach([18,97] as $actorId) {
 try {
- $f=new PreopeningFixture(dirname(__DIR__,2));$f->start();$cookies=[];assertSameValue(303,$f->login($cookies,$actorId)['status'],'native FKR login');
+ $f=new PreopeningFixture(dirname(__DIR__,2));\FMonitor2\Tests\Support\ContractNormFixture::amend($f->db,$f->p,62);$f->start();$cookies=[];assertSameValue(303,$f->login($cookies,$actorId)['status'],'native FKR login');
  $page=$f->request('GET','/pilot/objects/4512/assignment-order/selection',[],$cookies);assertSameValue(200,$page['status'],'INTENDED_RED Yii selection portal');$f->noLegacy();
  foreach(['data-main-selection','requestId','expectedSelectionRevision','expectedControlEngineerAssignmentRevision','_csrf']as$name)assertSameValue(true,str_contains($page['body'],$name),'complete selection form '.$name);
  foreach(['controlEngineerUserId','controlEngineerConfirmed']as$name)assertSameValue(false,str_contains($page['body'],$name),'removed manual engineer input '.$name);

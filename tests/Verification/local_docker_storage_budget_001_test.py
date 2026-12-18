@@ -286,6 +286,7 @@ with tempfile.TemporaryDirectory() as temporary:
 def runner_fixture(root: pathlib.Path) -> tuple[pathlib.Path, dict[str,str], pathlib.Path]:
     repo=root/"repo"; (repo/"tools").mkdir(parents=True)
     shutil.copytree(ROOT/"tools/delivery",repo/"tools/delivery")
+    shutil.copytree(ROOT/"deploy/dependencies/fonts",repo/"deploy/dependencies/fonts")
     for name in ("composer.json","composer.lock","pyproject.toml","uv.lock"):
         shutil.copy2(ROOT/name, repo/name)
     shutil.copy2(ROOT/".gitignore",repo/".gitignore")
@@ -345,7 +346,7 @@ for raw in dockerfile_text.splitlines():
     if not stripped or stripped.startswith("#"): continue
     pending+=(" " if pending else "")+stripped.removesuffix("\\").strip()
     if not stripped.endswith("\\"): logical.append(pending);pending=""
-allowed_context_sources={"composer.json","composer.lock","pyproject.toml","uv.lock"}
+allowed_context_sources={"composer.json","composer.lock","pyproject.toml","uv.lock","deploy/dependencies/fonts"}
 for instruction in logical:
     verb,_,arguments=instruction.partition(" ")
     if verb.upper() not in {"COPY","ADD"} or "--from=" in arguments: continue
@@ -363,6 +364,7 @@ dependency_inputs=(
     pathlib.Path("tools/delivery/dependencies.env"),
     pathlib.Path("composer.json"), pathlib.Path("composer.lock"),
     pathlib.Path("pyproject.toml"), pathlib.Path("uv.lock"),
+    pathlib.Path("deploy/dependencies/fonts/FiraSans-Regular.ttf"), pathlib.Path("deploy/dependencies/fonts/FiraSans-Bold.ttf"), pathlib.Path("deploy/dependencies/fonts/OFL.txt"),
 )
 for dependency in dependency_inputs:
     with tempfile.TemporaryDirectory() as temporary:
@@ -372,7 +374,7 @@ for dependency in dependency_inputs:
         baseline_tag=baseline_build[baseline_build.index("--tag")+1]
         target=repo/dependency
         require(target.is_file(),f"identity fixture omitted {dependency}")
-        target.write_text(target.read_text()+f"\n# mutation:{dependency}\n")
+        target.write_bytes(target.read_bytes()+f"\n# mutation:{dependency}\n".encode())
         changed,calls_changed=public_run(repo,env)
         changed_build=next(call for call in calls_changed if call[:2]==["buildx","build"])
         changed_tag=changed_build[changed_build.index("--tag")+1]

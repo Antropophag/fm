@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use FMonitor2\YiiRuntime\ViewSupport;
 use FMonitor2\InstallationProcess\ObjectDetailsReferenceCatalogue;
-use FMonitor2\Otiz\ContractualReplacementPeriod;
 use yii\helpers\Html;
 
 $date = static function (?string $value, bool $withTime = false): string {
@@ -17,8 +16,6 @@ $date = static function (?string $value, bool $withTime = false): string {
         return 'Неизвестно';
     }
 };
-$contractualPeriod=null;
-try{$contractualPeriod=ContractualReplacementPeriod::fromContractDates((string)$plannedStartDate,(string)$plannedFinishDate);}catch(Throwable){}
 $statusClasses = [
     'Требуется распоряжение' => 'shlz-status--orange',
     'Готов к открытию' => 'shlz-status--source-blue',
@@ -239,11 +236,13 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
             </section>
         <?php elseif ($pendingComposition !== null): ?>
             <section class="fm2-next-action" aria-labelledby="next-action-heading">
-                <div><h2 id="next-action-heading">Загрузить оригинал для ФН<?= (int)$pendingComposition['orderId'] ?></h2><p>Для этого распоряжения подписанный PDF ещё не загружен.</p></div>
+                <div><h2 id="next-action-heading">Подготовить распоряжение ФН<?= (int)$pendingComposition['orderId'] ?></h2><p>Проверьте состав и сформируйте PDF. Подписанный оригинал загрузите после согласования.</p></div>
+                <?php if ($canSelect): ?><a class="shlz-button shlz-button--primary" href="/pilot/objects/<?= (int)$id ?>/assignment-order/selection">Продолжить подготовку</a><?php elseif ($canUpload): ?><a class="shlz-button shlz-button--primary" href="/pilot/objects/<?= (int)$id ?>/assignment-orders/<?= (int)$pendingComposition['orderId'] ?>/originals/submit">Загрузить оригинал</a><?php endif ?>
             </section>
         <?php else: ?>
             <section class="fm2-next-action" aria-labelledby="next-action-heading">
                 <div><h2 id="next-action-heading">Требуется распоряжение</h2><p>Выберите монтажников. Текущее закрепление инженера будет добавлено в распоряжение автоматически.</p></div>
+                <?php if ($canSelect): ?><a class="shlz-button shlz-button--primary" href="/pilot/objects/<?= (int)$id ?>/assignment-order/prepare">Подготовить распоряжение</a><?php endif ?>
             </section>
         <?php endif ?>
         <div class="shlz-tabs fm2-object-tabs" data-shlz-tabs>
@@ -258,10 +257,29 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                     <h2>Сроки монтажа</h2>
                     <div class="fm2-readiness-dates">
                         <section aria-labelledby="readiness-plan-title"><h3 id="readiness-plan-title">План</h3><dl>
-                            <div data-contractual-period><dt>Нормативный период</dt><dd title="Календарные дни"><?= $contractualPeriod === null ? 'Недоступен' : (int) $contractualPeriod . ' дней' ?></dd></div>
+                            <?php if(is_array($contractNorm??null)): ?><div data-contractual-period><dt>Договорный норматив монтажа</dt><dd><?= (int)$contractNorm['days'] ?> календарных дней</dd></div><?php else: ?><div data-contractual-period-missing><dt>Договорный норматив монтажа</dt><dd>Не указан</dd></div><?php endif ?>
                             <div><dt>Начало</dt><dd><?= $plannedStartDate ? '<time datetime="' . Html::encode($plannedStartDate) . '">' . $date($plannedStartDate) . '</time>' : 'Не указано' ?></dd></div>
                             <div><dt>Завершение</dt><dd><?= $plannedFinishDate ? '<time datetime="' . Html::encode($plannedFinishDate) . '">' . $date($plannedFinishDate) . '</time>' : 'Не указано' ?></dd></div>
-                        </dl></section>
+                        </dl>
+                        <?php if (!is_array($contractNorm ?? null)): ?><p data-contractual-period-help>Не указан в адресном перечне АП. Укажите договорный норматив вручную или загрузите его из АП, чтобы сформировать новый PDF и рассчитать премию.</p><?php endif ?>
+                        <?php if (($detailEditor['allowed'] ?? false) === true): $normValues=$normForm??[]; ?>
+                        <details class="fm2-contract-norm-editor" id="contract-norm" <?= $normForm!==null?'open':'' ?>>
+                            <summary class="shlz-button shlz-button--secondary"><?= is_array($contractNorm??null)?'Изменить норматив':'Указать норматив вручную' ?></summary>
+                            <form method="post" action="/pilot/objects/<?= (int)$id ?>/contract-norm">
+                                <?= Html::hiddenInput('_csrf',$csrf) ?>
+                                <?= Html::hiddenInput('requestId',$normValues['requestId']??ViewSupport::uuid()) ?>
+                                <?= Html::hiddenInput('expectedRevision',$normValues['expectedRevision']??($contractNorm['revision']??0)) ?>
+                                <?php if(isset($normValues['error'])): ?><p role="alert"><?= Html::encode($normValues['error']) ?></p><?php endif ?>
+                                <label class="shlz-field"><span class="shlz-field__label">Норматив, календарных дней</span><input class="shlz-input" type="number" name="days" min="1" max="36600" step="1" required value="<?= Html::encode((string)($normValues['days']??$contractNorm['days']??'')) ?>"></label>
+                                <label class="shlz-field"><span class="shlz-field__label">Номер договора</span><input class="shlz-input" name="contractNumber" maxlength="255" required value="<?= Html::encode($normValues['contractNumber']??$contractNorm['contractNumber']??'') ?>"></label>
+                                <label class="shlz-field"><span class="shlz-field__label">Основание или причина изменения</span><input class="shlz-input" name="reason" maxlength="200" required value="<?= Html::encode($normValues['reason']??'') ?>"></label>
+                                <p>День начала входит в срок. Изменение применяется к новым документам и расчётам.</p>
+                                <button class="shlz-button shlz-button--primary" type="submit">Сохранить норматив</button>
+                            </form>
+                        </details>
+                        <?php endif ?>
+                        <?php if(is_array($contractNorm??null)&&str_starts_with($contractNorm['sourceRow'],'Ручной ввод: ')): ?><p><?= Html::encode($contractNorm['sourceRow']) ?></p><?php endif ?>
+                        </section>
                         <section aria-labelledby="readiness-fact-title"><h3 id="readiness-fact-title">Факт</h3><dl>
                             <?php if ($opened): ?><div><dt>Начало работ</dt><dd><time datetime="<?= Html::encode($actualStartDate) ?>"><?= $date($actualStartDate) ?></time></dd></div><?php endif ?>
                             <div><dt>Дата ПТО</dt><dd><?= $completion['pto_act'] !== null ? '<time datetime="' . Html::encode($completion['pto_act']['date']) . '">' . $date($completion['pto_act']['date']) . '</time>' : 'Не указана' ?></dd></div>

@@ -3,7 +3,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';require __DIR__.'/PreopeningFixture.php';
 $f=null;
 try {
-    $f=new PreopeningFixture(dirname(__DIR__,2));$f->start();$actor=[];$f->login($actor,18);$csrf=$f->token($actor);$p=$f->p;
+    $f=new PreopeningFixture(dirname(__DIR__,2));\FMonitor2\Tests\Support\ContractNormFixture::amend($f->db,$f->p,50);$f->start();$actor=[];$f->login($actor,18);$csrf=$f->token($actor);$p=$f->p;
     $f->db->query("UPDATE {$p}fm_maintable SET workdatestart='2026-09-01',plan_finish_date='2026-09-20',workdateendadjusted='2099-01-01' WHERE id=4512");
     $payload=json_decode($f->db->query("SELECT payload_json FROM {$p}fm2_pilot_object_details WHERE object_id=4512")->fetch_column(),true,flags:JSON_THROW_ON_ERROR);
     foreach(['stops'=>9,'floors'=>9,'weight'=>630,'lift_type'=>'пассажирский','pitmaterial'=>'41']as$key=>$value)$payload['fields'][$key]=['raw'=>$value,'display'=>(string)$value];
@@ -29,7 +29,7 @@ try {
     $economy=(new \FMonitor2\Otiz\OtizPortfolioEconomy($db,$p,$p))->read(96,[]);$rows=array_column($economy['rows'],null,'objectId');
     assertSameValue(58500000,$rows[4512]['fundCents'],'portfolio row reprices seven edited stops');
     assertSameValue(58500000,$economy['summary']['fundCents'],'portfolio summary reprices seven edited stops');$db->close();
-    foreach(['Нормативный период','20 дней']as$text)assertSameValue(true,str_contains($periodText,$text),'scoped card period '.$text);foreach(['01.09.2026','20.09.2026','Начало','Завершение']as$text)assertSameValue(true,str_contains($card['body'],$text),'card plan fact '.$text);foreach(['20 календарных дней','Договорный норматив','Начало работ не подтверждено']as$text)assertSameValue(false,str_contains($card['body'],$text),'ordinary card hides obsolete diagnostic copy '.$text);
+    foreach(['Договорный норматив монтажа','50 календарных дней']as$text)assertSameValue(true,str_contains($periodText,$text),'scoped card period '.$text);foreach(['01.09.2026','20.09.2026','Начало','Завершение']as$text)assertSameValue(true,str_contains($card['body'],$text),'card plan fact '.$text);foreach(['20 календарных дней','Начало работ не подтверждено']as$text)assertSameValue(false,str_contains($card['body'],$text),'ordinary card hides obsolete diagnostic copy '.$text);
     assertSameValue(false,str_contains($periodText,'2099'),'adjusted operational date never masquerades as contractual period');
     foreach([['stops'=>'0'],['stops'=>'1.5'],['stops'=>'']]as$i=>$patch){$before=$f->facts();$r=$f->form('/pilot/objects/4512/details',array_replace($post,['requestId'=>sprintf('24242424-0000-4000-8000-%012d',200+$i),'expectedRevision'=>'1'],$patch),$actor);assertSameValue(422,$r['status'],'invalid stops denied');assertSameValue($before,$f->facts(),'validation no facts');}
     $before=$f->facts();$r=$f->form('/pilot/objects/4512/details',array_replace($post,['requestId'=>'24242424-0000-4000-8000-000000000299','stops'=>'8']),$actor);assertSameValue(409,$r['status'],'stale revision denied');assertSameValue($before,$f->facts(),'stale request no facts');

@@ -9,6 +9,7 @@ function pdfInput(): array
 {
     return [
         'assignmentOrderVersion'=>7,
+        'appendixStartDate'=>'2026-10-05',
         'assignmentOrderDate'=>'2026-08-27',
         'organizationType'=>'brigade',
         'installationObjectSnapshot'=>[
@@ -17,6 +18,7 @@ function pdfInput(): array
             'objectRegistrationNumber'=>'77-000123',
             'plannedStartDate'=>'2026-10-05',
             'plannedFinishDate'=>'2026-12-20',
+            'normativePeriodDays'=>77,
         ],
         'installers'=>[
             ['tabId'=>1042,'fullName'=>'Иванов Иван Иванович','position'=>'Электромеханик по лифтам'],
@@ -29,27 +31,13 @@ function pdfInput(): array
 /** @return list<string> */
 function pdfDecodedStreams(string $pdf): array
 {
-    preg_match_all('/stream\R(.*?)\Rendstream/s',$pdf,$matches);
-    $streams=[];
-    foreach($matches[1] as $stream){$decoded=@gzuncompress($stream);$streams[]=is_string($decoded)?$decoded:$stream;}
-    return $streams;
+    return [\FMonitor2\Tests\Support\ContractNormFixture::pdfText($pdf)];
 }
 
 /** Read Unicode text-showing operands independently of TCPDF line wrapping. */
 function pdfVisibleText(array $streams): string
 {
-    $parts=[];
-    $literalPattern=<<<'REGEX'
-~\(((?:\\[\s\S]|[^\\()])*)\)~
-REGEX;
-    foreach($streams as $stream){
-        preg_match_all('/\bBT\b(.*?)\bET\b/s',$stream,$blocks);
-        foreach($blocks[1]as$block){
-            preg_match_all($literalPattern,$block,$strings);
-            foreach($strings[1]as$string){$raw=stripcslashes($string);if(strlen($raw)%2===0)$parts[]=mb_convert_encoding($raw,'UTF-8','UTF-16BE');}
-        }
-    }
-    return preg_replace('/\s+/u',' ',implode(' ',$parts));
+    return implode(' ',$streams);
 }
 function assertPdfTextMarker(array $streams,string $marker): void
 {
@@ -77,16 +65,13 @@ $streams=pdfDecodedStreams($artifact['bytes']);
 foreach(['РАСПОРЯЖЕНИЕ','Перечень монтажников','Москва, ул. Проверочная, д. 10','Иванов Иван Иванович','Петров Пётр Петрович'] as $marker)assertPdfTextMarker($streams,$marker);
 
 $changeInput=pdfInput();
-$changeInput['documentInstallers']=[
-    $changeInput['installers'][1]+['workStatus'=>'Работа'],
-    $changeInput['installers'][0]+['workStatus'=>'Перемещён'],
-];
-$changeArtifact=$renderer->renderAssignmentOrder($changeInput)[0];
-$changeStreams=pdfDecodedStreams($changeArtifact['bytes']);
-assertPdfTextMarker($changeStreams,'Перемещён');
-assertPdfTextMarker($changeStreams,'Работа');
-assertSameValue(true,pdfMarkerPosition($changeStreams,'Сидоров Сергей Сергеевич')<pdfMarkerPosition($changeStreams,'Работа')&&pdfMarkerPosition($changeStreams,'Работа')<pdfMarkerPosition($changeStreams,'Иванов Иван Иванович')&&pdfMarkerPosition($changeStreams,'Иванов Иван Иванович')<pdfMarkerPosition($changeStreams,'Перемещён'),'PDF rows must correlate Sidorov with Work and Ivanov with Moved status in row order.');
-$noRemovalInput=pdfInput();$noRemovalInput['documentInstallers']=array_map(static fn(array$x):array=>$x+['workStatus'=>'Работа'],$noRemovalInput['installers']);$noRemovalStreams=pdfDecodedStreams($renderer->renderAssignmentOrder($noRemovalInput)[0]['bytes']);assertPdfTextMarker($noRemovalStreams,'Иванов Иван Иванович');assertPdfTextMarker($noRemovalStreams,'Сидоров Сергей Сергеевич');assertPdfTextMarker($noRemovalStreams,'Работа');assertPdfTextMarkerAbsent($noRemovalStreams,'Перемещён');
+$removed=$changeInput['installers'][0];
+$changeInput['installers']=[$changeInput['installers'][1]];
+$changeInput['organizationType']='individual';
+$changeInput['documentInstallers']=[$changeInput['installers'][0]+['workStatus'=>'Работа'],$removed+['workStatus'=>'Перемещён']];
+$changeStreams=pdfDecodedStreams($renderer->renderAssignmentOrder($changeInput)[0]['bytes']);
+assertPdfTextMarker($changeStreams,'Сидоров Сергей Сергеевич');
+foreach(['Перемещён','Статус работника','Иванов Иван Иванович']as$marker)assertPdfTextMarkerAbsent($changeStreams,$marker);
 
 $invalidCases=[
     'zero version'=>static function(array &$input):void{$input['assignmentOrderVersion']=0;},

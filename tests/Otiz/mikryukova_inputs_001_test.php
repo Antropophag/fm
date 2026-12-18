@@ -14,7 +14,7 @@ try {
     $save($payload);
     // Original planning dates are contractual by the owner's explicit clarification.
     $db->query("UPDATE {$p}fm_maintable SET workdatestart='2026-09-01',plan_finish_date='2026-09-20',workdateendadjusted='2099-01-01' WHERE id=4512");
-    $db->query("UPDATE {$p}fm2_installation_cases SET actual_start_date='2026-09-10' WHERE id=6101");
+    $db->query("UPDATE {$p}fm2_installation_cases SET actual_start_date='2026-09-10' WHERE id=6101");\FMonitor2\Tests\Support\ContractNormFixture::amend($db,$p,20);
     $documentSource=(new \FMonitor2\InstallationProcess\MariaDbLegacyInstallationObject($db,$p))->getInstallationObjectSnapshot(4512);
     assertSameValue(['2026-09-01','2026-09-20','2026-09-10','2099-01-01'],[$documentSource['contractStartDate']??null,$documentSource['contractFinishDate']??null,$documentSource['actualStartDate']??null,$documentSource['plannedFinishDate']],'INTENDED_RED: document source separates contract actual and adjusted operational dates');
     $page=$fixture->page();$operation=InspectionFixture::operation();$operation['deviceTime']='2026-09-14T10:00:00+03:00';
@@ -46,10 +46,10 @@ try {
     $missing=$payload;unset($missing['fields']['stops']);$save($missing);$row=$reader->forDate('2026-10-03')[0];
     assertSameValue(null,$row['operands'],'missing stops never falls back to floors');
     $save($payload);$db->query("UPDATE {$p}fm_maintable SET workdatestart='2026-09-21' WHERE id=4512");
-    assertSameValue(null,$reader->forDate('2026-10-03')[0]['operands'],'negative contract interval blocks financial inputs');
+    assertSameValue(true,is_array($reader->forDate('2026-10-03')[0]['operands']),'independent AP norm ignores invalid plan interval');
     foreach([['','2026-09-20'],['2026-09-01',''],['2026-02-30','2026-09-20']]as[$start,$finish]){
         $db->prepare("UPDATE {$p}fm_maintable SET workdatestart=?,plan_finish_date=? WHERE id=4512")->execute([$start,$finish]);
-        assertSameValue(null,$reader->forDate('2026-10-03')[0]['operands'],'invalid/missing original dates cannot manufacture norm even with certificate');
+        assertSameValue(true,is_array($reader->forDate('2026-10-03')[0]['operands']),'valid AP norm does not depend on original plan dates');
     }
     $db->query("UPDATE {$p}fm2_installation_cases SET actual_start_date=NULL WHERE id=6101");
     assertSameValue([],$reader->forDate('2026-10-03'),'unopened object has no financial calculation');

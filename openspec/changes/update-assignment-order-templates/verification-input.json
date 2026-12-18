@@ -1,0 +1,145 @@
+{
+  "change": "update-assignment-order-templates",
+  "planned_paths": [
+    ".quality-graph/verification-policy.json",
+    "CONTEXT.md",
+    "PRODUCT.md",
+    "app/AssignmentOrderComposition/MariaDbTemplateApplication.php",
+    "app/AssignmentOrderComposition/MariaDbTemplateSource.php",
+    "app/InstallationProcess/AssignmentOrderDocumentTemplate.php",
+    "app/InstallationProcess/ContractNormApplication.php",
+    "app/InstallationProcess/ContractNormCommand.php",
+    "app/InstallationProcess/ContractNormImportApplication.php",
+    "app/InstallationProcess/ContractNormPersistenceFactory.php",
+    "app/InstallationProcess/ContractNormStore.php",
+    "app/InstallationProcess/MariaDbContractNormFactory.php",
+    "app/InstallationProcess/MariaDbContractNormReader.php",
+    "app/InstallationProcess/MariaDbContractNormStore.php",
+    "app/InstallationProcess/MariaDbLegacyInstallationObject.php",
+    "app/InstallationProcess/MariaDbYiiObjectCard.php",
+    "app/InstallationProcess/ProductionHtmlAssignmentOrderRenderer.php",
+    "app/InstallationProcess/ProductionPdfAssignmentOrderRenderer.php",
+    "app/Otiz/MariaDbNativePremiumInputs.php",
+    "app/Otiz/MariaDbTrainingOtizRecalculation.php",
+    "app/YiiRuntime/Commands/ContractNormController.php",
+    "app/YiiRuntime/Controllers/AssignmentOrderTemplateController.php",
+    "app/YiiRuntime/Controllers/ObjectCardController.php",
+    "app/YiiRuntime/Views/object-card.php",
+    "config/yii/console.php",
+    "docs/adr/0005-contract-norm-owner.md",
+    "docs/operations/assignment-order-templates-20261216.md",
+    "docs/operations/contract-norm-import.md",
+    "docs/operations/current-delivery-goal.md",
+    "openspec/changes/update-assignment-order-templates",
+    "openspec/changes/update-assignment-order-templates/.openspec.yaml",
+    "openspec/changes/update-assignment-order-templates/design.md",
+    "openspec/changes/update-assignment-order-templates/proposal.md",
+    "openspec/changes/update-assignment-order-templates/specs/assignment-order-document-templates/spec.md",
+    "openspec/changes/update-assignment-order-templates/tasks.md",
+    "openspec/changes/update-assignment-order-templates/verification-input.json",
+    "reviews/code/ASSIGNMENT-ORDER-DOCUMENT-TEMPLATES-001.md",
+    "reviews/tests/ASSIGNMENT-ORDER-DOCUMENT-TEMPLATES-001.md",
+    "specs/ASSIGNMENT-ORDER-DOCUMENT-TEMPLATES-001.md",
+    "specs/fixtures/assignment-order-templates-20261216.json",
+    "tests/AssignmentOrderComposition/contract_norm_template_001_test.php",
+    "tests/AssignmentOrderComposition/generated_template_passive_pdf_manual_pilot_test.php",
+    "tests/AssignmentOrderComposition/original_upload_http_prefill_001_test.php",
+    "tests/AssignmentOrderComposition/template_generation_001_test.php",
+    "tests/AssignmentOrderComposition/template_generation_boundaries_001_test.php",
+    "tests/InstallationProcess/assignment_order_document_templates_001_test.php",
+    "tests/InstallationProcess/contract_norm_001_test.php",
+    "tests/InstallationProcess/document_render_html_001_test.php",
+    "tests/InstallationProcess/mikryukova_order_pdf_001_test.php",
+    "tests/InstallationProcess/production_pdf_assignment_order_renderer_test.php",
+    "tests/Otiz/contract_norm_consumers_001_test.php",
+    "tests/Otiz/excel_inputs_001_test.php",
+    "tests/Otiz/mikryukova_demo_recalculate_001_test.php",
+    "tests/Otiz/mikryukova_inputs_001_test.php",
+    "tests/Otiz/native_admission_001_test.php",
+    "tests/Otiz/reclamation_inputs_001_test.php",
+    "tests/Otiz/settlement_v2_builder_001_test.php",
+    "tests/Otiz/settlement_v2_corrections_integration_001_test.php",
+    "tests/Otiz/settlement_v2_rights_flow_001_test.php",
+    "tests/Support/ContractNormFixture.php",
+    "tests/Support/ExcelInputsAdversarial.php",
+    "tests/Support/OtizContractFixture.php",
+    "tests/Support/TemplateGenerationFixture.php",
+    "tests/Support/contract_norm_worker.php",
+    "tests/Yii2/order_local_preview_001_test.php",
+    "tests/Yii2/yii2_preopening_authorization_001_test.php",
+    "tests/Yii2/yii2_preopening_browser_001_test.php",
+    "tests/Yii2/yii2_preopening_failures_001_test.php",
+    "tests/Yii2/yii2_preopening_http_001_test.php",
+    "tests/Yii2/yii2_template_offer_reveal_001_test.php",
+    "tests/Yii2/yii2_template_offer_reveal_browser_001_test.php",
+    "tools/architecture/baseline.json",
+    "tools/verification/suites.tsv"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "ASSIGNMENT-ORDER-DOCUMENT-TEMPLATES-001",
+      "acceptance_id": "A1-A6-rendering",
+      "spec_path": "specs/ASSIGNMENT-ORDER-DOCUMENT-TEMPLATES-001.md",
+      "seam": "ContractNormApplication::record and MariaDbContractNormReader::find; AssignmentOrderTemplateApplication generation/download; renderer; Yii object card; MariaDbNativePremiumInputs::forDate and explicit recalculation",
+      "tests": [
+        "tests/InstallationProcess/assignment_order_document_templates_001_test.php"
+      ],
+      "fixture_reachability": {
+        "tests/InstallationProcess/assignment_order_document_templates_001_test.php": {
+          "boundary": "document-forms-fixture",
+          "probe_kind": "fixture_read_only"
+        }
+      }
+    },
+    {
+      "spec_id": "ASSIGNMENT-ORDER-DOCUMENT-TEMPLATES-001",
+      "acceptance_id": "A1-A5-template-owner",
+      "spec_path": "specs/ASSIGNMENT-ORDER-DOCUMENT-TEMPLATES-001.md",
+      "seam": "ContractNormApplication::record and MariaDbContractNormReader::find; AssignmentOrderTemplateApplication generation/download; renderer; Yii object card; MariaDbNativePremiumInputs::forDate and explicit recalculation",
+      "tests": [
+        "tests/AssignmentOrderComposition/contract_norm_template_001_test.php"
+      ],
+      "fixture_reachability": {
+        "tests/AssignmentOrderComposition/contract_norm_template_001_test.php": {
+          "boundary": "contract-norm-template-fixture",
+          "probe_kind": "fixture_read_only"
+        }
+      }
+    },
+    {
+      "spec_id": "ASSIGNMENT-ORDER-DOCUMENT-TEMPLATES-001",
+      "acceptance_id": "A7-source-owner",
+      "spec_path": "specs/ASSIGNMENT-ORDER-DOCUMENT-TEMPLATES-001.md",
+      "seam": "ContractNormApplication::record and MariaDbContractNormReader::find; AssignmentOrderTemplateApplication generation/download; renderer; Yii object card; MariaDbNativePremiumInputs::forDate and explicit recalculation",
+      "tests": [
+        "tests/InstallationProcess/contract_norm_001_test.php"
+      ],
+      "fixture_reachability": {
+        "tests/InstallationProcess/contract_norm_001_test.php": {
+          "boundary": "contract-norm-db-fixture",
+          "probe_kind": "fixture_read_only"
+        }
+      }
+    },
+    {
+      "spec_id": "ASSIGNMENT-ORDER-DOCUMENT-TEMPLATES-001",
+      "acceptance_id": "A4-A8-consumers",
+      "spec_path": "specs/ASSIGNMENT-ORDER-DOCUMENT-TEMPLATES-001.md",
+      "seam": "ContractNormApplication::record and MariaDbContractNormReader::find; AssignmentOrderTemplateApplication generation/download; renderer; Yii object card; MariaDbNativePremiumInputs::forDate and explicit recalculation",
+      "tests": [
+        "tests/Otiz/contract_norm_consumers_001_test.php",
+        "tests/Otiz/mikryukova_demo_recalculate_001_test.php"
+      ],
+      "fixture_reachability": {
+        "tests/Otiz/contract_norm_consumers_001_test.php": {
+          "boundary": "contract-norm-consumers-fixture",
+          "probe_kind": "fixture_read_only"
+        },
+        "tests/Otiz/mikryukova_demo_recalculate_001_test.php": {
+          "boundary": "contract-norm-recalculation-fixture",
+          "probe_kind": "fixture_read_only"
+        }
+      }
+    }
+  ]
+}

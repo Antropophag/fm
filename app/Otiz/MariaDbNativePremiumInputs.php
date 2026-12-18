@@ -4,6 +4,7 @@ namespace FMonitor2\Otiz;
 use DateTimeImmutable;
 use DateTimeZone;
 use mysqli;
+use FMonitor2\InstallationProcess\ContractNormPersistenceFactory;
 
 final class MariaDbNativePremiumInputs
 {
@@ -52,15 +53,17 @@ final class MariaDbNativePremiumInputs
         $issues = [];
         $contractStart=(string)($b['workdatestart']??'');$contractFinish=(string)($b['plan_finish_date']??'');$actualStart=(string)($b['actual_start_date']??'');$period=null;
         $original = null;
-        try{$norm=ContractualReplacementPeriod::fromContractDates($contractStart,$contractFinish);$allowance=ContractualReplacementPeriod::allowanceFinish($actualStart,$norm);$period=['contractStartDate'=>$contractStart,'contractFinishDate'=>$contractFinish,'normDays'=>$norm,'actualStartDate'=>$actualStart,'allowanceFinishDate'=>$allowance];
-            $c = ['objectId'=>$object,'contractStartDate'=>$contractStart,'contractFinishDate'=>$contractFinish,'normDays'=>$norm,'actualStartDate'=>$actualStart,'allowanceFinishDate'=>$allowance];
+        try{$fact=ContractNormPersistenceFactory::reader($this->db,$this->prefix)->find($object);if($fact===null)throw new \DomainException('CONTRACT_NORM_MISSING');$norm=$fact['days'];$allowance=ContractualReplacementPeriod::allowanceFinish($actualStart,$norm);$period=['contractStartDate'=>$contractStart,'contractFinishDate'=>$contractFinish,'normDays'=>$norm,'actualStartDate'=>$actualStart,'allowanceFinishDate'=>$allowance,'revision'=>$fact['revision'],'eventId'=>$fact['eventId'],'contractNumber'=>$fact['contractNumber'],'sourceSha256'=>$fact['sourceSha256'],'sourceRow'=>$fact['sourceRow']];
+            $c = ['objectId'=>$object]+$period;
             $original = [
                 "value" => $allowance,
                 "capturedAt" => $at,
-                "source" => $this->source("Договорный норматив от фактического начала", "fm_maintable/$object/workdatestart+plan_finish_date;fm2_installation_cases/$case/actual_start_date", $c),
+                "source" => $this->source("Договорный норматив AP от фактического начала", "fm2_process_events/{$fact['eventId']};fm2_installation_cases/$case/actual_start_date", $c),
             ];
-        }catch(\InvalidArgumentException|\DomainException){
-            $this->issue($issues, "DEADLINE_EVIDENCE_ABSENT");
+        }catch(\DomainException $e){
+            $this->issue($issues, $e->getMessage()==='CONTRACT_NORM_MISSING'?"CONTRACT_NORM_MISSING":"CONTRACT_NORM_INVALID");
+        }catch(\Throwable){
+            $this->issue($issues, "CONTRACT_NORM_INVALID");
         }
         $certificate = $this->certificate($case, $issues);
         $reclamations = $this->reclamations($case, $issues);

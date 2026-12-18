@@ -5,7 +5,7 @@ require __DIR__.'/PreopeningFixture.php';
 // ORDER-LOCAL-PREVIEW-001: independent root-authored acceptance through real Yii HTTP.
 $f=null;
 try {
- $f=new PreopeningFixture(dirname(__DIR__,2));$f->start();$cookies=[];
+ $f=new PreopeningFixture(dirname(__DIR__,2));\FMonitor2\Tests\Support\ContractNormFixture::amend($f->db,$f->p,62);$f->start();$cookies=[];
  assertSameValue(303,$f->login($cookies)['status'],'native authorized login');
  $card=$f->request('GET','/pilot/objects/4512',[],$cookies);
  assertSameValue(200,$card['status'],'object card');

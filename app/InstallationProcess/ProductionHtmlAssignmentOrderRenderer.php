@@ -1,170 +1,24 @@
 <?php
 declare(strict_types=1);
-
 namespace FMonitor2\InstallationProcess;
 
 final class ProductionHtmlAssignmentOrderRenderer
 {
-    /** @return list<array{type: string, filename: string, mediaType: string, bytes: string}> */
-    public function renderAssignmentOrder(array $input): array
-    {
-        $this->validateInput($input);
-
-        $version = $this->escape((string) $input['assignmentOrderVersion']);
-        $orderDate = $this->escape($this->displayDate((string) $input['assignmentOrderDate']));
-        $object = $input['installationObjectSnapshot'];
-        $address = $this->escape((string) $object['address']);
-        $entrance = $this->escape((string) $object['entrance']);
-        $registrationNumber = $this->escape((string) $object['objectRegistrationNumber']);
-        $plannedStart = $this->escape($this->displayDate((string) $object['plannedStartDate']));
-        $actualStart = $this->escape($this->displayDate((string) ($input['appendixStartDate'] ?? '')));
-        $plannedFinish = $this->escape($this->displayDate((string) $object['plannedFinishDate']));
-        $organizationType = $this->escape($this->organizationLabel((string) $input['organizationType']));
-        $engineer = $input['controlEngineer'];
-        $engineerName = $this->escape((string) $engineer['fullName']);
-        $engineerPosition = $this->escape((string) $engineer['position']);
-        $appendixRows = [];
-        foreach ($input['installers'] as $installer) {
-            $installerTabId = $this->escape((string) $installer['tabId']);
-            $installerName = $this->escape((string) $installer['fullName']);
-            $installerPosition = $this->escape((string) $installer['position']);
-            $installerStatus = $this->escape((string) $installer['status']);
-            $installerSource = $this->escape((string) $installer['source']);
-            $appendixRows[] = "<tr><td>{$address}; подъезд/секция {$entrance}; рег. номер {$registrationNumber}</td><td>{$plannedStart}</td><td>{$actualStart}</td><td>{$plannedFinish}</td><td>{$installerTabId} — {$installerName} — {$installerPosition}</td><td>{$installerStatus}; источник {$installerSource}</td><td>{$engineerName} — {$engineerPosition}</td></tr>";
-        }
-        $appendixRows = implode("\n", $appendixRows);
-
-        $order = <<<HTML
-<!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<title>Проект распоряжения</title>
-<style>@page{size:A4;margin:18mm}body{font:14px/1.4 Arial,sans-serif;color:#111}h1{font-size:20px;margin:0 0 18px}dl{display:grid;grid-template-columns:190px 1fr;gap:8px 16px}dt{font-weight:700}dd{margin:0}@media print{body{print-color-adjust:exact}}</style>
-</head>
-<body>
-<main>
-<h1>Проект распоряжения</h1>
-<dl>
-<dt>Статус документа</dt><dd>Проект</dd>
-<dt>Дата распоряжения</dt><dd>{$orderDate}</dd>
-<dt>Адрес объекта</dt><dd>{$address}</dd>
-<dt>Подъезд/секция</dt><dd>{$entrance}</dd>
-<dt>Регистрационный номер объекта</dt><dd>{$registrationNumber}</dd>
-<dt>Форма организации труда</dt><dd>{$organizationType}</dd>
-<dt>Инженер строительного контроля</dt><dd>{$engineerName} — {$engineerPosition}</dd>
-</dl>
-</main>
-</body>
-</html>
-HTML;
-        $order .= "\n";
-
-        $appendix = <<<HTML
-<!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<title>Приложение к проекту распоряжения</title>
-<style>@page{size:A4 landscape;margin:14mm}body{font:12px/1.35 Arial,sans-serif;color:#111}h1{font-size:18px;margin:0 0 14px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #333;padding:6px;vertical-align:middle;text-align:center}th{font-weight:700;background:#eee}@media print{body{print-color-adjust:exact}}</style>
-</head>
-<body>
-<main>
-<h1>Приложение к проекту распоряжения</h1>
-<table>
-<thead><tr><th>Объект</th><th>Дата начала работ</th><th>Фактическая дата начала работ</th><th>Дата завершения работ</th><th>Монтажник</th><th>Кадровый факт</th><th>Инженер строительного контроля</th></tr></thead>
-<tbody>{$appendixRows}</tbody>
-</table>
-</main>
-</body>
-</html>
-HTML;
-        $appendix .= "\n";
-
-        return [
-            ['type' => 'order', 'filename' => "assignment-order-v{$version}.html", 'mediaType' => 'text/html', 'bytes' => $order],
-            ['type' => 'appendix', 'filename' => "assignment-order-v{$version}-appendix.html", 'mediaType' => 'text/html', 'bytes' => $appendix],
-        ];
-    }
-
-    private function escape(string $value): string
-    {
-        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', true);
-    }
-
-    private function validateInput(array $input): void
-    {
-        $object = $input['installationObjectSnapshot'] ?? null;
-        $installers = $input['installers'] ?? null;
-        $engineer = $input['controlEngineer'] ?? null;
-
-        $valid = isset($input['assignmentOrderVersion'])
-            && is_int($input['assignmentOrderVersion'])
-            && $input['assignmentOrderVersion'] > 0
-            && $this->isDate($input['assignmentOrderDate'] ?? null)
-            && (!array_key_exists('appendixStartDate', $input) || $this->isDate($input['appendixStartDate']))
-            && in_array($input['organizationType'] ?? null, ['individual', 'brigade'], true)
-            && is_array($object)
-            && $this->isNonblankString($object['address'] ?? null)
-            && $this->isNonblankString($object['entrance'] ?? null)
-            && $this->isNonblankString($object['objectRegistrationNumber'] ?? null)
-            && (array_key_exists('plannedStartDate',$object)&&($object['plannedStartDate']===null||$this->isDate($object['plannedStartDate'])))
-            && (array_key_exists('plannedFinishDate',$object)&&($object['plannedFinishDate']===null||$this->isDate($object['plannedFinishDate'])))
-            && is_array($installers)
-            && array_is_list($installers)
-            && count($installers) > 0
-            && $this->validInstallers($installers)
-            && is_array($engineer)
-            && isset($engineer['userId'])
-            && is_int($engineer['userId'])
-            && $engineer['userId'] > 0
-            && $this->isNonblankString($engineer['fullName'] ?? null)
-            && $this->isNonblankString($engineer['position'] ?? null);
-
-        if (!$valid) {
-            throw new \InvalidArgumentException('Invalid assignment order document input.');
-        }
-    }
-
-    private function validInstallers(array $installers): bool
-    {
-        foreach ($installers as $installer) {
-            if (!is_array($installer)
-                || !isset($installer['tabId'])
-                || !is_int($installer['tabId'])
-                || $installer['tabId'] <= 0
-                || !$this->isNonblankString($installer['fullName'] ?? null)
-                || !$this->isNonblankString($installer['position'] ?? null)
-                || !$this->isNonblankString($installer['status'] ?? null)
-                || !$this->isNonblankString($installer['source'] ?? null)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private function isNonblankString(mixed $value): bool
-    {
-        return is_string($value) && trim($value) !== '';
-    }
-
-    private function isDate(mixed $value): bool
-    {
-        if (!is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value) !== 1) {
-            return false;
-        }
-
-        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
-        return $date !== false && $date->format('Y-m-d') === $value;
-    }
-
-    private function displayDate(string $value): string
-    {
-        return $value === '' ? '—' : \DateTimeImmutable::createFromFormat('!Y-m-d', $value)->format('d.m.Y');
-    }
-
-    private function organizationLabel(string $value): string
-    {
-        return $value === 'individual' ? 'Индивидуальная' : 'Бригадная';
-    }
+ public function renderAssignmentOrder(array$i):array
+ {
+  $this->validate($i);$e=static fn(string$v):string=>htmlspecialchars($v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8',true);$p=$i['previousAssignmentOrder']??null;$change=$p!==null;$v=(int)$i['assignmentOrderVersion'];
+  $clauses='';foreach(AssignmentOrderDocumentTemplate::clauses($change,$p)as[$n,$text,$level])$clauses.='<li class="l'.$level.'"><span>'.$e($n).'</span><p>'.$e($text).'</p></li>';
+  $date=$this->date($i['assignmentOrderDate']);$signer='<div class="signer"><strong>Директор по работе с региональными<br>операторами капитального ремонта<br>Алексеева К.О.</strong><span>________________</span></div>';
+  $order='<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Распоряжение</title><style>@page{size:A4;margin:18mm}body{font:12px/1.35 Arial,sans-serif;color:#111}h1{font-size:17px}h2{font-size:14px;font-weight:400}ol{list-style:none;padding:0}li{display:flex;gap:8px;margin:5px 0}li p{margin:0}.l1{padding-left:14px}.l2{padding-left:28px}.signer{display:flex;justify-content:space-between;align-items:end;margin-top:24px;break-inside:avoid}</style></head><body><main><h1>РАСПОРЯЖЕНИЕ</h1><p>№ ____________ от '.$e($date).'</p><h2>'.$e(AssignmentOrderDocumentTemplate::heading($change)).'</h2><p>'.$e(AssignmentOrderDocumentTemplate::introduction($change)).'</p><h2>О Б Я З Ы В А Ю:</h2><ol>'.$clauses.'</ol><p>Приложение: Перечень монтажников лифтового оборудования, объектов и производителей работ.</p>'.$signer.'</main></body></html>' . "\n";
+  $o=$i['installationObjectSnapshot'];$engineer=$i['controlEngineer'];$rows='';$number=1;
+  foreach($i['installers']as$worker){$values=[(string)$number++,(string)$worker['position'],(string)$worker['fullName'],str_pad((string)$worker['tabId'],6,'0',STR_PAD_LEFT),$i['organizationType']==='individual'?'Индивидуальная':'Бригадная',(string)$o['address'],(string)$o['entrance'],(string)$o['objectRegistrationNumber'],$this->date($i['appendixStartDate']),(string)$o['normativePeriodDays'],AssignmentOrderDocumentTemplate::finishDate($i['appendixStartDate'],$o['normativePeriodDays']),(string)$engineer['position'],(string)$engineer['fullName']];$rows.='<tr>'.implode('',array_map(static fn(string$x):string=>'<td>'.$e($x).'</td>',$values)).'</tr>';}
+  $appendix='<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Приложение к распоряжению</title><style>@page{size:A4 landscape;margin:8mm}body{font:9px/1.25 Arial,sans-serif;color:#111}h1{text-align:center;font-size:14px}table{width:100%;table-layout:fixed;border-collapse:collapse}thead{display:table-header-group}th,td{border:1px solid #222;padding:4px;text-align:center;vertical-align:middle;overflow-wrap:anywhere}.signatures{break-inside:avoid;margin-top:16px;display:grid;grid-template-columns:1fr auto 120px;gap:12px}</style></head><body><main><p>Приложение № 1 к распоряжению № ____________ от '.$e($date).'</p><h1>Перечень монтажников лифтового оборудования, объектов и производителей работ</h1><table><colgroup><col style="width:2.5%"><col style="width:7.1%"><col style="width:10.7%"><col style="width:4.6%"><col style="width:8.2%"><col style="width:13.5%"><col style="width:4.3%"><col style="width:7.5%"><col style="width:7.8%"><col style="width:8.9%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:7.9%"></colgroup><thead><tr><th rowspan="2">№ п/п</th><th rowspan="2">Должность</th><th rowspan="2">Фамилия, инициалы</th><th rowspan="2">Таб. №</th><th rowspan="2">Форма организации труда</th><th colspan="2">Данные по объекту</th><th rowspan="2">Рег.номер</th><th rowspan="2">Фактическая дата начала работ</th><th rowspan="2">Нормативный период замены лифта по договору (в кал.дн.)</th><th rowspan="2">Расчетная дата завершения работ</th><th colspan="2">Данные о закрепленном за объектом и монтажниками производителе работ</th></tr><tr><th>Адрес</th><th>подъезд</th><th>Должность</th><th>ФИО</th></tr></thead><tbody>'.$rows.'</tbody></table><div class="signatures"><span>Руководитель отдела монтажа лифтового оборудования по г. Москве</span><span>________________</span><span>В.С. Ерёмин</span><span>Директор по работе с региональными операторами капитального ремонта</span><span>________________</span><span>К.О. Алексеева</span></div></main></body></html>' . "\n";
+  return[['type'=>'order','filename'=>'assignment-order-v'.$v.'.html','mediaType'=>'text/html','bytes'=>$order],['type'=>'appendix','filename'=>'assignment-order-v'.$v.'-appendix.html','mediaType'=>'text/html','bytes'=>$appendix]];
+ }
+ private function validate(array$i):void
+ {
+  $o=$i['installationObjectSnapshot']??null;$w=$i['installers']??null;$engineer=$i['controlEngineer']??null;$p=$i['previousAssignmentOrder']??null;$ok=is_int($i['assignmentOrderVersion']??null)&&$i['assignmentOrderVersion']>0&&$this->isDate($i['assignmentOrderDate']??null)&&$this->isDate($i['appendixStartDate']??null)&&in_array($i['organizationType']??null,['individual','brigade'],true)&&is_array($o)&&$this->text($o['address']??null)&&$this->text($o['entrance']??null)&&$this->text($o['objectRegistrationNumber']??null)&&is_int($o['normativePeriodDays']??null)&&$o['normativePeriodDays']>0&&is_array($w)&&array_is_list($w)&&$w!==[]&&is_array($engineer)&&is_int($engineer['userId']??null)&&$engineer['userId']>0&&$this->text($engineer['fullName']??null)&&$this->text($engineer['position']??null)&&($p===null||(is_array($p)&&is_int($p['assignmentOrderId']??null)&&$this->text($p['externalDocumentNumber']??null)&&$this->isDate($p['documentDate']??null)));
+  foreach(is_array($w)?$w:[]as$x)$ok=$ok&&is_array($x)&&is_int($x['tabId']??null)&&$x['tabId']>0&&$this->text($x['fullName']??null)&&$this->text($x['position']??null);if(!$ok)throw new \InvalidArgumentException('Invalid assignment order document input.');
+ }
+ private function text(mixed$v):bool{return is_string($v)&&trim($v)!=='';}private function isDate(mixed$v):bool{if(!is_string($v)||preg_match('/^\d{4}-\d{2}-\d{2}$/D',$v)!==1)return false;$d=\DateTimeImmutable::createFromFormat('!Y-m-d',$v);return$d!==false&&$d->format('Y-m-d')===$v;}private function date(string$v):string{return(\DateTimeImmutable::createFromFormat('!Y-m-d',$v))->format('d.m.Y');}
 }

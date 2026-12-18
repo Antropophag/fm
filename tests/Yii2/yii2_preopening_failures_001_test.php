@@ -4,7 +4,7 @@ require dirname(__DIR__).'/bootstrap.php';require __DIR__.'/PreopeningFixture.ph
 // YII2-PREOPENING-JOURNEY-001: actor/input denial and atomic compound rollback via real HTTP.
 $f=null;
 try {
- $f=new PreopeningFixture(dirname(__DIR__,2));$p=$f->p;
+ $f=new PreopeningFixture(dirname(__DIR__,2));\FMonitor2\Tests\Support\ContractNormFixture::amend($f->db,$f->p,62);$p=$f->p;
  assertSameValue('selected',$f->base->selection->app()->selectAssignmentOrderComposition(FMonitor2\Tests\Support\SelectionNativeFixture::command())->status()->value,'native selected fixture');
  $f->start();$cookies=[];assertSameValue(303,$f->login($cookies)['status'],'FKR login');$page=$f->request('GET','/pilot/objects/4512/execution',[],$cookies);assertSameValue(200,$page['status'],'INTENDED_RED Yii execution route');$f->noLegacy();
  $missingSelection=['_csrf'=>$f->token($cookies),'requestId'=>'11111111-1111-4111-8111-000000000077','mode'=>'new_order','expectedSelectionRevision'=>'0','expectedControlEngineerAssignmentRevision'=>'1','installerTabIds'=>[7001]];

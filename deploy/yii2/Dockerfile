@@ -15,7 +15,7 @@ RUN npm ci --no-audit --no-fund \
 
 FROM php:8.4-fpm-bookworm@sha256:075b11566518bfa979bb9f2fe2e5359148326d659b15a2f414c2c305a0479a4e AS runtime-base
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends nginx unzip libjpeg62-turbo-dev libpng-dev libwebp-dev \
+    && apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc poppler-utils qpdf fontconfig nginx unzip libjpeg62-turbo-dev libpng-dev libwebp-dev \
     && docker-php-ext-configure gd --with-jpeg --with-webp \
     && docker-php-ext-install -j"$(nproc)" gd mysqli pdo_mysql pcntl \
     && groupadd --gid 10001 fmonitor \
@@ -30,6 +30,8 @@ WORKDIR /workspace/fmonitor-2
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 COPY composer.json composer.lock ./
 COPY app ./app
+COPY deploy/dependencies/fonts /usr/local/share/fonts/fmonitor
+RUN fc-cache -f
 COPY --from=shlz-ui-build /shlz-ui/packages/styles/dist/shlz.css ./app/YiiRuntime/Assets/shlz.css
 RUN composer install --no-dev --no-interaction --prefer-dist --no-progress \
     && composer check-platform-reqs --no-dev

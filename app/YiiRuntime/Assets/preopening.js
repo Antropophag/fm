@@ -153,7 +153,14 @@
       if ((accepted || replayed) && receipt) { location.assign(form.dataset.returnUrl); return; }
       changedIntent = response.status >= 400 && response.status < 500;
       const pending = response.status === 503 && value.status === 'pending' && value.requestId === data.requestId;
-      status.textContent = pending ? 'Оригинал сохранён, но открытие работ не завершено. Не меняйте файл и данные: повторите загрузку с тем же запросом.' : (changedIntent ? (messages[value.reasonCode || value.error] || 'Не удалось сохранить оригинал. Проверьте форму и повторите загрузку.') : 'Не удалось подтвердить сохранение. Повторите загрузку с тем же файлом и данными.');
+      const openingReasons = {
+        control_engineer_not_eligible: 'Закреплённый инженер недоступен или больше не имеет роли инженера строительного контроля. Проверьте его статус и закрепление.',
+        control_engineer_required: 'Не подтверждён инженер строительного контроля. Проверьте закрепление инженера.',
+        installer_not_employed: 'Не подтверждено трудоустройство монтажника. Проверьте состав и кадровые данные.',
+        target_not_current: 'Состав распоряжения уже изменён. Вернитесь в карточку и проверьте актуальное распоряжение.',
+        authorization_denied: 'Недостаточно полномочий для открытия работ.'
+      };
+      status.textContent = pending ? ('Оригинал сохранён, работы не открыты. ' + (openingReasons[value.reasonCode] || 'Временно не удалось завершить открытие. Не меняйте файл и данные: повторите загрузку с тем же запросом.')) : (changedIntent ? (messages[value.reasonCode || value.error] || 'Не удалось сохранить оригинал. Проверьте форму и повторите загрузку.') : 'Не удалось подтвердить сохранение. Повторите загрузку с тем же файлом и данными.');
     } catch {
       changedIntent = Boolean(response && response.status >= 400 && response.status < 500);
       status.textContent = changedIntent ? 'Не удалось сохранить оригинал. Проверьте форму и повторите загрузку.' : 'Результат загрузки неизвестен. Не меняйте файл и данные: повторите с тем же запросом.';

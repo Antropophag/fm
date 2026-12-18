@@ -20,7 +20,7 @@ RUN npm ci --no-audit --no-fund \
 FROM php:8.5-cli-bookworm
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends socat curl unzip libjpeg62-turbo-dev libpng-dev libwebp-dev \
+    && apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc poppler-utils fontconfig socat curl unzip libjpeg62-turbo-dev libpng-dev libwebp-dev \
     && docker-php-ext-configure gd --with-jpeg --with-webp \
     && docker-php-ext-install -j"$(nproc)" gd mysqli pdo_mysql pcntl \
     && groupadd --gid 10001 fmonitor \
@@ -29,12 +29,15 @@ RUN apt-get update \
     && chown -R fmonitor:fmonitor /home/fmonitor \
     && rm -rf /var/lib/apt/lists/*
 
+RUN apt-get update && apt-get install -y --no-install-recommends qpdf && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace/fmonitor-2
 
 COPY --from=shlz-ui-build /shlz-ui /workspace/shlz-ui
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 COPY composer.json composer.lock ./
 COPY app ./app
+COPY deploy/dependencies/fonts /usr/local/share/fonts/fmonitor
+RUN fc-cache -f
 RUN composer install --no-dev --no-interaction --prefer-dist --no-progress \
     && composer check-platform-reqs --no-dev
 COPY bin ./bin

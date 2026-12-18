@@ -38,7 +38,7 @@ FROM ${PHP_IMAGE}@${PHP_IMAGE_DIGEST} AS common
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        bash git make unzip libzip-dev libjpeg62-turbo-dev libpng-dev libwebp-dev \
+        libreoffice-writer libreoffice-calc poppler-utils qpdf fontconfig bash git make unzip libzip-dev libjpeg62-turbo-dev libpng-dev libwebp-dev \
     && docker-php-ext-configure gd --with-jpeg --with-webp \
     && docker-php-ext-install -j"$(nproc)" gd zip mysqli pcntl pdo_mysql \
     && rm -rf /var/lib/apt/lists/*
@@ -47,6 +47,8 @@ COPY --from=node /usr/local/ /usr/local/
 COPY --from=python /usr/local/ /usr/local/
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 COPY --from=uv /uv /uvx /usr/local/bin/
+COPY deploy/dependencies/fonts /usr/local/share/fonts/fmonitor
+RUN fc-cache -f
 COPY composer.json composer.lock /opt/fmonitor/composer/
 RUN composer validate --working-dir=/opt/fmonitor/composer --no-check-publish
 RUN composer install --working-dir=/opt/fmonitor/composer --no-interaction --no-scripts
