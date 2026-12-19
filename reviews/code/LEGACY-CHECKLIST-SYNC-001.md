@@ -49,3 +49,17 @@ Use the matched case snapshot to determine item eligibility without an undocumen
 - The native command locks the case, selected mirror row and checklist revision. A fresh read at the first append decision checks whether any other row now claims the normalized registration. A duplicate committed before that decision blocks the write. Overlapping changes to other mirror rows can take effect after that decision.
 - Focused checklist and jobs CLI tests are GREEN in records `1797664612493800000-8783c38a9ee34098830cb24a12796a44.json` and `1797664612493843000-aa6bfefad4a441309ff8503e8e9ed2b3.json`. Delivery reported 29 passing focused checks.
 - Verdict: `APPROVED` for Gate 5 on R5/R6. No blocking findings remain.
+
+## Registration-only R6 final review
+
+- Reviewed commit `8e1f4760`, candidate `d4b899cb2d7216df5e20601c4385089aa30accb0cbf08a2ece2916fbf3a396bd`, package `20261219T090523Z-ad0ba76fd0`. Focused acceptance is GREEN in external record `1797671095356320000-be0956d862d948e580ca8a1b0d14249c.json`.
+- Verdict: `CHANGES_REQUESTED`.
+
+The new queries reuse `MariaDbEffectiveObjectDetails::sqlValue()`, whose `NULLIF(JSON_UNQUOTE(...),'null')` collapses JSON string `"null"` and JSON null. The card reader and field registry preserve the literal string as a valid nonempty registration. If one lift carries the literal through a manual edit and another carries it in the mirror, the importer can drop the manual value from its registry index and incorrectly treat the second lift as uniquely matched. Preserve the distinction with a type-aware null check and exercise the resulting duplicate/no-write case. The captured acceptance covers actual JSON null but does not exercise this distinction.
+
+## Literal registration value final rereview
+
+- Reviewed commit `566893bb`, candidate `ad8d383757fd90490a87fa2dc97b3e8cbc80db30008a4452085837be494881c1`, package `20261219T090917Z-ba8f1b7fe8`.
+- One type-aware expression now supplies effective registration for the working-case selection, whole-registry duplicate checks, and locked target revalidation. A JSON null clears the value, a JSON string containing `null` participates in duplicate checks, and an absent edit falls back to the mirror. The change is local to checklist import.
+- The focused MariaDB acceptance is GREEN for the reviewed candidate in record `1797671341127472000-6d7432b377a848309ae21ca6c367537a.json`. It includes the duplicate literal case that previously produced an incorrect retraction and the separate JSON null case.
+- Verdict: `APPROVED` for Gate 5 on the registration-only R6 change. No blocking findings remain.

@@ -1,0 +1,5 @@
+{
+ "change":"hourly-legacy-checklist",
+ "planned_paths":["app/InspectionEvidence/MariaDbLegacyChecklistSync.php","tests/InspectionEvidence/legacy_checklist_sync_001_test.php","docs/operations/current-delivery-goal.md","docs/operations/legacy-checklist-sync.md","specs/LEGACY-CHECKLIST-SYNC-001.md","openspec/changes/hourly-legacy-checklist"],
+ "acceptances":[{"spec_id":"LEGACY-CHECKLIST-SYNC-001","acceptance_id":"R6","spec_path":"specs/LEGACY-CHECKLIST-SYNC-001.md","seam":"MariaDbLegacyChecklistSync and production handler with independent lift identities","tests":["tests/InspectionEvidence/legacy_checklist_sync_001_test.php"],"gate3_expected":{"tests/InspectionEvidence/legacy_checklist_sync_001_test.php":"INTENDED_RED"}}]
+}

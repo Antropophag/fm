@@ -35,7 +35,7 @@ try {
         regnumber VARCHAR(120)
     ) ENGINE=InnoDB");
     $db->query("INSERT INTO legacy_maintable (id,ordadr_address,entrance,regnumber)
-        SELECT 7778,CONCAT(' ',UPPER(REPLACE(ordadr_address,' ','  ')),' '),entrance,CONCAT(' ',LOWER(regnumber),' ')
+        SELECT 7778,'Другой адрес','99',CONCAT(' ',LOWER(regnumber),' ')
         FROM {$prefix}fm_maintable WHERE id=4512");
     $native->insert('legacy_maintable',[
         'id'=>4512,'ordadr_address'=>'Другой адрес','entrance'=>'1','regnumber'=>'OTHER-LIFT-4512',
@@ -84,7 +84,7 @@ try {
     $event(7778,37,1,'2026-09-01 23:59:59');
     $run('2026-09-10T10:00:00.000000Z');
     $first = $history();
-    assertSameValue([28],array_map('intval',array_column($first,'item_id')),'INTENDED_RED R6 registration maps source 7778 to FM2 lift 4512 and excludes the same-ID decoy, pre-opening marks and documentary item 42');
+    assertSameValue([28],array_map('intval',array_column($first,'item_id')),'INTENDED_RED R6 registration maps source 7778 despite different address and entrance and excludes the same-ID decoy, pre-opening marks and documentary item 42');
     assertSameValue([1,1,true,200],[$revision(),$projection()['revision'],isset($projection()['items'][28]),$progress()],'R1 checked item, revision and visible progress agree');
     $premiumAfter = $premium->forDate('2026-09-11');
     assertSameValue($premiumBefore,$premiumAfter,'R1 imported mark contributes no native premium progress, inputs, or evidence');
@@ -138,14 +138,6 @@ try {
             "INSERT INTO {$prefix}fm_maintable (id,ordadr_address,entrance,regnumber)
                 SELECT 4513,'Посторонний адрес',entrance,LOWER(TRIM(regnumber)) FROM {$prefix}fm_maintable WHERE id=4512",
             "DELETE FROM {$prefix}fm_maintable WHERE id=4513"],
-        ['different address',
-            "UPDATE legacy_maintable SET ordadr_address='Несовпадающий адрес' WHERE id=7778",
-            "UPDATE legacy_maintable src JOIN {$prefix}fm_maintable dst ON dst.id=4512
-                SET src.ordadr_address=dst.ordadr_address WHERE src.id=7778"],
-        ['different entrance',
-            "UPDATE legacy_maintable SET entrance='99' WHERE id=7778",
-            "UPDATE legacy_maintable src JOIN {$prefix}fm_maintable dst ON dst.id=4512
-                SET src.entrance=dst.entrance WHERE src.id=7778"],
     ];
     foreach ($identityChecks as [$reason,$invalidate,$restore]) {
         $db->query($invalidate);
@@ -157,9 +149,52 @@ try {
         }
     }
 
+    $fm2Reg = $db->query("SELECT regnumber FROM {$prefix}fm_maintable WHERE id=4512")->fetch_column();
+    $legacyReg = $db->query('SELECT regnumber FROM legacy_maintable WHERE id=7778')->fetch_column();
+    $setFm2Reg = $db->prepare("UPDATE {$prefix}fm_maintable SET regnumber=? WHERE id=4512");
+    $setLegacyReg = $db->prepare('UPDATE legacy_maintable SET regnumber=? WHERE id=7778');
+    $override = $db->prepare("INSERT INTO {$prefix}fm2_object_detail_edits
+        (object_id,revision,values_json,updated_at_utc,updated_by_user_id)
+        VALUES (?,1,?,'2026-09-10 10:00:00.000000',73)");
+    $clearOverride = $db->prepare("DELETE FROM {$prefix}fm2_object_detail_edits WHERE object_id=?");
+    $noRemoval = static function (string $reason) use ($run,$first,$history,$revision): void {
+        $run('2026-09-10T12:00:00.000000Z');
+        assertSameValue([$first,1],[$history(),$revision()],'R6 preserves accepted marks with '.$reason);
+    };
+
+    $override->execute([4512,'{"regnumber":null}']);
+    $noRemoval('manual registration clearance despite a matching mirror value');
+    $clearOverride->execute([4512]);
+
+    $setFm2Reg->execute(['0004512']);
+    $setLegacyReg->execute(['4512']);
+    $noRemoval('leading zeroes distinguishing two registrations');
+    $setFm2Reg->execute([$fm2Reg]);
+    $setLegacyReg->execute([$legacyReg]);
+
+    $native->insert($prefix.'fm_maintable',[
+        'id'=>4513,'regnumber'=>'NONMATCHING-INACTIVE',
+    ]);
+    $override->execute([4513,json_encode(['regnumber'=>trim(strtolower($fm2Reg))],JSON_THROW_ON_ERROR)]);
+    $noRemoval('an effective duplicate registration on an inactive FM2 lift');
+    $clearOverride->execute([4513]);
+    $setFm2Reg->execute(['null']);
+    $setLegacyReg->execute(['null']);
+    $override->execute([4513,'{"regnumber":"null"}']);
+    $noRemoval('INTENDED_RED literal string null remains an effective duplicate registration');
+    $setFm2Reg->execute([$fm2Reg]);
+    $setLegacyReg->execute([$legacyReg]);
+    $clearOverride->execute([4513]);
+    $db->query("DELETE FROM {$prefix}fm_maintable WHERE id=4513");
+
+    $setFm2Reg->execute(['SUPERSEDED-MIRROR-REGISTRATION']);
+    $override->execute([4512,json_encode(['regnumber'=>$fm2Reg],JSON_THROW_ON_ERROR)]);
+    $db->query('UPDATE legacy_maintable SET ordadr_address=NULL,entrance=NULL WHERE id=7778');
     $run('2026-09-10T12:00:00.000000Z');
     $removed = $history();
-    assertSameValue([2,$first[0],2,false,0],[count($removed),$removed[0],$revision(),isset($projection()['items'][28]),$progress()],'R1 removal appends and clears progress');
+    $clearOverride->execute([4512]);
+    $setFm2Reg->execute([$fm2Reg]);
+    assertSameValue([2,$first[0],2,false,0],[count($removed),$removed[0],$revision(),isset($projection()['items'][28]),$progress()],'R6 effective edit matches despite no source address or entrance, and R1 removal appends and clears progress');
 
     $retractionSource = json_decode($removed[1]['payload_json'],true,flags:JSON_THROW_ON_ERROR);
     assertSameValue([5,$first[0]['client_operation_id']],[$retractionSource['sourceEventId'],$retractionSource['originalClientOperationId']],'R1 legacy retraction links both source event and original mark');
@@ -225,7 +260,7 @@ try {
     $sourcePassword = bin2hex(random_bytes(20));
     $db->query("CREATE USER '$sourceUser'@'%' IDENTIFIED BY '$sourcePassword'");
     $db->query("GRANT SELECT ON `{$native->database}`.legacy_install_checklists_values_log TO '$sourceUser'@'%'");
-    $db->query("GRANT SELECT ON `{$native->database}`.legacy_maintable TO '$sourceUser'@'%'");
+    $db->query("GRANT SELECT (id,regnumber) ON `{$native->database}`.legacy_maintable TO '$sourceUser'@'%'");
     file_put_contents($passwordFile,$sourcePassword);
     chmod($passwordFile,0600);
     $schedulerEnv = $env + [
