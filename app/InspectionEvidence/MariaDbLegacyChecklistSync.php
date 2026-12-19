@@ -49,18 +49,10 @@ final readonly class MariaDbLegacyChecklistSync
         }
 
         try {
-            $cases = $this->mappedCases();
             $result = ['outcome'=>'applied', 'completed'=>0, 'retracted'=>0];
-            if ($cases === []) {
-                return $result;
-            }
             $moscow = new \DateTimeZone('Europe/Moscow');
-            $objects = array_column($cases, 'sourceObjectId');
             $cutoff = $observed->setTimezone($moscow)->format('Y-m-d H:i:s');
-            $events = [];
-            foreach (array_chunk($objects, 250) as $batch) {
-                $events += $this->sourceEvents($batch, $cutoff);
-            }
+            [$cases, $events] = $this->readSourceSnapshot($cutoff);
             foreach ($cases as $case) {
                 $sourceObject = $case['sourceObjectId'];
                 if (isset($events[$sourceObject])) {
@@ -71,6 +63,25 @@ final readonly class MariaDbLegacyChecklistSync
             return $result;
         } finally {
             $this->query('SELECT RELEASE_LOCK(?)', [$lockName]);
+        }
+    }
+
+    private function readSourceSnapshot(string $cutoff): array
+    {
+        if ((int)$this->legacy->query('SELECT @@in_transaction')->fetch_column() !== 0) {
+            throw new \LogicException('Legacy checklist source connection must be idle.');
+        }
+        $this->legacy->query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $this->legacy->begin_transaction(MYSQLI_TRANS_START_READ_ONLY | MYSQLI_TRANS_START_WITH_CONSISTENT_SNAPSHOT);
+        try {
+            $cases = $this->mappedCases();
+            $events = [];
+            foreach (array_chunk(array_column($cases, 'sourceObjectId'), 250) as $objects) {
+                $events += $this->sourceEvents($objects, $cutoff);
+            }
+            return [$cases, $events];
+        } finally {
+            $this->legacy->rollback();
         }
     }
 
@@ -126,10 +137,32 @@ final readonly class MariaDbLegacyChecklistSync
     private static function identity(array $row): array
     {
         return [
-            'registration'=>mb_strtolower(trim((string)$row['regnumber']), 'UTF-8'),
+            'registration'=>self::registration($row['regnumber']),
             'address'=>mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string)$row['ordadr_address']) ?? ''), 'UTF-8'),
             'entrance'=>mb_strtolower(trim((string)$row['entrance']), 'UTF-8'),
         ];
+    }
+
+    private static function registration(?string $value): string
+    {
+        return mb_strtolower(trim((string)$value), 'UTF-8');
+    }
+
+    private function targetRegistrationStillUnique(int $object, string $registration): bool
+    {
+        // The native mirror has no index for the normalized identity. Use a
+        // consistent read here to avoid locking unrelated lift records.
+        $rows = $this->query(
+            "SELECT regnumber FROM {$this->mirrorTable()} WHERE id<>? AND regnumber IS NOT NULL",
+            [$object],
+        );
+        foreach ($rows as $row) {
+            if (self::registration($row['regnumber']) === $registration) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static function validStart(?string $date): bool
@@ -179,6 +212,7 @@ final readonly class MariaDbLegacyChecklistSync
     ): void {
         $caseId = (int)$mapping['id'];
         $object = (int)$mapping['legacy_installation_object_id'];
+        $this->native->query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         $this->native->begin_transaction();
         try {
             $case = $this->query(
@@ -260,6 +294,12 @@ final readonly class MariaDbLegacyChecklistSync
                 if (!$completed) {
                     $audit['originalClientOperationId'] = $previous['client_operation_id'];
                     $audit['reason'] = 'Legacy checklist item cleared.';
+                }
+                // Recheck the global identity at the first append decision,
+                // after waiting for any concurrent native checklist operation.
+                if ($revision === $start && !$this->targetRegistrationStillUnique($object, $mapping['identity']['registration'])) {
+                    $this->native->rollback();
+                    return;
                 }
                 $this->query(
                     "INSERT INTO {$operations}

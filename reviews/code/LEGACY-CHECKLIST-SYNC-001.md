@@ -32,3 +32,12 @@ Use the matched case snapshot to determine item eligibility without an undocumen
 - The change is confined to the failing handoff test and its opt-in Docker fixture fault. The fatal migration fault occurs after backup and before successful installation, exercising the intended receipt and startup guards under the existing update contract. The trace assertion requires the migration call and the original outcome assertions remain.
 - The corrected method passed independently. Delivery also reported five passing resume cases. The package records focused checklist GREEN in external record `1797604097619937000-cfc91e2093044b6094985bc4c6778f53.json`.
 - Verdict: `APPROVED` for the isolated CI correction. Full exact-source CI remains separate.
+
+## Production activation and lift identity final review
+
+- Reviewed commit `8147b17d`, candidate `3dd8ab63504c63039f5a116a8a4c8a8ef510d05a50462c56d031e2eb4ed7bd14`, package `20261219T071111Z-c116332584`.
+- Captured GREEN for the jobs CLI and checklist sync tests in records `1797664225790253000-fde210a4da4e4b2e965dba8c10839aaf.json` and `1797664225795665000-61ccb369dba94b37b5f6b3e6bf990017.json`. Delivery reported a read-only preflight of 136 working cases, 118 confirmed matches, 18 omissions, 103 eligible additions across 10 cases, and 24 protected conflicting local retractions.
+- R5 passes review. Both production jobs services inherit the mounted secrets store. Explicit environment configuration remains authoritative, optional malformed files fail closed, and only the handler opens the password file.
+- Verdict: `CHANGES_REQUESTED` for R6.
+
+`MariaDbLegacyChecklistSync::sync` obtains the registration mapping in `mappedCases()` and fetches journal rows with separate autocommit source statements. If the source updates an identity and appends a journal event for the new identity between those statements, the event can be applied to the old FM2 match. Capture source identities and journal events within one consistent read-only source snapshot or establish an equivalent correctness guarantee. The native apply transaction checks the mapped target row but does not check whether another row newly claims that registration after the target index was built. Preserve the unique target requirement through application. The stable-fixture GREEN and production preflight exercise correct matches at a point in time and do not cover these races.
