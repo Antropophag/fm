@@ -88,6 +88,8 @@ if a[0] == 'compose':
     if op == 'ps':
         done(value='\n'.join(s['running']) if '--services' in tail else 'fixture-container' if '-q' in tail else '')
     if op in ('run', 'exec'):
+        if op == 'run' and 'migrate' in tail and os.environ.get('HANDOFF_FAIL_MIGRATION'):
+            done(70)
         stages = {'erp-equipment-facts-sync/probe': 'erp', 'workforce-sync/run': 'workforce',
                   'bitrix-order-document-links-sync/run': 'documents'}
         for command, stage in stages.items():

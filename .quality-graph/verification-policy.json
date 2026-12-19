@@ -623,6 +623,12 @@
       "consumers": []
     },
     {
+      "name": "legacy-checklist-sync",
+      "patterns": ["app/InspectionEvidence/MariaDbLegacyChecklistSync.php", "app/Jobs/MariaDbLegacyChecklistScheduler.php", "app/Jobs/LegacyChecklistSyncJobHandler.php"],
+      "verifiers": ["tests/InspectionEvidence/legacy_checklist_sync_001_test.php"],
+      "consumers": ["construction-control-checklist-ui", "durable-background-jobs-runtime"]
+    },
+    {
       "name": "construction-control-checklist-ui",
       "patterns": [
         "app/InspectionEvidence/MariaDbYiiChecklistRead.php",

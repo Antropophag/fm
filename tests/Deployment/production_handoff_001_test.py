@@ -148,8 +148,10 @@ class Handoff(unittest.TestCase):
     def test_update_failure_retains_backup_and_blocks_start(self):
         self.make('deploy')
         self.commit('B')
-        self.env['HANDOFF_FAIL_INTEGRATION'] = 'erp'
+        self.env['HANDOFF_FAIL_MIGRATION'] = '1'
+        calls = len(self.calls())
         self.assertNotEqual(0, self.make('update', ok=False).returncode)
+        self.assertTrue(any('migrate' in x['args'] for x in self.calls()[calls:]))
         self.assertEqual('failed', self.receipt()['state'])
         self.assertTrue(list(self.state.parent.glob('backups/update-*/restore.env')))
         self.assertNotEqual(0, self.make('start', ok=False).returncode)

@@ -62,6 +62,26 @@ final readonly class JobsRuntimeConfiguration
     {
         return JobValues::text($this->environment['FMONITOR_PROCESS_TABLE_PREFIX']??null,'/^[A-Za-z0-9_]{0,25}$/D');
     }
+    public function legacyChecklistSyncEnabled(): bool
+    {
+        return $this->optionalValue('FMONITOR_LEGACY_CHECKLIST_SYNC_ENABLED') === '1';
+    }
+    public function legacyChecklistSource(): array
+    {
+        $key = 'FMONITOR_LEGACY_CHECKLIST_SOURCE_';
+        $port = $this->value($key.'PORT');
+        if (preg_match('/^[1-9][0-9]{0,4}$/D', $port) !== 1 || (int)$port > 65535) {
+            throw new \InvalidArgumentException('Invalid legacy checklist configuration.');
+        }
+        return [
+            'host'=>$this->value($key.'HOST'),
+            'database'=>$this->value($key.'NAME'),
+            'user'=>$this->value($key.'USER'),
+            'port'=>(int)$port,
+            'password'=>$this->secretFileValue($key.'PASSWORD_FILE'),
+            'prefix'=>JobValues::text($this->optionalValue($key.'TABLE_PREFIX') ?? 'fm_', '/^[A-Za-z0-9_]{0,25}$/D'),
+        ];
+    }
     public function instance(): string
     {
         return JobValues::text($this->value('FMONITOR_SESSION_INSTANCE'),'/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/D');

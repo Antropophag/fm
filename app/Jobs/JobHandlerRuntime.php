@@ -17,6 +17,7 @@ final class JobHandlerRuntime
             if(($result['status']??null)==='invalid')return['status'=>'permanent','failureCode'=>'CONFIGURATION_INVALID'];
             return['status'=>'retryable','failureCode'=>'ERP_FACTORY_NUMBER_RECONCILIATION_FAILED'];
         }
+        if ($job['jobType'] === MariaDbLegacyChecklistScheduler::JOB_TYPE) return LegacyChecklistSyncJobHandler::handle($config);
         if($job['jobType']==='installer-utilization.capture')return InstallerUtilizationCaptureJobHandler::handle($job,$config,$documentSync);
         if ($job['jobType'] === 'erp.equipment-facts.sync') {
             try { $result=$documentSync===null?\FMonitor2\YiiRuntime\Commands\ErpEquipmentFactsSyncController::runJob($config):$documentSync(); }

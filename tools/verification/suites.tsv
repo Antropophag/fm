@@ -51,6 +51,7 @@ db	php	tests/AssignmentOrderComposition/template_generation_boundaries_001_test.
 db	php	tests/IdentityAccess/email_password_migration_001_test.php	integration
 db	php	tests/IdentityAccess/email_password_schema_001_test.php	integration
 db	php	tests/IdentityAccess/legacy_identity_link_001_test.php	integration
+db	php	tests/InspectionEvidence/legacy_checklist_sync_001_test.php	integration
 db	php	tests/InstallationProcess/address_register_import_schema_001_test.php	integration
 db	php	tests/InstallationProcess/artifact_store_001_test.php	integration
 db	php	tests/InstallationProcess/assignment_order_identity_registry_001_test.php	integration
