@@ -56,3 +56,10 @@ Use the matched case snapshot to determine item eligibility without an undocumen
 - Verdict: `CHANGES_REQUESTED`.
 
 The new queries reuse `MariaDbEffectiveObjectDetails::sqlValue()`, whose `NULLIF(JSON_UNQUOTE(...),'null')` collapses JSON string `"null"` and JSON null. The card reader and field registry preserve the literal string as a valid nonempty registration. If one lift carries the literal through a manual edit and another carries it in the mirror, the importer can drop the manual value from its registry index and incorrectly treat the second lift as uniquely matched. Preserve the distinction with a type-aware null check and exercise the resulting duplicate/no-write case. The captured acceptance covers actual JSON null but does not exercise this distinction.
+
+## Literal registration value final rereview
+
+- Reviewed commit `566893bb`, candidate `ad8d383757fd90490a87fa2dc97b3e8cbc80db30008a4452085837be494881c1`, package `20261219T090917Z-ba8f1b7fe8`.
+- One type-aware expression now supplies effective registration for the working-case selection, whole-registry duplicate checks, and locked target revalidation. A JSON null clears the value, a JSON string containing `null` participates in duplicate checks, and an absent edit falls back to the mirror. The change is local to checklist import.
+- The focused MariaDB acceptance is GREEN for the reviewed candidate in record `1797671341127472000-6d7432b377a848309ae21ca6c367537a.json`. It includes the duplicate literal case that previously produced an incorrect retraction and the separate JSON null case.
+- Verdict: `APPROVED` for Gate 5 on the registration-only R6 change. No blocking findings remain.
