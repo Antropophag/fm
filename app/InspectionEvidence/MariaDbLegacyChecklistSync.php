@@ -3,13 +3,20 @@ declare(strict_types=1);
 
 namespace FMonitor2\InspectionEvidence;
 
-use FMonitor2\InstallationProcess\MariaDbEffectiveObjectDetails;
-
 /** Applies legacy item states to existing working cases through the checklist journal. */
 final readonly class MariaDbLegacyChecklistSync
 {
     private string $mirrorPrefix;
     public const DEVICE_ID = '179a5587-9321-434f-af05-62784591da33';
+
+    private const EFFECTIVE_REGISTRATION = <<<'SQL'
+        CASE
+            WHEN JSON_TYPE(JSON_EXTRACT(e.values_json, '$.regnumber')) = 'NULL' THEN NULL
+            WHEN JSON_CONTAINS_PATH(e.values_json, 'one', '$.regnumber')
+                THEN JSON_UNQUOTE(JSON_EXTRACT(e.values_json, '$.regnumber'))
+            ELSE m.regnumber
+        END
+        SQL;
 
     public function __construct(
         private \mysqli $native,
@@ -90,7 +97,7 @@ final readonly class MariaDbLegacyChecklistSync
     private function mappedCases(): array
     {
         $registry = $this->targetRegistry();
-        $effective = MariaDbEffectiveObjectDetails::sqlValue('regnumber', 'm.regnumber', 'e');
+        $effective = self::EFFECTIVE_REGISTRATION;
         $cases = $this->query(
             "SELECT c.id,c.actual_start_date,c.legacy_installation_object_id,{$effective} regnumber
              FROM {$this->table('installation_cases')} c
@@ -142,7 +149,7 @@ final readonly class MariaDbLegacyChecklistSync
     {
         // The native mirror has no index for the normalized identity. Use a
         // consistent read here to avoid locking unrelated lift records.
-        $effective = MariaDbEffectiveObjectDetails::sqlValue('regnumber', 'm.regnumber', 'e');
+        $effective = self::EFFECTIVE_REGISTRATION;
         $rows = $this->query(
             "SELECT {$effective} regnumber FROM {$this->targetRegistry()} WHERE m.id<>?",
             [$object],
@@ -216,7 +223,7 @@ final readonly class MariaDbLegacyChecklistSync
                 $this->native->rollback();
                 return;
             }
-            $effective = MariaDbEffectiveObjectDetails::sqlValue('regnumber', 'm.regnumber', 'e');
+            $effective = self::EFFECTIVE_REGISTRATION;
             $target = $this->query(
                 "SELECT {$effective} regnumber FROM {$this->targetRegistry()} WHERE m.id=? FOR UPDATE",
                 [$object],

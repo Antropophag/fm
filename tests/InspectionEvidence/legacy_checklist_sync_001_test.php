@@ -178,6 +178,13 @@ try {
     $override->execute([4513,json_encode(['regnumber'=>trim(strtolower($fm2Reg))],JSON_THROW_ON_ERROR)]);
     $noRemoval('an effective duplicate registration on an inactive FM2 lift');
     $clearOverride->execute([4513]);
+    $setFm2Reg->execute(['null']);
+    $setLegacyReg->execute(['null']);
+    $override->execute([4513,'{"regnumber":"null"}']);
+    $noRemoval('INTENDED_RED literal string null remains an effective duplicate registration');
+    $setFm2Reg->execute([$fm2Reg]);
+    $setLegacyReg->execute([$legacyReg]);
+    $clearOverride->execute([4513]);
     $db->query("DELETE FROM {$prefix}fm_maintable WHERE id=4513");
 
     $setFm2Reg->execute(['SUPERSEDED-MIRROR-REGISTRATION']);

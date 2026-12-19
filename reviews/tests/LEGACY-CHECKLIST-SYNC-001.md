@@ -86,3 +86,10 @@ R6 and the OpenSpec scenario now require a verified address and matching entranc
 - The focused MariaDB test introduces a unique registration match with different addresses and entrances, an unrelated lift sharing the native numeric ID, and a pending retraction under an effective manual registration edit. The negative cases check leading zeroes, manual clearing, and a duplicate effective registration on an inactive lift. The production-handler fixture grants only source `id` and `regnumber` on the lift registry. Existing provenance, date-floor, documentary-item and native-priority assertions still apply.
 - External RED record `1797670979548639000-c0f245a8a5054402b148d83d2071c2d6.json` captures the expected failure at the journal boundary: the previous implementation appends zero operations when the revised contract calls for item 28.
 - Verdict: `APPROVED` for the registration-only R6 test delta.
+
+## Literal registration value R6 test review
+
+- Reviewed candidate `86dc8971f8ad9cbff2cd8cec9226f5fd86b658369c2565eb10ffe51bcf54592c`, package `20261219T090802Z-9b8e6e2238`.
+- The new case assigns literal registration `"null"` to the matched lifts and sets the same effective registration through a manual edit on an inactive FM2 lift. A pending source removal must leave journal and revision intact. The preceding JSON null case independently verifies clearing. The retained RED produces a real `completion_retracted` operation, proving the new case detects the uniqueness failure.
+- External RED record `1797671266652006000-aca600a186e44cf8b1f9be47f8346d8a.json`.
+- Verdict: `APPROVED` for the focused Gate 3 delta.
