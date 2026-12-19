@@ -117,6 +117,7 @@ services:
     command: ["php","bin/yii","jobs/worker","--interactive=0"]
     environment:
       FMONITOR_ERP_FACTORY_RUNTIME_CONFIG_FILE: /home/fmonitor/.local/state/fmonitor2/factory-number/runtime.json
+      FMONITOR_LEGACY_CHECKLIST_RUNTIME_CONFIG_FILE: /run/fmonitor-secrets/legacy-checklist.json
       <<: *env
       FMONITOR_BITRIX_CONFIG: /run/fmonitor-secrets/bitrix-config.json
       FMONITOR_BITRIX_ORDER_DOCUMENT_ROOT_ID: ${FMONITOR_BITRIX_ORDER_DOCUMENT_ROOT_ID:-}
@@ -151,6 +152,7 @@ services:
     command: ["php","bin/yii","jobs/scheduler","--interactive=0"]
     environment:
       FMONITOR_ERP_FACTORY_RUNTIME_CONFIG_FILE: /home/fmonitor/.local/state/fmonitor2/factory-number/runtime.json
+      FMONITOR_LEGACY_CHECKLIST_RUNTIME_CONFIG_FILE: /run/fmonitor-secrets/legacy-checklist.json
       <<: *env
       FMONITOR_ERP_HOST: ${FMONITOR_ERP_HOST}
       FMONITOR_ERP_DATABASE: ${FMONITOR_ERP_DATABASE}

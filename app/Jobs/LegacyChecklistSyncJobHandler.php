@@ -24,7 +24,8 @@ final class LegacyChecklistSyncJobHandler
             $legacy->set_charset('utf8mb4');
             $prefix = $config->prefix();
             $now = (new MariaDbJobsSession($native, $prefix))->now();
-            $result = (new MariaDbLegacyChecklistSync($native, $legacy, $prefix, $source['prefix']))->sync($now);
+            $mirrorPrefix = $config->optionalValue('FMONITOR_LEGACY_TABLE_PREFIX') ?? '';
+            $result = (new MariaDbLegacyChecklistSync($native, $legacy, $prefix, $source['prefix'], $mirrorPrefix))->sync($now);
             if ($result['outcome'] === 'busy') {
                 return ['status'=>'retryable', 'failureCode'=>'LEGACY_CHECKLIST_SYNC_BUSY'];
             }

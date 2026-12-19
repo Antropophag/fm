@@ -28,6 +28,18 @@ try {
         ->execute([$withDocumentaryItem,hash('sha256',$withDocumentaryItem),$snapshot['id']]);
     $fixture->open();
     $env = $native->environment();
+    $db->query("CREATE TABLE legacy_maintable (
+        id BIGINT UNSIGNED PRIMARY KEY,
+        ordadr_address VARCHAR(500),
+        entrance VARCHAR(80),
+        regnumber VARCHAR(120)
+    ) ENGINE=InnoDB");
+    $db->query("INSERT INTO legacy_maintable (id,ordadr_address,entrance,regnumber)
+        SELECT 7778,CONCAT(' ',UPPER(REPLACE(ordadr_address,' ','  ')),' '),entrance,CONCAT(' ',LOWER(regnumber),' ')
+        FROM {$prefix}fm_maintable WHERE id=4512");
+    $native->insert('legacy_maintable',[
+        'id'=>4512,'ordadr_address'=>'Другой адрес','entrance'=>'1','regnumber'=>'OTHER-LIFT-4512',
+    ]);
     $db->query("CREATE TABLE legacy_install_checklists_values_log (
         id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
         value_id BIGINT UNSIGNED NOT NULL,
@@ -41,7 +53,10 @@ try {
         $db->prepare('INSERT INTO legacy_install_checklists_values_log
             (value_id,checklist_id,value,ctime,cuser_id) VALUES (?,?,?,?,555)')->execute([$object,$item,$value,$time]);
     };
-    $legacy = static fn(): array => $db->query('SELECT * FROM legacy_install_checklists_values_log ORDER BY id')->fetch_all(MYSQLI_ASSOC);
+    $legacy = static fn(): array => [
+        $db->query('SELECT * FROM legacy_maintable ORDER BY id')->fetch_all(MYSQLI_ASSOC),
+        $db->query('SELECT * FROM legacy_install_checklists_values_log ORDER BY id')->fetch_all(MYSQLI_ASSOC),
+    ];
     $history = static fn(): array => $native->rows('fm2_checklist_operations');
     $revision = static fn(): int => (int)($native->rows('fm2_checklist_revisions')[0]['revision_no'] ?? 0);
     $projection = static fn(): array => InspectionFixture::projection($fixture->page());
@@ -60,14 +75,16 @@ try {
     $run = static function (string $now) use ($sync,$legacy): void {
         $before = $legacy();
         $sync->sync($now);
-        assertSameValue($before,$legacy(),'R3 source log remains read-only');
+        assertSameValue($before,$legacy(),'R3 source identity and log remain read-only');
     };
 
-    $event(4512,28,1,'2026-09-10 12:00:00');
-    $event(4512,42,1,'2026-09-10 12:00:00');
+    $event(7778,28,1,'2026-09-02 00:00:00');
+    $event(7778,42,1,'2026-09-10 12:00:00');
+    $event(4512,36,1,'2026-09-10 12:00:00');
+    $event(7778,37,1,'2026-09-01 23:59:59');
     $run('2026-09-10T10:00:00.000000Z');
     $first = $history();
-    assertSameValue([28],array_map('intval',array_column($first,'item_id')),'R1 only the installation item appends, documentary item 42 is excluded');
+    assertSameValue([28],array_map('intval',array_column($first,'item_id')),'INTENDED_RED R6 registration maps source 7778 to FM2 lift 4512 and excludes the same-ID decoy, pre-opening marks and documentary item 42');
     assertSameValue([1,1,true,200],[$revision(),$projection()['revision'],isset($projection()['items'][28]),$progress()],'R1 checked item, revision and visible progress agree');
     $premiumAfter = $premium->forDate('2026-09-11');
     assertSameValue($premiumBefore,$premiumAfter,'R1 imported mark contributes no native premium progress, inputs, or evidence');
@@ -85,7 +102,7 @@ try {
         $otizConnection->close();
     }
     $provenance = json_decode($first[0]['payload_json'],true,flags:JSON_THROW_ON_ERROR);
-    assertSameValue(['legacy_fmonitor',1,4512,0,[]],[
+    assertSameValue(['legacy_fmonitor',1,7778,0,[]],[
         $provenance['source'],$provenance['sourceEventId'],$provenance['sourceObjectId'],
         (int)$first[0]['actor_user_id'],$native->rows('fm2_checklist_operation_installers'),
     ],'R1 imported mark records source identity without employee evidence');
@@ -103,18 +120,54 @@ try {
     }
     assertSameValue([$first,1,true,200],[$history(),$revision(),isset($projection()['items'][28]),$progress()],'R3 absence does not retract a mark');
 
-    $event(4512,28,0,'2026-09-10 14:01:00');
+    $event(7778,28,0,'2026-09-10 14:01:00');
+    $identityChecks = [
+        ['missing source registration',
+            "UPDATE legacy_maintable SET regnumber='' WHERE id=7778",
+            "UPDATE legacy_maintable src JOIN {$prefix}fm_maintable dst ON dst.id=4512
+                SET src.regnumber=dst.regnumber WHERE src.id=7778"],
+        ['missing FM2 registration',
+            "UPDATE {$prefix}fm_maintable SET regnumber='' WHERE id=4512",
+            "UPDATE {$prefix}fm_maintable dst JOIN legacy_maintable src ON src.id=7778
+                SET dst.regnumber=src.regnumber WHERE dst.id=4512"],
+        ['duplicate source registration',
+            'INSERT INTO legacy_maintable (id,ordadr_address,entrance,regnumber)
+                SELECT 7779,"Посторонний адрес",entrance,LOWER(TRIM(regnumber)) FROM legacy_maintable WHERE id=7778',
+            'DELETE FROM legacy_maintable WHERE id=7779'],
+        ['duplicate FM2 registration',
+            "INSERT INTO {$prefix}fm_maintable (id,ordadr_address,entrance,regnumber)
+                SELECT 4513,'Посторонний адрес',entrance,LOWER(TRIM(regnumber)) FROM {$prefix}fm_maintable WHERE id=4512",
+            "DELETE FROM {$prefix}fm_maintable WHERE id=4513"],
+        ['different address',
+            "UPDATE legacy_maintable SET ordadr_address='Несовпадающий адрес' WHERE id=7778",
+            "UPDATE legacy_maintable src JOIN {$prefix}fm_maintable dst ON dst.id=4512
+                SET src.ordadr_address=dst.ordadr_address WHERE src.id=7778"],
+        ['different entrance',
+            "UPDATE legacy_maintable SET entrance='99' WHERE id=7778",
+            "UPDATE legacy_maintable src JOIN {$prefix}fm_maintable dst ON dst.id=4512
+                SET src.entrance=dst.entrance WHERE src.id=7778"],
+    ];
+    foreach ($identityChecks as [$reason,$invalidate,$restore]) {
+        $db->query($invalidate);
+        try {
+            $run('2026-09-10T12:00:00.000000Z');
+            assertSameValue([$first,1],[$history(),$revision()],'R6 preserves accepted marks with '.$reason);
+        } finally {
+            $db->query($restore);
+        }
+    }
+
     $run('2026-09-10T12:00:00.000000Z');
     $removed = $history();
     assertSameValue([2,$first[0],2,false,0],[count($removed),$removed[0],$revision(),isset($projection()['items'][28]),$progress()],'R1 removal appends and clears progress');
 
     $retractionSource = json_decode($removed[1]['payload_json'],true,flags:JSON_THROW_ON_ERROR);
-    assertSameValue([3,$first[0]['client_operation_id']],[$retractionSource['sourceEventId'],$retractionSource['originalClientOperationId']],'R1 legacy retraction links both source event and original mark');
+    assertSameValue([5,$first[0]['client_operation_id']],[$retractionSource['sourceEventId'],$retractionSource['originalClientOperationId']],'R1 legacy retraction links both source event and original mark');
 
-    $event(4512,28,1,'2026-09-10 12:01:00');
-    $event(4512,999,1,'2026-09-10 14:03:00');
+    $event(7778,28,1,'2026-09-10 12:01:00');
+    $event(7778,999,1,'2026-09-10 14:03:00');
     $event(7777,28,1,'2026-09-10 14:03:00');
-    $event(4512,30,2,'2026-09-10 14:03:00');
+    $event(7778,30,2,'2026-09-10 14:03:00');
     $run('2026-09-10T13:00:00.000000Z');
     assertSameValue([$removed,2],[$history(),$revision()],'R3 stale event, unknown item/object and invalid flag cause no changes');
 
@@ -139,7 +192,7 @@ try {
     $nativeHistory = $history();
     $nativeItems = $projection()['items'];
     foreach ([29=>0,30=>1,31=>0,32=>1] as $item=>$value) {
-        $event(4512,$item,$value,'2026-09-10 16:01:00');
+        $event(7778,$item,$value,'2026-09-10 16:01:00');
     }
     $run('2026-09-10T14:00:00.000000Z');
     $mixed = $history();
@@ -147,7 +200,7 @@ try {
     assertSameValue([$nativeHistory,8,32], [array_slice($mixed,0,count($nativeHistory)),$revision(),(int)end($mixed)['item_id']], 'R2 only unclaimed item appends');
     assertSameValue([$nativeItems[29],false,$nativeItems[31],true],[$projected[29],isset($projected[30]),$projected[31],isset($projected[32])],'R2 completion, retraction and edited installers retain native provenance');
 
-    $event(4512,32,0,'2026-09-10 17:01:00');
+    $event(7778,32,0,'2026-09-10 17:01:00');
     $lockHolder = new mysqli($env['FMONITOR_DB_HOST'],$env['FMONITOR_DB_USER'],$env['FMONITOR_DB_PASSWORD'],$native->database,(int)$env['FMONITOR_DB_PORT']);
     try {
         $lockName = MariaDbLegacyChecklistSync::lockName($native->database,$prefix);
@@ -172,6 +225,7 @@ try {
     $sourcePassword = bin2hex(random_bytes(20));
     $db->query("CREATE USER '$sourceUser'@'%' IDENTIFIED BY '$sourcePassword'");
     $db->query("GRANT SELECT ON `{$native->database}`.legacy_install_checklists_values_log TO '$sourceUser'@'%'");
+    $db->query("GRANT SELECT ON `{$native->database}`.legacy_maintable TO '$sourceUser'@'%'");
     file_put_contents($passwordFile,$sourcePassword);
     chmod($passwordFile,0600);
     $schedulerEnv = $env + [
@@ -258,7 +312,7 @@ try {
     assertSameValue(['completed','applied',9,false],[$applied['status'],$applied['result']['outcome'],$revision(),isset($projection()['items'][32])],'R4 real handler applies the pending removal');
 
     $handlerHistory = $history();
-    $event(4512,32,1,'2026-09-10 18:01:00');
+    $event(7778,32,1,'2026-09-10 18:01:00');
     $disabled = $invokeHandler($schedulerEnv);
     assertSameValue(['completed','disabled',$handlerHistory,9],[$disabled['status'],$disabled['result']['outcome'],$history(),$revision()],'R4 disabled handler leaves pending data and preserves previously imported history');
 
@@ -267,7 +321,7 @@ try {
     assertSameValue(true,$failed===['status'=>'retryable','failureCode'=>'LEGACY_CHECKLIST_SYNC_FAILED'],'R4 source failure settlement contains only a stable code');
     assertSameValue([$handlerHistory,9],[$history(),$revision()],'R3 source failure leaves the checklist unchanged');
 
-    $event(4512,33,1,'2026-09-10 18:02:00');
+    $event(7778,33,1,'2026-09-10 18:02:00');
     $gate = 'legacy_test_gate_'.$native->database;
     $marker = 'legacy_test_marker_'.$native->database;
     $db->query("CREATE TRIGGER pause_native_mark BEFORE INSERT ON {$prefix}fm2_checklist_operations
@@ -342,12 +396,12 @@ try {
         $overlapItems[33]['clientOperationId'],$overlapItems[33]['actorUserId'],isset($overlapItems[32]),
     ],'R2 native item wins while unrelated legacy item syncs');
     $handlerHistory = $history();
-    $event(4512,34,1,'2026-09-10 18:03:00');
-    $event(4512,34,0,'2026-09-10 18:03:00');
+    $event(7778,34,1,'2026-09-10 18:03:00');
+    $event(7778,34,0,'2026-09-10 18:03:00');
     $run('2026-09-10T16:00:00.000000Z');
     assertSameValue([$handlerHistory,11],[$history(),$revision()],'R3 tied source times resolve by larger event id');
 
-    $event(4512,35,1,'2026-09-10 18:05:00');
+    $event(7778,35,1,'2026-09-10 18:05:00');
     $snapshot = $native->rows('fm2_checklist_template_snapshots')[0];
     $template = json_decode($snapshot['payload_json'],true,flags:JSON_THROW_ON_ERROR);
     $template['sections'][1]['items'][] = ['id'=>35,'name'=>'Duplicate item','weight'=>1];
