@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace FMonitor2\InspectionEvidence;
 
+use FMonitor2\InstallationProcess\MariaDbEffectiveObjectDetails;
+
 /** Applies legacy item states to existing working cases through the checklist journal. */
 final readonly class MariaDbLegacyChecklistSync
 {
@@ -87,60 +89,48 @@ final readonly class MariaDbLegacyChecklistSync
 
     private function mappedCases(): array
     {
-        $mirror = $this->mirrorTable();
+        $registry = $this->targetRegistry();
+        $effective = MariaDbEffectiveObjectDetails::sqlValue('regnumber', 'm.regnumber', 'e');
         $cases = $this->query(
-            "SELECT c.id,c.actual_start_date,c.legacy_installation_object_id,m.regnumber,m.ordadr_address,m.entrance
+            "SELECT c.id,c.actual_start_date,c.legacy_installation_object_id,{$effective} regnumber
              FROM {$this->table('installation_cases')} c
-             JOIN {$mirror} m ON m.id=c.legacy_installation_object_id WHERE c.process_state='working'",
+             JOIN ({$registry}) ON m.id=c.legacy_installation_object_id WHERE c.process_state='working'",
             [],
         )->fetch_all(MYSQLI_ASSOC);
         if ($cases === []) {
             return [];
         }
 
-        $target = $this->identityIndex($this->native, $mirror);
-        $source = $this->identityIndex($this->legacy, "`{$this->legacyPrefix}maintable`");
+        $target = $this->registrationIndex($this->native, "SELECT m.id,{$effective} regnumber FROM {$registry}");
+        $source = $this->registrationIndex($this->legacy, "SELECT id,regnumber FROM `{$this->legacyPrefix}maintable`");
         $mapped = [];
         foreach ($cases as $case) {
-            $identity = self::identity($case);
-            $registration = $identity['registration'];
-            $match = $source[$registration] ?? null;
-            if ($registration === '' || $identity['address'] === '' || $match === null
-                || ($target[$registration]['id'] ?? null) !== (int)$case['legacy_installation_object_id']
-                || $match['identity'] !== $identity || !self::validStart($case['actual_start_date'])) {
+            $registration = self::registration($case['regnumber']);
+            $sourceId = $source[$registration] ?? null;
+            if ($registration === '' || $sourceId === null
+                || ($target[$registration] ?? null) !== (int)$case['legacy_installation_object_id']
+                || !self::validStart($case['actual_start_date'])) {
                 continue;
             }
-            $mapped[] = $case + ['sourceObjectId'=>$match['id'], 'identity'=>$identity];
+            $mapped[] = $case + ['sourceObjectId'=>$sourceId, 'registration'=>$registration];
         }
 
         return $mapped;
     }
 
-    private function identityIndex(\mysqli $db, string $table): array
+    private function registrationIndex(\mysqli $db, string $sql): array
     {
-        $rows = $db->query("SELECT id,regnumber,ordadr_address,entrance FROM {$table}", MYSQLI_USE_RESULT);
+        $rows = $db->query($sql, MYSQLI_USE_RESULT);
         $index = [];
         foreach ($rows as $row) {
-            $identity = self::identity($row);
-            $registration = $identity['registration'];
+            $registration = self::registration($row['regnumber']);
             if ($registration !== '') {
-                $index[$registration] = array_key_exists($registration, $index)
-                    ? null
-                    : ['id'=>(int)$row['id'], 'identity'=>$identity];
+                $index[$registration] = array_key_exists($registration, $index) ? null : (int)$row['id'];
             }
         }
         $rows->free();
 
         return $index;
-    }
-
-    private static function identity(array $row): array
-    {
-        return [
-            'registration'=>self::registration($row['regnumber']),
-            'address'=>mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string)$row['ordadr_address']) ?? ''), 'UTF-8'),
-            'entrance'=>mb_strtolower(trim((string)$row['entrance']), 'UTF-8'),
-        ];
     }
 
     private static function registration(?string $value): string
@@ -152,8 +142,9 @@ final readonly class MariaDbLegacyChecklistSync
     {
         // The native mirror has no index for the normalized identity. Use a
         // consistent read here to avoid locking unrelated lift records.
+        $effective = MariaDbEffectiveObjectDetails::sqlValue('regnumber', 'm.regnumber', 'e');
         $rows = $this->query(
-            "SELECT regnumber FROM {$this->mirrorTable()} WHERE id<>? AND regnumber IS NOT NULL",
+            "SELECT {$effective} regnumber FROM {$this->targetRegistry()} WHERE m.id<>?",
             [$object],
         );
         foreach ($rows as $row) {
@@ -174,9 +165,9 @@ final readonly class MariaDbLegacyChecklistSync
         return $parsed !== false && $parsed->format('Y-m-d') === $date && substr($date, 0, 4) !== '0000';
     }
 
-    private function mirrorTable(): string
+    private function targetRegistry(): string
     {
-        return "`{$this->mirrorPrefix}fm_maintable`";
+        return "`{$this->mirrorPrefix}fm_maintable` m LEFT JOIN {$this->table('object_detail_edits')} e ON e.object_id=m.id";
     }
 
     private function sourceEvents(array $objects, string $cutoff): array
@@ -225,11 +216,12 @@ final readonly class MariaDbLegacyChecklistSync
                 $this->native->rollback();
                 return;
             }
+            $effective = MariaDbEffectiveObjectDetails::sqlValue('regnumber', 'm.regnumber', 'e');
             $target = $this->query(
-                "SELECT regnumber,ordadr_address,entrance FROM {$this->mirrorTable()} WHERE id=? FOR UPDATE",
+                "SELECT {$effective} regnumber FROM {$this->targetRegistry()} WHERE m.id=? FOR UPDATE",
                 [$object],
             )->fetch_assoc();
-            if ($target === null || self::identity($target) !== $mapping['identity']) {
+            if ($target === null || self::registration($target['regnumber']) !== $mapping['registration']) {
                 $this->native->rollback();
                 return;
             }
@@ -297,7 +289,7 @@ final readonly class MariaDbLegacyChecklistSync
                 }
                 // Recheck the global identity at the first append decision,
                 // after waiting for any concurrent native checklist operation.
-                if ($revision === $start && !$this->targetRegistrationStillUnique($object, $mapping['identity']['registration'])) {
+                if ($revision === $start && !$this->targetRegistrationStillUnique($object, $mapping['registration'])) {
                     $this->native->rollback();
                     return;
                 }
