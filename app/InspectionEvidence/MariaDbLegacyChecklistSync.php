@@ -6,6 +6,7 @@ namespace FMonitor2\InspectionEvidence;
 /** Applies legacy item states to existing working cases through the checklist journal. */
 final readonly class MariaDbLegacyChecklistSync
 {
+    private string $mirrorPrefix;
     public const DEVICE_ID = '179a5587-9321-434f-af05-62784591da33';
 
     public function __construct(
@@ -13,8 +14,10 @@ final readonly class MariaDbLegacyChecklistSync
         private \mysqli $legacy,
         private string $processPrefix,
         private string $legacyPrefix = 'fm_',
+        ?string $mirrorPrefix = null,
     ) {
-        foreach ([$processPrefix, $legacyPrefix] as $prefix) {
+        $this->mirrorPrefix = $mirrorPrefix ?? $processPrefix;
+        foreach ([$processPrefix, $legacyPrefix, $this->mirrorPrefix] as $prefix) {
             if (preg_match('/^[A-Za-z0-9_]{0,25}$/D', $prefix) !== 1) {
                 throw new \InvalidArgumentException('Invalid checklist prefix.');
             }
@@ -46,23 +49,22 @@ final readonly class MariaDbLegacyChecklistSync
         }
 
         try {
-            $cases = $this->query("SELECT id,legacy_installation_object_id FROM {$this->table('installation_cases')} WHERE process_state='working'", [])
-                ->fetch_all(MYSQLI_ASSOC);
+            $cases = $this->mappedCases();
             $result = ['outcome'=>'applied', 'completed'=>0, 'retracted'=>0];
             if ($cases === []) {
                 return $result;
             }
             $moscow = new \DateTimeZone('Europe/Moscow');
-            $objects = array_map('intval', array_column($cases, 'legacy_installation_object_id'));
+            $objects = array_column($cases, 'sourceObjectId');
             $cutoff = $observed->setTimezone($moscow)->format('Y-m-d H:i:s');
             $events = [];
             foreach (array_chunk($objects, 250) as $batch) {
                 $events += $this->sourceEvents($batch, $cutoff);
             }
             foreach ($cases as $case) {
-                $object = (int)$case['legacy_installation_object_id'];
-                if (isset($events[$object])) {
-                    $this->applyCase((int)$case['id'], $object, $events[$object], $observedAtUtc, $moscow, $utc, $format, $result);
+                $sourceObject = $case['sourceObjectId'];
+                if (isset($events[$sourceObject])) {
+                    $this->applyCase($case, $events[$sourceObject], $observedAtUtc, $moscow, $utc, $format, $result);
                 }
             }
 
@@ -70,6 +72,78 @@ final readonly class MariaDbLegacyChecklistSync
         } finally {
             $this->query('SELECT RELEASE_LOCK(?)', [$lockName]);
         }
+    }
+
+    private function mappedCases(): array
+    {
+        $mirror = $this->mirrorTable();
+        $cases = $this->query(
+            "SELECT c.id,c.actual_start_date,c.legacy_installation_object_id,m.regnumber,m.ordadr_address,m.entrance
+             FROM {$this->table('installation_cases')} c
+             JOIN {$mirror} m ON m.id=c.legacy_installation_object_id WHERE c.process_state='working'",
+            [],
+        )->fetch_all(MYSQLI_ASSOC);
+        if ($cases === []) {
+            return [];
+        }
+
+        $target = $this->identityIndex($this->native, $mirror);
+        $source = $this->identityIndex($this->legacy, "`{$this->legacyPrefix}maintable`");
+        $mapped = [];
+        foreach ($cases as $case) {
+            $identity = self::identity($case);
+            $registration = $identity['registration'];
+            $match = $source[$registration] ?? null;
+            if ($registration === '' || $identity['address'] === '' || $match === null
+                || ($target[$registration]['id'] ?? null) !== (int)$case['legacy_installation_object_id']
+                || $match['identity'] !== $identity || !self::validStart($case['actual_start_date'])) {
+                continue;
+            }
+            $mapped[] = $case + ['sourceObjectId'=>$match['id'], 'identity'=>$identity];
+        }
+
+        return $mapped;
+    }
+
+    private function identityIndex(\mysqli $db, string $table): array
+    {
+        $rows = $db->query("SELECT id,regnumber,ordadr_address,entrance FROM {$table}", MYSQLI_USE_RESULT);
+        $index = [];
+        foreach ($rows as $row) {
+            $identity = self::identity($row);
+            $registration = $identity['registration'];
+            if ($registration !== '') {
+                $index[$registration] = array_key_exists($registration, $index)
+                    ? null
+                    : ['id'=>(int)$row['id'], 'identity'=>$identity];
+            }
+        }
+        $rows->free();
+
+        return $index;
+    }
+
+    private static function identity(array $row): array
+    {
+        return [
+            'registration'=>mb_strtolower(trim((string)$row['regnumber']), 'UTF-8'),
+            'address'=>mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string)$row['ordadr_address']) ?? ''), 'UTF-8'),
+            'entrance'=>mb_strtolower(trim((string)$row['entrance']), 'UTF-8'),
+        ];
+    }
+
+    private static function validStart(?string $date): bool
+    {
+        if ($date === null) {
+            return false;
+        }
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date, new \DateTimeZone('Europe/Moscow'));
+        return $parsed !== false && $parsed->format('Y-m-d') === $date && substr($date, 0, 4) !== '0000';
+    }
+
+    private function mirrorTable(): string
+    {
+        return "`{$this->mirrorPrefix}fm_maintable`";
     }
 
     private function sourceEvents(array $objects, string $cutoff): array
@@ -95,8 +169,7 @@ final readonly class MariaDbLegacyChecklistSync
     }
 
     private function applyCase(
-        int $caseId,
-        int $object,
+        array $mapping,
         array $events,
         string $now,
         \DateTimeZone $moscow,
@@ -104,13 +177,25 @@ final readonly class MariaDbLegacyChecklistSync
         string $format,
         array &$result,
     ): void {
+        $caseId = (int)$mapping['id'];
+        $object = (int)$mapping['legacy_installation_object_id'];
         $this->native->begin_transaction();
         try {
             $case = $this->query(
-                "SELECT process_state,legacy_installation_object_id FROM {$this->table('installation_cases')} WHERE id=? FOR UPDATE",
+                "SELECT process_state,legacy_installation_object_id,actual_start_date
+                 FROM {$this->table('installation_cases')} WHERE id=? FOR UPDATE",
                 [$caseId],
             )->fetch_assoc();
-            if ($case === null || $case['process_state'] !== 'working' || (int)$case['legacy_installation_object_id'] !== $object) {
+            if ($case === null || $case['process_state'] !== 'working' || (int)$case['legacy_installation_object_id'] !== $object
+                || $case['actual_start_date'] !== $mapping['actual_start_date']) {
+                $this->native->rollback();
+                return;
+            }
+            $target = $this->query(
+                "SELECT regnumber,ordadr_address,entrance FROM {$this->mirrorTable()} WHERE id=? FOR UPDATE",
+                [$object],
+            )->fetch_assoc();
+            if ($target === null || self::identity($target) !== $mapping['identity']) {
                 $this->native->rollback();
                 return;
             }
@@ -150,7 +235,8 @@ final readonly class MariaDbLegacyChecklistSync
                     continue;
                 }
                 $sourceTime = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $event['ctime'], $moscow);
-                if (!$sourceTime || $sourceTime->format('Y-m-d H:i:s') !== $event['ctime'] || (int)$event['id'] <= 0) {
+                if (!$sourceTime || $sourceTime->format('Y-m-d H:i:s') !== $event['ctime'] || (int)$event['id'] <= 0
+                    || $sourceTime->format('Y-m-d') < $case['actual_start_date']) {
                     continue;
                 }
                 $occurredAt = $sourceTime->setTimezone($utc)->format($format);
@@ -168,7 +254,7 @@ final readonly class MariaDbLegacyChecklistSync
                 $audit = [
                     'source'=>'legacy_fmonitor',
                     'sourceEventId'=>(int)$event['id'],
-                    'sourceObjectId'=>$object,
+                    'sourceObjectId'=>$mapping['sourceObjectId'],
                     'sourceOccurredAt'=>$occurredAt,
                 ];
                 if (!$completed) {

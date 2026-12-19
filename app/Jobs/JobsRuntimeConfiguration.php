@@ -45,7 +45,11 @@ final readonly class JobsRuntimeConfiguration
     }
     public function secretFileValue(string $name): string
     {
-        $path=$this->value($name);$before=@lstat($path);
+        return $this->readSecretFile($this->value($name));
+    }
+    private function readSecretFile(string $path): string
+    {
+        $before=@lstat($path);
         if($path[0]!=='/'||$before===false||(($before['mode']&0170000)!==0100000)||is_link($path)||$before['size']<1||$before['size']>4096)throw new \InvalidArgumentException('Invalid Jobs configuration.');
         $handle=@fopen($path,'rb');if($handle===false)throw new \InvalidArgumentException('Invalid Jobs configuration.');
         try{$opened=fstat($handle);$bytes=stream_get_contents($handle,4097);$after=@lstat($path);}finally{fclose($handle);}
@@ -64,10 +68,24 @@ final readonly class JobsRuntimeConfiguration
     }
     public function legacyChecklistSyncEnabled(): bool
     {
-        return $this->optionalValue('FMONITOR_LEGACY_CHECKLIST_SYNC_ENABLED') === '1';
+        $flag = 'FMONITOR_LEGACY_CHECKLIST_SYNC_ENABLED';
+        if (array_key_exists($flag, $this->environment)) {
+            return $this->environment[$flag] === '1';
+        }
+        return $this->legacyChecklistFileSettings() !== null;
     }
     public function legacyChecklistSource(): array
     {
+        if (!array_key_exists('FMONITOR_LEGACY_CHECKLIST_SYNC_ENABLED', $this->environment)) {
+            $settings = $this->legacyChecklistFileSettings();
+            if ($settings === null) {
+                throw new \InvalidArgumentException('Invalid legacy checklist configuration.');
+            }
+            $password = $this->readSecretFile($settings['passwordFile']);
+            unset($settings['enabled'], $settings['passwordFile']);
+            return $settings + ['password'=>$password];
+        }
+
         $key = 'FMONITOR_LEGACY_CHECKLIST_SOURCE_';
         $port = $this->value($key.'PORT');
         if (preg_match('/^[1-9][0-9]{0,4}$/D', $port) !== 1 || (int)$port > 65535) {
@@ -81,6 +99,36 @@ final readonly class JobsRuntimeConfiguration
             'password'=>$this->secretFileValue($key.'PASSWORD_FILE'),
             'prefix'=>JobValues::text($this->optionalValue($key.'TABLE_PREFIX') ?? 'fm_', '/^[A-Za-z0-9_]{0,25}$/D'),
         ];
+    }
+    private function legacyChecklistFileSettings(): ?array
+    {
+        try {
+            $document = json_decode(
+                $this->boundedJsonFileValue('FMONITOR_LEGACY_CHECKLIST_RUNTIME_CONFIG_FILE', 4096),
+                true,
+                8,
+                JSON_THROW_ON_ERROR,
+            );
+        } catch (\InvalidArgumentException | \JsonException) {
+            return null;
+        }
+
+        $keys = is_array($document) ? array_keys($document) : [];
+        sort($keys);
+        if ($keys !== ['database','enabled','host','passwordFile','port','prefix','user']
+            || $document['enabled'] !== true || !is_int($document['port'])
+            || $document['port'] < 1 || $document['port'] > 65535
+            || !is_string($document['prefix']) || preg_match('/^[A-Za-z0-9_]{0,25}$/D', $document['prefix']) !== 1) {
+            return null;
+        }
+        foreach (['database','host','passwordFile','user'] as $key) {
+            $value = $document[$key];
+            if (!is_string($value) || $value === '' || trim($value) !== $value
+                || preg_match('/[\x00-\x1f\x7f]/', $value) === 1) {
+                return null;
+            }
+        }
+        return $document['passwordFile'][0] === '/' ? $document : null;
     }
     public function instance(): string
     {
@@ -116,9 +164,9 @@ final readonly class JobsRuntimeConfiguration
         try{$value=json_decode($this->boundedJsonFileValue('FMONITOR_ERP_FACTORY_DICTIONARY_FILE'),true,64,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \InvalidArgumentException('CONFIGURATION_INVALID');}
         if(!is_array($value))throw new \InvalidArgumentException('CONFIGURATION_INVALID');return$value;
     }
-    private function boundedJsonFileValue(string$name):string
+    private function boundedJsonFileValue(string$name,int$maximum=1048576):string
     {
-        $path=$this->value($name);$before=@lstat($path);if($path[0]!=='/'||$before===false||(($before['mode']&0170000)!==0100000)||is_link($path)||$before['size']<1||$before['size']>1048576)throw new \InvalidArgumentException('CONFIGURATION_INVALID');$handle=@fopen($path,'rb');if($handle===false)throw new \InvalidArgumentException('CONFIGURATION_INVALID');try{$opened=fstat($handle);$bytes=stream_get_contents($handle,1048577);$after=@lstat($path);}finally{fclose($handle);}if($opened===false||$after===false||!is_string($bytes)||strlen($bytes)>1048576||$before['dev']!==$opened['dev']||$before['ino']!==$opened['ino']||$after['dev']!==$opened['dev']||$after['ino']!==$opened['ino'])throw new \InvalidArgumentException('CONFIGURATION_INVALID');return$bytes;
+        $path=$this->value($name);$before=@lstat($path);if($path[0]!=='/'||$before===false||(($before['mode']&0170000)!==0100000)||is_link($path)||$before['size']<1||$before['size']>$maximum)throw new \InvalidArgumentException('CONFIGURATION_INVALID');$handle=@fopen($path,'rb');if($handle===false)throw new \InvalidArgumentException('CONFIGURATION_INVALID');try{$opened=fstat($handle);$bytes=stream_get_contents($handle,$maximum+1);$after=@lstat($path);}finally{fclose($handle);}if($opened===false||$after===false||!is_string($bytes)||strlen($bytes)>$maximum||$before['dev']!==$opened['dev']||$before['ino']!==$opened['ino']||$after['dev']!==$opened['dev']||$after['ino']!==$opened['ino'])throw new \InvalidArgumentException('CONFIGURATION_INVALID');return$bytes;
     }
     private function bounded(string$name,int$minimum,int$maximum):int
     {
