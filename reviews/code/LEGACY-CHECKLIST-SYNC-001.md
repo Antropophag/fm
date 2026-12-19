@@ -41,3 +41,11 @@ Use the matched case snapshot to determine item eligibility without an undocumen
 - Verdict: `CHANGES_REQUESTED` for R6.
 
 `MariaDbLegacyChecklistSync::sync` obtains the registration mapping in `mappedCases()` and fetches journal rows with separate autocommit source statements. If the source updates an identity and appends a journal event for the new identity between those statements, the event can be applied to the old FM2 match. Capture source identities and journal events within one consistent read-only source snapshot or establish an equivalent correctness guarantee. The native apply transaction checks the mapped target row but does not check whether another row newly claims that registration after the target index was built. Preserve the unique target requirement through application. The stable-fixture GREEN and production preflight exercise correct matches at a point in time and do not cover these races.
+
+## Production lift identity final rereview
+
+- Reviewed commit `85cc747e`, candidate `f818e67d550f94e608729e5c5ac48fbcb0f0938a8c6e5b209c4a5abd7939836d`, package `20261219T071721Z-bcafffc139`.
+- Both source tables were verified as InnoDB. The revised command reads source identities and all journal batches in one read-only repeatable-read snapshot and closes it before writing native state. This prevents a remap and its new journal events from crossing the identity snapshot.
+- The native command locks the case, selected mirror row and checklist revision. A fresh read at the first append decision checks whether any other row now claims the normalized registration. A duplicate committed before that decision blocks the write. Overlapping changes to other mirror rows can take effect after that decision.
+- Focused checklist and jobs CLI tests are GREEN in records `1797664612493800000-8783c38a9ee34098830cb24a12796a44.json` and `1797664612493843000-aa6bfefad4a441309ff8503e8e9ed2b3.json`. Delivery reported 29 passing focused checks.
+- Verdict: `APPROVED` for Gate 5 on R5/R6. No blocking findings remain.
