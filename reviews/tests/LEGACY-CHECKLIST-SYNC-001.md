@@ -52,3 +52,30 @@ The clarified contract adds a premium invariant, and the planner includes native
 - The corrected method injects a fatal migration error in the Docker fixture, checks the update trace reached migration, and retains the failed receipt, backup, blocked start/status and configuration assertions. The integration failure switch and its existing callers remain in place.
 - Independently ran `python3 tests/Deployment/production_handoff_001_test.py Handoff.test_update_failure_retains_backup_and_blocks_start`. It passed.
 - Verdict: `APPROVED` for the focused test delta.
+
+## Production configuration R5 review
+
+- Reviewed candidate `71b6ad9ce42dd37f89e8cca2a1766838e474c0eb9d1aab915d6985a4f030014c`, package `20261219T070409Z-6c7fce40f6`. Scope is R5.
+- `php tests/Jobs/jobs_runtime_cli_001_test.php` reaches the public configuration accessor from a clean subprocess with a private file and fails at the expected enablement result. External RED record `1797663837660692000-5fecdace4635431185b75d33027864b3.json`.
+- Verdict: `CHANGES_REQUESTED`.
+
+The subprocess test covers valid configuration, an absent file, explicit disable, malformed JSON, a configuration symlink, secret redaction, and the existing explicit environment configuration. Add a syntactically valid enabled document with an invalid or missing required field. The current probes could pass with an implementation that enables sync as soon as it sees the Boolean flag and defers all schema checks until a job runs. Add a scheduler-only probe with an unavailable password file, checking that the valid configuration still enables scheduling without attempting a password read. The current probe immediately calls the source accessor when enabled and cannot distinguish early password reading from lazy source access. The Compose assertion checks the environment key in both jobs services. Verify both services inherit the existing secrets volume in the final candidate.
+
+## Production configuration R5 rereview
+
+- Reviewed candidate `ca3f28dbf41272840b92c6c5b46240c3ea17f584148bd3af5e458d7674333001`, package `20261219T070508Z-822d715b8f`. Fresh external RED record `1797663898483011000-e62aa7796b5e4ed0b32759573063efe6.json` reaches the expected valid-file enablement assertion.
+- The scheduler-only subprocess now enables a valid configuration with an unprovisioned password path. Enabled JSON with a missing database, out-of-range or mistyped port, invalid prefix, or relative password path fails closed and leaves the jobs configuration available. The Compose assertions cover both jobs services and their inheritance of the existing secrets volume.
+- Verdict: `APPROVED` for the R5 test delta.
+
+## Production lift identity R6 review
+
+- Reviewed candidate `88a7287cfdc4ec1d3d7c559e7b9970628a58036ea4538b0cbd4777301f16cb16`, package `20261219T070810Z-9ed9dc41d9`.
+- `php tests/InspectionEvidence/legacy_checklist_sync_001_test.php` reaches the journal assertion. It expected mounting item 28 from the matched source lift and observed item 36 from the wrong lift with the coincident numeric ID. External RED record `1797664075098177000-bbb0942991fb442cb87c1fb31774f067.json`. The package separately records R5 focused GREEN.
+- The cases exercise normalized registration and address, uniqueness on both sides, a pending retraction under missing or disputed identity, the Moscow date boundary, and source ID provenance. The positive replay after restoring identity proves there is a pending retraction for the negative cases to block.
+- Verdict: `CHANGES_REQUESTED` for one specification alignment. The test requires an entrance mismatch to block transfer, while R6 and OpenSpec name address only. Explicitly include entrance corroboration in the rule and specify the treatment of empty entrance values so the test expectation and implementation use the same contract.
+
+## Production lift identity R6 rereview
+
+R6 and the OpenSpec scenario now require a verified address and matching entrance. R6 explicitly permits simultaneous absence of entrance, requires a nonempty address, and specifies normalization. The existing entrance mismatch test now follows the written contract. The executable delta and its captured wrong-lift RED are unchanged.
+
+- Verdict: `APPROVED` for the R6 test delta.
