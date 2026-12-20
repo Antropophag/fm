@@ -4,6 +4,12 @@
 
 ---
 
+# Параллельная поставка: восстановление адресов сличения —20.12.2026
+
+Owner поручил исправить отсутствующие привязки домов, охватить аналогичные объекты и будущие импорты; даты производства/отгрузки не определяют актуальность сличения. Контракт ERP-ADDRESS-RECOVERY-001 + RECONCILIATION-LAYOUT-001 (контраст и одна вертикальная прокрутка); [delivery record](erp-address-recovery-20261220.md). Root specs/tests, отдельный sol low executor и independent planner-required reviews. Production repair через backup и штатную поставку, read-only источники, сохранение истории.
+
+---
+
 # Исправление таблицы расчёта ОТиЗ — 20.12.2026
 
 Текущее поручение: убрать дублирующие кнопки решений под таблицей и исправить отступы пагинации. Bounded PRESENTATION fix, root regression/implementation, independent final review. [Контракт и запись](otiz-table-layout-20261220.md). Dedicated worktree fmonitor-2-otiz-calculation-table-layout; focused local checks, full suite только CI; merge/deploy не запрошены.

@@ -1,0 +1,112 @@
+{
+  "change": "repair-erp-address-bindings",
+  "planned_paths": [
+    "app/InstallationProcess/FactoryNumberOrderIdentityQualifier.php",
+    "app/InstallationProcess/FactoryNumberSnapshotPreparation.php",
+    "app/InstallationProcess/FactoryNumberMatchApplication.php",
+    "app/InstallationProcess/FactoryNumberDailyApplication.php",
+    "app/InstallationProcess/MariaDbFactoryNumberLegacyHouseSource.php",
+    "app/YiiRuntime/Commands/FactoryNumberDailyController.php",
+    "tests/InstallationProcess/erp_factory_number_order_identity_001_test.php",
+    "tests/InstallationProcess/erp_factory_number_address_recovery_001_test.php",
+    "tests/InstallationProcess/erp_factory_number_address_recovery_db_001_test.php",
+    "tools/verification/suites.tsv",
+    ".quality-graph/verification-policy.json",
+    "app/InstallationProcess/FactoryNumberCatalogSnapshot.php",
+    "app/InstallationProcess/MariaDbFactoryNumberReconciliationStore.php",
+    "app/InstallationProcess/MariaDbFactoryNumberDailyStore.php",
+    "tests/InstallationProcess/erp_factory_number_memory_001_test.php",
+    "tests/InstallationProcess/erp_factory_number_legacy_source_safety_001_test.php",
+    "app/YiiRuntime/Assets/factory-number-reconciliation.css",
+    "tests/Support/factory_number_reconciliation_browser.cjs",
+    "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php",
+    "app/InstallationProcess/FactoryNumberAddressCorrectionApplication.php",
+    "tests/InstallationProcess/erp_factory_number_correction_memory_001_test.php"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "ERP-ADDRESS-RECOVERY-001",
+      "acceptance_id": "date-independent",
+      "spec_path": "specs/ERP-ADDRESS-RECOVERY-001.md",
+      "seam": "FactoryNumberOrderIdentityQualifier.qualify",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_order_identity_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_order_identity_001_test.php": "GREEN"
+      }
+    },
+    {
+      "spec_id": "ERP-ADDRESS-RECOVERY-001",
+      "acceptance_id": "address-recovery",
+      "spec_path": "specs/ERP-ADDRESS-RECOVERY-001.md",
+      "seam": "FactoryNumberSnapshotPreparation.prepare + FactoryNumberMatchApplication.preview",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_address_recovery_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_address_recovery_001_test.php": "GREEN"
+      }
+    },
+    {
+      "spec_id": "ERP-ADDRESS-RECOVERY-001",
+      "acceptance_id": "daily-recovery",
+      "spec_path": "specs/ERP-ADDRESS-RECOVERY-001.md",
+      "seam": "FactoryNumberDailyApplication.production + MariaDbFactoryNumberLegacyHouseSource.read",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_address_recovery_db_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_address_recovery_db_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "ERP-ADDRESS-RECOVERY-001",
+      "acceptance_id": "bounded-snapshot-memory",
+      "spec_path": "specs/ERP-ADDRESS-RECOVERY-001.md",
+      "seam": "MariaDbFactoryNumberReconciliationStore.loadInput + MariaDbFactoryNumberDailyStore.cached",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_memory_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_memory_001_test.php": "GREEN"
+      }
+    },
+    {
+      "spec_id": "ERP-ADDRESS-RECOVERY-001",
+      "acceptance_id": "incomplete-legacy-competitors",
+      "spec_path": "specs/ERP-ADDRESS-RECOVERY-001.md",
+      "seam": "MariaDbFactoryNumberLegacyHouseSource.read -> FactoryNumberSnapshotPreparation.prepare",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_legacy_source_safety_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_legacy_source_safety_001_test.php": "GREEN"
+      }
+    },
+    {
+      "spec_id": "RECONCILIATION-LAYOUT-001",
+      "acceptance_id": "contrast-and-single-vertical-scroll",
+      "spec_path": "docs/operations/reconciliation-layout-20261220.md",
+      "seam": "real Yii reconciliation browser on desktop/mobile and both tabs",
+      "tests": [
+        "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php": "GREEN"
+      }
+    },
+    {
+      "spec_id": "ERP-ADDRESS-RECOVERY-001",
+      "acceptance_id": "bounded-interactive-correction",
+      "spec_path": "specs/ERP-ADDRESS-RECOVERY-001.md",
+      "seam": "FactoryNumberAddressCorrectionApplication.preview/execute",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_correction_memory_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_correction_memory_001_test.php": "GREEN"
+      }
+    }
+  ]
+}

@@ -29,7 +29,7 @@ final class FactoryNumberSnapshotPreparation
                 elseif($this->same($prior['readableAddress']??null,$address)&&$this->same($prior['registrationNumber']??null,$reg)&&isset($oldHouses[$prior['houseId']??''])){
                     $old=$oldHouses[$prior['houseId']];if(self::uuid($old['fiasId']??null))$reference=['fiasId'=>strtolower($old['fiasId']),'address'=>$address,'registrationNumber'=>$reg,'origin'=>'retained_fm_binding'];
                 }
-                if($reference===null){$refs=$legacyByReg[$this->text($reg)]??[];if(count($refs)===1&&$this->same($refs[0]['ordadr_address']??null,$address)&&self::uuid($refs[0]['ordadr']??null))$reference=['fiasId'=>strtolower($refs[0]['ordadr']),'address'=>$address,'registrationNumber'=>$reg,'origin'=>'legacy_fm_binding'];}
+                if($reference===null&&$this->text($reg)!==''&&$this->text($address)!==''){$refs=$legacyByReg[$this->text($reg)]??[];if(count($refs)===1&&$this->same($refs[0]['ordadr_address']??null,$address)&&self::uuid($refs[0]['ordadr']??null))$reference=['fiasId'=>strtolower($refs[0]['ordadr']),'address'=>$address,'registrationNumber'=>$reg,'origin'=>'legacy_fm_binding','sourceRowId'=>$refs[0]['id']??null,'sourceSha256'=>$refs[0]['sourceSha256']??null];}
             }
             $houseId='unresolved-object-'.$id;
             if($reference!==null){
@@ -67,10 +67,12 @@ final class FactoryNumberSnapshotPreparation
     private function textHouse(string $raw,string $guid):array
     {
         $house=$this->emptyHouse($guid,$raw);$text=preg_replace('/\s*\(подъезд[^)]*\)\s*$/ui','',trim($raw));
+        if(preg_match('/^(?:г(?:ород)?\.?\s+)?Москва\s*,\s*(.+)$/ui',$text,$city)===1)$text=$city[1];
+        elseif(preg_match('/^(?:г(?:ород)?\.?\s+)([^,]+),/ui',$text)===1)return $house;
         foreach(['building'=>'(?:строение|стр\.?|с\.?)','corpus'=>'(?:корпус|корп\.?|к\.?)']as$key=>$marker){if(preg_match('/(?:,|\s)'.$marker.'\s*([0-9]+(?:[\/-][0-9]+)*[а-яё]?)$/ui',$text,$m)){$house[$key]=$m[1];$text=trim(substr($text,0,-strlen($m[0])),' ,');}}
         if(!preg_match('/(?:,|\s)(?:д\.?\s*|дом\s*)?([0-9]+(?:[\/-][0-9]+)*[а-яё]?)$/ui',$text,$m))return $house;
         $house['house']=$m[1];$text=trim(substr($text,0,-strlen($m[0])),' ,');
-        $types=['ул'=>'ул','улица'=>'ул','пер'=>'переулок','переулок'=>'переулок','бульв'=>'бульвар','б-р'=>'бульвар','бульвар'=>'бульвар','пр-кт'=>'проспект','проспект'=>'проспект','проезд'=>'проезд','пр-д'=>'проезд','ш'=>'шоссе','шоссе'=>'шоссе','наб'=>'набережная','набережная'=>'набережная'];
+        $types=['ул'=>'ул','улица'=>'ул','пер'=>'переулок','переулок'=>'переулок','бульв'=>'бульвар','бул'=>'бульвар','б-р'=>'бульвар','бульвар'=>'бульвар','просп'=>'проспект','пр-кт'=>'проспект','проспект'=>'проспект','проезд'=>'проезд','пр-д'=>'проезд','ш'=>'шоссе','шоссе'=>'шоссе','наб'=>'набережная','набережная'=>'набережная'];
         foreach($types as$marker=>$type){$q=preg_quote($marker,'/');if(preg_match('/^(.+?)\s+'.$q.'\.?$/ui',$text,$m)||preg_match('/^'.$q.'\.?\s+(.+)$/ui',$text,$m)){$house['street']=$m[1];$house['streetType']=$type;break;}}
         return $house;
     }

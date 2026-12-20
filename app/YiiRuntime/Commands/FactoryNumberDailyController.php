@@ -2,19 +2,21 @@
 declare(strict_types=1);
 namespace FMonitor2\YiiRuntime\Commands;
 
-use FMonitor2\InstallationProcess\{FactoryNumberDailyApplication,FactoryNumberLinkCommand,FactoryNumberMatchInvalidation,FactoryNumberReconciliationNotificationApplication,FactoryNumberRuntimeSchemaMigration,MariaDbFactoryNumberProjection,MariaDbFactoryNumberReconciliationStore,MariaDbSqlServerEquipmentFactsTransport,NativeErpFactoryNumberCatalogSource,ProductionFactoryNumberLinkFactory};
+use FMonitor2\InstallationProcess\{FactoryNumberDailyApplication,FactoryNumberLinkCommand,FactoryNumberMatchInvalidation,FactoryNumberReconciliationNotificationApplication,FactoryNumberRuntimeSchemaMigration,MariaDbFactoryNumberLegacyHouseSource,MariaDbFactoryNumberProjection,MariaDbFactoryNumberReconciliationStore,MariaDbSqlServerEquipmentFactsTransport,NativeErpFactoryNumberCatalogSource,ProductionFactoryNumberLinkFactory};
 use FMonitor2\Jobs\{JobsRuntimeConfiguration,MariaDbFactoryNumberIntegrationRefresh,MariaDbJobsConnection,MariaDbJobsSession,MariaDbOutbox};
 
 /** CLI/Jobs composition. SQL Server is read-only; all mutations use owned local application seams. */
 final class FactoryNumberDailyController
 {
-    public static function runJob(array$job,JobsRuntimeConfiguration$config):array
+    public static function runJob(array$job,JobsRuntimeConfiguration$config,?callable$catalogReader=null):array
     {
         $payload=$job['payload']??null;if(!is_array($payload)||!is_string($job['jobIdentity']??null))return['status'=>'invalid'];$scope=$config->erpFactoryNumberScopeKey();if($scope===null||($payload['scopeKey']??null)!==$scope)return['status'=>'invalid'];
         $db=MariaDbJobsConnection::open($config);$clock=static fn()=>(new \DateTimeImmutable('now',new \DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.u\Z');
         try{
-            FactoryNumberRuntimeSchemaMigration::assertCompatible($db,$config->prefix());$erp=$config->erpEquipmentFacts();$source=new NativeErpFactoryNumberCatalogSource(new MariaDbSqlServerEquipmentFactsTransport($erp),$clock,150000,$erp->timeoutSeconds);
-            $command=['scopeKey'=>$scope,'runId'=>$job['jobIdentity'],'attemptId'=>self::uuid(hash('sha256',$job['jobIdentity']."\0".(string)($job['attempt']??0))),'kind'=>$payload['kind']??null,'requestedRevision'=>$payload['requestedRevision']??null];$result=FactoryNumberDailyApplication::production($db,$config->prefix(),$source->fetch(...),$clock,$config->erpFactoryNumberDictionaryEvidence())->execute($command);
+            FactoryNumberRuntimeSchemaMigration::assertCompatible($db,$config->prefix());$kind=$payload['kind']??null;
+            if($kind==='daily'){$source=$catalogReader??static function()use($config,$clock){$erp=$config->erpEquipmentFacts();return(new NativeErpFactoryNumberCatalogSource(new MariaDbSqlServerEquipmentFactsTransport($erp),$clock,150000,$erp->timeoutSeconds))->fetch();};$dictionaryEvidence=$config->erpFactoryNumberDictionaryEvidence();$legacyHouseSource=self::legacyHouseSource($config);}
+            else{$source=static fn()=>throw new \LogicException('LOCAL_REMATCH_HAS_NO_ERP_SOURCE');$dictionaryEvidence=null;$legacyHouseSource=null;}
+            $command=['scopeKey'=>$scope,'runId'=>$job['jobIdentity'],'attemptId'=>self::uuid(hash('sha256',$job['jobIdentity']."\0".(string)($job['attempt']??0))),'kind'=>$kind,'requestedRevision'=>$payload['requestedRevision']??null];$result=FactoryNumberDailyApplication::production($db,$config->prefix(),$source,$clock,$dictionaryEvidence,$legacyHouseSource)->execute($command);
             if(!in_array($result['status']??null,['published','replayed','unchanged'],true)){self::notifyFailure($db,$config,$clock,$scope,(string)($result['failureCode']??'RECONCILIATION_FAILED'));return$result+['assigned'=>0,'notified'=>0];}
             $work=(new MariaDbFactoryNumberProjection(new MariaDbFactoryNumberReconciliationStore($db,$config->prefix())))->dailyWork($scope);if(($work['status']??null)!=='ok')return$result+['assigned'=>0,'notified'=>0];
             $assigned=0;$assignmentFailures=0;
@@ -27,6 +29,11 @@ final class FactoryNumberDailyController
             if($assigned>0){$db->begin_transaction();try{FactoryNumberMatchInvalidation::afterObjectChange($db,$config->prefix());$db->commit();}catch(\Throwable$error){$db->rollback();throw$error;}}
             $problems=self::problems($work['rows'],$scope,$config->optionalValue('FMONITOR_PUBLIC_BASE_URL'));$notified=self::notifyComplete($db,$config,$clock,$scope,$problems);return$result+['assigned'=>$assigned,'assignmentFailures'=>0,'integrationRefreshJobs'=>(int)$refresh['created'],'integrationRefreshEventId'=>$refresh['latestEventId'],'notified'=>$notified,'problemRows'=>$problems];
         }finally{$db->close();}
+    }
+    public static function legacyHouseSource(JobsRuntimeConfiguration$config):?callable
+    {
+        if(!$config->legacyChecklistSyncEnabled())return null;$settings=$config->legacyChecklistSource();
+        return static function()use($settings):array{$db=new \mysqli($settings['host'],$settings['user'],$settings['password'],$settings['database'],$settings['port']);try{$db->set_charset('utf8mb4');return(new MariaDbFactoryNumberLegacyHouseSource($db,$settings['prefix'],200000))->read();}finally{$db->close();}};
     }
     private static function problems(array$rows,string$scope,?string$base):array
     {
