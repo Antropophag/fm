@@ -83,3 +83,8 @@ existing PHP container with per-exec job-source settings and the same image,
 native identity and private mounts. Canonical deployment still knows that writer.
 Full backup verification, fresh live shadow review and restored consumers remain
 required before reporting production completion.
+
+Independent final code review is APPROVED; [complete review record](../../reviews/code/ERP-ADDRESS-RECOVERY-001.md).
+The operator plan is conditionally approved, not executed. Exact CI/PR/deployment
+and live-operation receipts will be retained in the private evidence directory's
+`final-delivery.json`; this document preserves the pre-delivery checkpoints.
