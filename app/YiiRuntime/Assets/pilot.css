@@ -2335,7 +2335,7 @@ body.shlz-scope .fm2-shell [data-otiz-v2-calculation] .shlz-segment__input{inlin
 [data-otiz-v2-calculation] .fm2-otiz-v2-report-filters{box-sizing:border-box;inline-size:280px;max-inline-size:calc(100vw - 24px);z-index:20}
 [data-otiz-v2-calculation] .fm2-otiz-v2-report-filters .shlz-popover__body{display:grid;gap:10px;padding:14px 16px}
 [data-otiz-v2-calculation] .fm2-otiz-v2-report-filters .shlz-choice{display:flex;align-items:center;gap:9px;inline-size:100%;min-block-size:32px}
-[data-otiz-v2-calculation] .fm2-otiz-v2-pagination-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 0 2px;border-block-start:1px solid var(--fm2-border)}
+[data-otiz-v2-calculation] .fm2-otiz-v2-pagination-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 22px;border-block-start:1px solid var(--fm2-border)}
 [data-otiz-v2-calculation] .fm2-otiz-v2-page-size{display:flex;align-items:center;gap:10px;flex:0 0 auto;margin:0}
 [data-otiz-v2-calculation] .fm2-otiz-v2-page-size label{color:var(--fm2-muted);font-size:13px;white-space:nowrap}
 [data-otiz-v2-calculation] .fm2-otiz-v2-page-size .shlz-field__control{inline-size:78px;block-size:40px}

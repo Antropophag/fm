@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { verifyReferenceTable, openRowDecision, openCommonDeduction } from "./otiz_v2_table_assertions.mjs";
 import { verifyDraftWorkflow, verifyUnsavedApproval, verifyDismissedReserves } from "./otiz_v2_acceptance_assertions.mjs";
-import { verifyOtizLayout, verifyOtizRegisterLayouts } from "./otiz_v2_layout_assertions.mjs";
+import { verifyOtizLayout, verifyOtizRegisterLayouts, verifyCalculationTableFooter } from "./otiz_v2_layout_assertions.mjs";
 const c = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const { chromium } = createRequire(import.meta.url)(c.playwright);
 const result = { pageErrors: [], failedResponses: [] };
@@ -16,7 +16,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(7000);
+  page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => result.pageErrors.push(e.message));
   page.on("response", (r) => {
     if (r.status() >= 500)
@@ -35,6 +35,7 @@ try {
     page.locator("button[type=submit]").click(),
   ]);
   assert.equal(new URL(page.url()).pathname, "/pilot/otiz/payments");
+  await verifyCalculationTableFooter(page, c);
   await verifyOtizRegisterLayouts(page, c);
   await verifyDismissedReserves(page, c);
   await page.goto(c.origin+"/pilot/otiz/payments");

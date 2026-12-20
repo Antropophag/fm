@@ -1,0 +1,47 @@
+{
+  "change": "otiz-table-layout-20261220",
+  "planned_paths": [
+    "app/YiiRuntime/Views/otiz-calculation-v2.php",
+    "app/YiiRuntime/Assets/pilot.css",
+    "tests/Yii2/otiz_settlement_v2_browser.mjs",
+    "tests/Yii2/otiz_v2_layout_assertions.mjs",
+    "docs/operations/otiz-table-layout-20261220.md",
+    "docs/operations/otiz-table-layout-verification.json",
+    "docs/operations/current-delivery-goal.md",
+    "tests/Support/yii2_production_web_cutover_contract.php",
+    "reviews/code/otiz-table-layout-20261220.md",
+    "reviews/tests/otiz-table-layout-20261220.md",
+    "tests/Yii2/yii2_otiz_settlement_v2_browser_001_test.php"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "OTIZ-TABLE-LAYOUT-001",
+      "acceptance_id": "contextual-actions-and-pagination-insets",
+      "spec_path": "docs/operations/otiz-table-layout-20261220.md",
+      "seam": "GET /pilot/otiz/calculations/{id} actual Yii browser, both grouping axes and responsive widths",
+      "tests": [
+        "tests/Yii2/yii2_otiz_settlement_v2_browser_001_test.php"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "intent": "COMPACT_MAINTENANCE",
+    "issue": "Owner screenshot 2026-12-20 17:41",
+    "change_kind": "BOUNDED_FIX",
+    "requirement_status": "CURRENT",
+    "semantic_change": "ESTABLISHED_BEHAVIOR_FIX",
+    "sensitivity": {
+      "classification": "ORDINARY",
+      "boundaries": [
+        "PRESENTATION"
+      ],
+      "rationale": "Restore intended presentation only; preserve all monetary commands, rights and persistence."
+    },
+    "executable_regression": "tests/Yii2/yii2_otiz_settlement_v2_browser_001_test.php",
+    "canonical_requirements": [
+      {
+        "path": "docs/operations/otiz-table-layout-20261220.md"
+      }
+    ]
+  }
+}
