@@ -94,6 +94,45 @@ import {DatePickerController,enhancePopovers} from '/pilot/assets/shlz-behaviors
   const paymentForm=document.querySelector('[data-payment-form]'),paymentDialog=document.querySelector('[data-otiz-payment-dialog]');
   if(paymentForm&&paymentDialog){let paymentOpener=null;const closePayment=()=>{if(paymentDialog.open)paymentDialog.close();paymentOpener?.focus();};paymentForm.querySelector('[data-payment-open]')?.addEventListener('click',event=>{paymentOpener=event.currentTarget;paymentDialog.showModal();paymentDialog.querySelector('[data-payment-cancel]')?.focus();});paymentDialog.querySelectorAll('[data-payment-cancel]').forEach(button=>button.addEventListener('click',closePayment));paymentDialog.addEventListener('cancel',event=>{event.preventDefault();closePayment();});paymentDialog.addEventListener('click',event=>{if(event.target===paymentDialog)closePayment();});paymentDialog.querySelector('[data-payment-confirm]')?.addEventListener('click',()=>paymentForm.requestSubmit());}
 
+  // Calculation generation stays a native POST; only local feedback is enhanced.
+  const calculationForms=document.querySelectorAll('form[action="/pilot/otiz/calculations"],form[action^="/pilot/otiz/calculations/"][action$="/refresh"],form[action^="/pilot/otiz/calculations/"][action$="/replace"]');
+  calculationForms.forEach(form=>{
+    if(form.method.toLowerCase()!=='post')return;
+    const status=document.createElement('p');
+    status.className='fm2-otiz-calculation-progress';
+    status.setAttribute('role','status');
+    status.setAttribute('aria-live','polite');
+    status.setAttribute('aria-atomic','true');
+    status.hidden=true;
+    const indicator=document.createElement('span');
+    indicator.className='fm2-otiz-calculation-progress__indicator';
+    indicator.setAttribute('aria-hidden','true');
+    const message=document.createElement('span');
+    status.append(indicator,message);
+    form.append(status);
+    let inFlight=false,disabledByLoader=[];
+    const originalBusy=form.getAttribute('aria-busy');
+    form.addEventListener('submit',event=>{
+      if(inFlight){event.preventDefault();return;}
+      if(event.defaultPrevented||!form.checkValidity())return;
+      inFlight=true;
+      // Keep date, CSRF, operation ID and other successful inputs in the POST.
+      disabledByLoader=[...form.elements].filter(control=>(control instanceof HTMLButtonElement||control instanceof HTMLInputElement)&&control.type==='submit'&&!control.disabled);
+      disabledByLoader.forEach(control=>{control.disabled=true;});
+      form.setAttribute('aria-busy','true');
+      status.hidden=false;
+      message.textContent='Формируем расчёт…';
+    });
+    addEventListener('pageshow',()=>{
+      inFlight=false;
+      disabledByLoader.forEach(control=>{control.disabled=false;});
+      disabledByLoader=[];
+      if(originalBusy===null)form.removeAttribute('aria-busy');else form.setAttribute('aria-busy',originalBusy);
+      status.hidden=true;
+      message.textContent='';
+    });
+  });
+
   const pendingKey='fm2.otiz.financial.pending';
   const confirmedRecovery=document.querySelector('[data-otiz-open-on-error]');
   let pending=null;try{pending=JSON.parse(sessionStorage.getItem(pendingKey)||'null');}catch{}

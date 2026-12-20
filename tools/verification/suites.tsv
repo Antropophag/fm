@@ -201,6 +201,9 @@ db	php	tests/Jobs/workforce_job_handler_001_test.php	integration
 db	php	tests/Jobs/workforce_job_idempotency_001_test.php	integration
 db	php	tests/Jobs/workforce_scheduler_001_test.php	integration
 db	php	tests/Jobs/workforce_scheduler_concurrency_001_test.php	integration
+db	php	tests/Otiz/calculation_connection_001_test.php	integration
+db	php	tests/Otiz/calculation_performance_001_test.php	integration
+db	php	tests/Otiz/calculation_read_performance_001_test.php	integration
 db	php	tests/Otiz/contract_norm_consumers_001_test.php	integration
 db	php	tests/Otiz/excel_inputs_001_test.php	integration
 db	php	tests/Otiz/excel_publication_001_test.php	integration
@@ -425,6 +428,7 @@ e2e	php	tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php	e2e
 e2e	php	tests/Yii2/excel_publication_browser_001_test.php	e2e
 e2e	php	tests/Yii2/object_general_photos_browser_001_test.php	e2e
 e2e	php	tests/Yii2/offline_indicator_001_test.php	e2e
+e2e	php	tests/Yii2/otiz_calculation_loading_001_test.php	e2e
 e2e	php	tests/Yii2/production_performance_browser_001_test.php	e2e
 e2e	php	tests/Yii2/reliable_field_offline_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_address_register_browser_001_test.php	e2e

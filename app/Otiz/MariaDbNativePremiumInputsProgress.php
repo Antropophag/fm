@@ -7,12 +7,7 @@ trait MariaDbNativePremiumInputsProgress
 {
     private function progress(int $case, string $date, array &$issues): array
     {
-        $p = $this->prefix;
-        $q = $this->db->prepare(
-            "SELECT t.* FROM `{$p}fm2_checklist_template_associations`a JOIN `{$p}fm2_checklist_template_snapshots`t ON t.id=a.template_snapshot_id WHERE a.subject_kind='operational_case' AND a.subject_id=? AND a.template_snapshot_version=t.snapshot_version AND a.template_content_sha256=t.content_sha256",
-        );
-        $q->execute([(string) $case]);
-        $ts = $q->get_result()->fetch_all(MYSQLI_ASSOC);
+        $ts = $this->rows->templates[$case]??[];
         $t = count($ts) === 1 ? $ts[0] : null;
         $defs = [];
         $ok =
@@ -41,25 +36,13 @@ trait MariaDbNativePremiumInputsProgress
         if (!$ok) {
             $this->issue($issues, "DEFINITION_VERSION_UNPROVEN");
         }
-        $q = $this->db->prepare(
-            "SELECT * FROM `{$p}fm2_checklist_operations` WHERE installation_case_id=? AND NOT (actor_user_id=0 AND device_installation_id=?) AND operation_type IN('item_completed','item_installers_changed','completion_retracted') AND LEFT(device_time,10)<=? AND LEFT(server_received_at,10)<=? ORDER BY accepted_revision,id",
-        );
-        $q->execute([$case, \FMonitor2\InspectionEvidence\MariaDbLegacyChecklistSync::DEVICE_ID, $date, substr((string) ($this->clock)(), 0, 10)]);
-        $ops = $q->get_result()->fetch_all(MYSQLI_ASSOC);
-        $ids = array_column($ops, "client_operation_id");
-        $attrs = [];
-        if ($ids) {
-            $q = $this->db->prepare(
-                "SELECT * FROM `{$p}fm2_checklist_operation_installers` WHERE client_operation_id IN(" .
-                    implode(",", array_fill(0, count($ids), "?")) .
-                    ") ORDER BY BINARY client_operation_id,installer_tab_id",
-            );
-            $q->execute($ids);
-            $attrs = $q->get_result()->fetch_all(MYSQLI_ASSOC);
-        }
+        $ops = $this->rows->operations[$case]??[];
+        $attrs = $this->rows->attributions[$case]??[];
         $by = [];
+        $attributionIndex = [];
         foreach ($attrs as $a) {
             $by[$a["client_operation_id"]][] = (string) $a["installer_tab_id"];
+            $attributionIndex[$a["client_operation_id"]][(string)$a["installer_tab_id"]] = $a;
         }
         $active = [];
         $attrib = [];
@@ -115,10 +98,8 @@ trait MariaDbNativePremiumInputsProgress
             }
             $attributionRows = [];
             $attributionOperationId = (string) ($attribOperation[$event["client_operation_id"]] ?? $event["client_operation_id"]);
-            foreach ($attrs as $attribution) {
-                if ((string) $attribution["client_operation_id"] === $attributionOperationId && in_array((string) $attribution["installer_tab_id"], $tabs, true)) {
-                    $attributionRows[(string) $attribution["installer_tab_id"]] = $attribution;
-                }
+            foreach ($tabs as $tab) {
+                if (isset($attributionIndex[$attributionOperationId][$tab])) $attributionRows[$tab] = $attributionIndex[$attributionOperationId][$tab];
             }
             $basis = [
                 "caseId" => $case,

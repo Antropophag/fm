@@ -13,6 +13,10 @@ final class MariaDbContractNormReader
         $sql="SELECT e.id,e.actor_user_id,e.occurred_at,e.payload_json,c.legacy_installation_object_id FROM `{$this->prefix}fm2_process_events` e JOIN `{$this->prefix}fm2_installation_cases` c ON c.id=e.installation_case_id WHERE c.legacy_installation_object_id=? AND BINARY e.event_type='contract_norm_recorded' ORDER BY e.id";
         try{if($this->db instanceof \mysqli){$q=$this->db->prepare($sql);$q->execute([$objectId]);$rows=$q->get_result()->fetch_all(MYSQLI_ASSOC);}else{$q=$this->db->prepare($sql);$q->execute([$objectId]);$rows=$q->fetchAll(\PDO::FETCH_ASSOC);}}
         catch(\Throwable$e){throw new \RuntimeException('CONTRACT_NORM_UNAVAILABLE',0,$e);}
+        return self::fromRows($rows,$objectId);
+    }
+    public static function fromRows(array $rows,int $objectId):?array
+    {
         if($rows===[])return null;
         $previous=null;$revision=0;$current=null;
         foreach($rows as$row){

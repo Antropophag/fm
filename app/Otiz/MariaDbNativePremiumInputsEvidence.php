@@ -9,12 +9,7 @@ trait MariaDbNativePremiumInputsEvidence
 {
     private function composition(int $case, int $object, array &$issues): array
     {
-        $p = $this->prefix;
-        $q = $this->db->prepare(
-            "SELECT * FROM `{$p}fm2_assignment_order_applications` WHERE installation_case_id=? ORDER BY application_sequence DESC LIMIT 1",
-        );
-        $q->execute([$case]);
-        $r = $q->get_result()->fetch_assoc();
+        $r = $this->rows->applications[$case][0]??null;
         if (!$r) {
             $this->issue($issues, "CREW_EVIDENCE_ABSENT");
             return [null, []];
@@ -48,21 +43,12 @@ trait MariaDbNativePremiumInputsEvidence
     }
     private function completion(int $case, array &$issues): array
     {
-        $p = $this->prefix;
-        $q = $this->db->prepare(
-            "SELECT * FROM `{$p}fm2_pilot_completion_facts` WHERE installation_case_id=? AND fact_type='pto_act' ORDER BY id",
-        );
-        $q->execute([$case]);
-        $roots = array_map(fn($r) => $this->dbScalars($r), $q->get_result()->fetch_all(MYSQLI_ASSOC));
+        $roots = array_map(fn($r) => $this->dbScalars($r), array_values(array_filter($this->rows->completion[$case]??[], static fn(array$r):bool=>$r['fact_type']==='pto_act')));
         $root = count($roots) === 1 ? $roots[0] : null;
         $cs = [];
         $ok = count($roots) <= 1;
         if ($root) {
-            $q = $this->db->prepare(
-                "SELECT * FROM `{$p}fm2_pilot_completion_fact_corrections` WHERE root_fact_id=? ORDER BY version_no,id",
-            );
-            $q->execute([$root["id"]]);
-            $cs = array_map(fn($r) => $this->dbScalars($r), $q->get_result()->fetch_all(MYSQLI_ASSOC));
+            $cs = array_map(fn($r) => $this->dbScalars($r), array_values(array_filter($this->rows->corrections[$case]??[], static fn(array$r):bool=>(int)$r['root_fact_id']===(int)$root['id'])));
             $ok = $this->date($root["fact_date"]) && $this->instant($root["recorded_at"]);
             $prev = null;
             foreach ($cs as $i => $r) {
@@ -99,11 +85,7 @@ trait MariaDbNativePremiumInputsEvidence
     private function certificate(int $case, array &$issues): ?array
     {
         try {
-            return new \FMonitor2\DeadlineTransferCertificate\MariaDbDeadlineTransferCertificates(
-                $this->db,
-                $this->prefix,
-                $this->clock,
-            )->currentEvidence($case);
+            return $this->rows->certificate($case);
         } catch (\DomainException $e) {
             if ($e->getMessage() !== "CERTIFICATE_EVIDENCE_INVALID") {
                 throw $e;
@@ -116,11 +98,7 @@ trait MariaDbNativePremiumInputsEvidence
     private function reclamations(int $case, array &$issues): ?array
     {
         try {
-            return new \FMonitor2\EquipmentReclamation\EquipmentReclamations(
-                $this->db,
-                $this->prefix,
-                $this->clock,
-            )->currentEvidence($case);
+            return $this->rows->reclamations($case);
         } catch (\DomainException $e) {
             $this->issue($issues, 'RECLAMATION_EVIDENCE_INVALID');
             return null;

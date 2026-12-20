@@ -1,0 +1,60 @@
+{
+  "change": "otiz-calculation-performance",
+  "planned_paths": [
+    "app/Otiz/MariaDbNativePremiumInputs.php",
+    "app/Otiz/MariaDbNativePremiumInputsEvidence.php",
+    "app/Otiz/MariaDbNativePremiumInputsProgress.php",
+    "app/Otiz/MariaDbNativePremiumInputsValues.php",
+    "app/Otiz/MariaDbNativePremiumInputsDocumentary.php",
+    "app/Otiz/MariaDbOtizSettlementV2DraftBuilder.php",
+    "app/Otiz/MariaDbOtizSettlementV2.php",
+    "app/Otiz/MariaDbPremiumInputRows.php",
+    "app/Otiz/MariaDbOtizReadCapture.php",
+    "app/Otiz/MariaDbOtizDraftRows.php",
+    "app/InstallationProcess/MariaDbContractNormReader.php",
+    "app/InstallationProcess/MariaDbEquipmentReclamations.php",
+    "app/InstallationProcess/EquipmentReclamationSchemaMigration.php",
+    "app/DeadlineTransferCertificate/MariaDbDeadlineTransferCertificates.php",
+    "tests/Otiz/calculation_performance_001_test.php",
+    "tests/Otiz/calculation_read_performance_001_test.php",
+    "tools/verification/suites.tsv",
+    "specs/OTIZ-CALCULATION-PERFORMANCE-001.md",
+    "docs/operations/otiz-performance-20261220.md",
+    "docs/operations/otiz-performance-verification-input.json",
+    "docs/operations/current-delivery-goal.md",
+    ".quality-graph/verification-policy.json",
+    "tests/Otiz/calculation_connection_001_test.php",
+    "tests/Yii2/otiz_calculation_loading_001_test.php",
+    "tests/Yii2/otiz_calculation_loading_browser.mjs",
+    "app/YiiRuntime/Views/otiz-v2-register.php",
+    "app/YiiRuntime/Assets/otiz.js",
+    "app/YiiRuntime/Assets/pilot.css"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "OTIZ-CALCULATION-PERFORMANCE-001",
+      "acceptance_id": "P1-P5-complete-performance-contract",
+      "spec_path": "specs/OTIZ-CALCULATION-PERFORMANCE-001.md",
+      "seam": "OtizSettlementV2DraftBuilder.build/buildReplacement/assertCurrent;NativePremiumInputs.forDate;OtizSettlementV2.createDraft/read",
+      "tests": [
+        "tests/Otiz/calculation_performance_001_test.php",
+        "tests/Otiz/calculation_read_performance_001_test.php",
+        "tests/Otiz/calculation_connection_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Otiz/calculation_performance_001_test.php": "GREEN",
+        "tests/Otiz/calculation_read_performance_001_test.php": "GREEN",
+        "tests/Otiz/calculation_connection_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "OTIZ-CALCULATION-PERFORMANCE-001",
+      "acceptance_id": "P6-calculation-loading-feedback",
+      "spec_path": "specs/OTIZ-CALCULATION-PERFORMANCE-001.md",
+      "seam": "POST /pilot/otiz/calculations native form",
+      "tests": [
+        "tests/Yii2/otiz_calculation_loading_001_test.php"
+      ]
+    }
+  ]
+}

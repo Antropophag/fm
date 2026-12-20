@@ -7,21 +7,11 @@ trait MariaDbNativePremiumInputsDocumentary
 {
     private function allCompletion(int $case): array
     {
-        $p = $this->prefix;
-        $q = $this->db->prepare(
-            "SELECT * FROM `{$p}fm2_pilot_completion_facts` WHERE installation_case_id=? ORDER BY id",
-        );
-        $q->execute([$case]);
-        $f = $q->get_result()->fetch_all(MYSQLI_ASSOC);
-        $q = $this->db->prepare(
-            "SELECT c.* FROM `{$p}fm2_pilot_completion_fact_corrections`c JOIN `{$p}fm2_pilot_completion_facts`f ON f.id=c.root_fact_id WHERE f.installation_case_id=? ORDER BY c.root_fact_id,c.version_no,c.id",
-        );
-        $q->execute([$case]);
-        return [$f, $q->get_result()->fetch_all(MYSQLI_ASSOC)];
+        return [$this->rows->completion[$case]??[], $this->rows->corrections[$case]??[]];
     }
     private function documentary(array $f, array $cs, string $type, string $cut): bool
     {
-        $preparedAt = substr((string) ($this->clock)(), 0, 10);
+        $preparedAt = substr($this->capturedAt, 0, 10);
         foreach ($f as $r) {
             if ($r["fact_type"] === $type) {
                 if (
