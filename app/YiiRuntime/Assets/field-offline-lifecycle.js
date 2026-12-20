@@ -142,7 +142,6 @@
     await settleInstalling(registered);
     registered = (await navigator.serviceWorker.getRegistration?.("/pilot/")) || registered;
     if (registered.waiting && registered.active) {
-      showUpdateNotice();
       throw updateRequired();
     }
     const worker = registered.active || navigator.serviceWorker.controller;
@@ -189,7 +188,6 @@
       }
     }
     await workerCall(worker, {type:"FIELD_CLIENT_GENERATION",userId,epoch:actor.epoch,generation:runtime.generation}).catch(()=>({ok:false}));
-    if (registered.waiting) showUpdateNotice();
   }
 
   const ready = initialize();
@@ -215,19 +213,6 @@
     }
   }
 
-  function showUpdateNotice() {
-    if (document.querySelector("[data-field-refresh-notice]")) return;
-    const alert = document.createElement("p");
-    alert.dataset.fieldRefreshNotice = "";
-    alert.className = "shlz-alert";
-    alert.setAttribute("role", "status");
-    alert.textContent = "Доступно обновление для работы без сети. Закройте другие вкладки FMonitor, затем закройте и снова откройте эту страницу.";
-    document.body.prepend(alert);
-  }
-
-  navigator.serviceWorker?.addEventListener("message", (event) => {
-    if (event.data?.type === "FIELD_UPDATE_READY") showUpdateNotice();
-  });
   Store.onActorChange?.((actor) => {
     if (actor.tombstoned || Number(actor.activeUserId) !== userId) hidePrivate(undefined, true);
   });
@@ -312,7 +297,6 @@
   });
 
   ready.catch((error) => {
-    if (error.code === "UPDATE_WAITING") showUpdateNotice();
-    else hidePrivate(Store.publicMessage(error.message), error.code === "AUTH_REQUIRED");
+    if (error.code !== "UPDATE_WAITING") hidePrivate(Store.publicMessage(error.message), error.code === "AUTH_REQUIRED");
   });
 })();
