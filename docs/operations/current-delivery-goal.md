@@ -1,3 +1,9 @@
+# Исправление таблицы расчёта ОТиЗ — 20.12.2026
+
+Текущее поручение: убрать дублирующие кнопки решений под таблицей и исправить отступы пагинации. Bounded PRESENTATION fix, root regression/implementation, independent final review. [Контракт и запись](otiz-table-layout-20261220.md). Dedicated worktree fmonitor-2-otiz-calculation-table-layout; focused local checks, full suite только CI; merge/deploy не запрошены.
+
+---
+
 # Ускорение всего расчёта ОТиЗ одним PR — 20.12.2026
 
 Владелец поручил подготовить все обоснованные ускорения в одном PR, с технически корректной работой с БД; затем добавил лоадер формирования расчёта в стилистике сайта. Контракт OTIZ-CALCULATION-PERFORMANCE-001; dedicated worktree fmonitor-2-otiz-batch-performance. Root спецификация/тесты/замеры, отдельные исполнители приложения, независимое ревью по planner. Формулы, история, допуск и replay сохраняются; Владелец последующим поручением разрешил довести PR до merge и выложить production через корпоративный GitLab. Bounded local checks, один exact-source CI. [Запись поставки](otiz-performance-20261220.md). Предыдущие цели ниже — история.

@@ -64,3 +64,36 @@ export async function verifyOtizRegisterLayouts(page, c) {
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
 }
+
+// OTIZ-TABLE-LAYOUT-001: actions stay contextual; footer controls have usable insets.
+export async function verifyCalculationTableFooter(page, config) {
+  const issues = [];
+  await page.goto(config.origin + `/pilot/otiz/calculations/${config.pagedDraft.calculationId}?pageSize=10`);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    for (const [axis, label] of [["objects", "По объектам"], ["employees", "По монтажникам"]]) {
+      await page.getByRole("radio", { name: label, exact: true }).check();
+      const measurements = await page.locator(`[data-grouping="${axis}"]`).evaluate(panel => {
+        const footer = panel.querySelector(".fm2-otiz-v2-pagination-row");
+        const box = footer.getBoundingClientRect();
+        const controls = [...footer.children].map(el => el.getBoundingClientRect());
+        return {
+          left: Math.min(...controls.map(rect => rect.left)) - box.left,
+          right: box.right - Math.max(...controls.map(rect => rect.right)),
+          top: Math.min(...controls.map(rect => rect.top)) - box.top,
+          bottom: box.bottom - Math.max(...controls.map(rect => rect.bottom)),
+          overflow: document.documentElement.scrollWidth > innerWidth + 2,
+        };
+      });
+      for (const edge of ["left", "right", "top", "bottom"]) {
+        const minimum = ["left", "right"].includes(edge) ? 16 : 12;
+        if (measurements[edge] < minimum - 1) issues.push(`${axis} at ${width}px: ${edge} inset ${measurements[edge]} < ${minimum}`);
+      }
+      if (measurements.overflow) issues.push(`${axis} at ${width}px: document overflows`);
+      const looseActions = await page.locator("[data-v2-decision-open], [data-v2-deduction-open]").evaluateAll(nodes => nodes.filter(el => !el.closest("table, dialog")).length);
+      if (looseActions) issues.push(`${axis} at ${width}px: ${looseActions} duplicate actions outside table`);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  assert.deepEqual(issues, [], "OTIZ-TABLE-LAYOUT-001 contextual actions and pagination insets");
+}
