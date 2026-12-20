@@ -99,7 +99,8 @@ console.log('PASS: RELIABLE-FIELD-OFFLINE-001 A2/A8 worker faults/identity');
   const sandbox={document,navigator:{serviceWorker:{controller:active,getRegistration:async()=>registration,register:async()=>registration,ready:Promise.resolve(registration),addEventListener(){}}},isSecureContext:true,location:{href:'https://field.test/pilot/objects'},FMonitorFieldStore:store,MessageChannel:Channel,setTimeout:(fn,ms)=>setTimeout(fn,Math.min(ms,20)),clearTimeout,console,URL};
   vm.runInNewContext(lifecycleSource,sandbox);
   if(allowed){await sandbox.FMonitorFieldLifecycle.ready;assert.equal(opens,1,'compatible confirmed worker permits store open');}
-  else{await assert.rejects(sandbox.FMonitorFieldLifecycle.ready);assert.equal(opens,0,'old/waiting/installing worker cannot migrate device store');assert.ok(notices.some(x=>/обнов|вкладк/i.test(x.textContent)),'incompatible worker has an actionable update notice');}
+  // ADMIN-LAYOUT-001 clause5: contextual consumers receive the error; ordinary pages stay quiet.
+  else{await assert.rejects(sandbox.FMonitorFieldLifecycle.ready,error=>error.code==='UPDATE_WAITING'&&/обнов|вкладк/i.test(error.message),'incompatible worker retains actionable readiness error');assert.equal(opens,0,'old/waiting/installing worker cannot migrate device store');assert.equal(notices.length,0,'incompatible worker does not insert a global update banner');}
  }
  await lifecycleCase({protocol:null});await lifecycleCase({protocol:2});await lifecycleCase({protocol:3,waiting:true});await lifecycleCase({protocol:2,installing:true});await lifecycleCase({protocol:3,allowed:true});
  console.log('PASS: RELIABLE-FIELD-OFFLINE-001 worker compatibility precedes DB upgrade');
