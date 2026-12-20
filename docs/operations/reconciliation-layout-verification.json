@@ -1,0 +1,43 @@
+{
+  "change": "repair-reconciliation-layout",
+  "planned_paths": [
+    "app/YiiRuntime/Assets/factory-number-reconciliation.css",
+    "app/YiiRuntime/Views/factory-number-reconciliation.php",
+    "tests/Support/factory_number_reconciliation_browser.cjs",
+    "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "RECONCILIATION-LAYOUT-001",
+      "acceptance_id": "contrast-and-single-vertical-scroll",
+      "spec_path": "docs/operations/reconciliation-layout-20261220.md",
+      "seam": "real Yii reconciliation browser on desktop/mobile and both tabs",
+      "tests": [
+        "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php": "INTENDED_RED"
+      }
+    }
+  ],
+  "lifecycle": {
+    "intent": "COMPACT_MAINTENANCE",
+    "issue": "Owner feedback 2026-12-20",
+    "change_kind": "PRESENTATION",
+    "requirement_status": "CURRENT",
+    "semantic_change": "AGREED_ORDINARY_CHANGE",
+    "canonical_requirements": [
+      {
+        "path": "docs/operations/reconciliation-layout-20261220.md"
+      }
+    ],
+    "executable_regression": "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php",
+    "sensitivity": {
+      "classification": "ORDINARY",
+      "boundaries": [
+        "presentation"
+      ],
+      "rationale": "Restore readable contrast and page-only vertical scrolling in existing reconciliation surface; no domain, permission, persistence or replay changes."
+    }
+  }
+}
