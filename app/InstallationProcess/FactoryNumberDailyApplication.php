@@ -50,7 +50,7 @@ final class FactoryNumberDailyApplication
     public static function production(\mysqli$db,string$prefix,callable$source,callable$clock,?array$dictionaryEvidence=null,?callable$legacyHouseSource=null):self
     {
         $store=MariaDbFactoryNumberDailyStore::create($db,$prefix);$refresh=new FactoryNumberSnapshotRefresh($db,$prefix,$clock);
-        $prepare=static function(array$input,?array$catalog)use($refresh,$dictionaryEvidence,$legacyHouseSource):array{$legacy=$legacyHouseSource===null?[]:$legacyHouseSource();$input=$refresh->prepareCurrent($input,$catalog['orders']??null,$legacy);if($catalog!==null&&$dictionaryEvidence!==null)$input['dictionary']=(new FactoryNumberDictionaryBuilder())->build($dictionaryEvidence,$catalog['models']);return$input;};
+        $prepare=static function(array$input,?array$catalog)use($refresh,$dictionaryEvidence,$legacyHouseSource):array{$legacy=$catalog===null||$legacyHouseSource===null?[]:$legacyHouseSource();$input=$refresh->prepareCurrent($input,$catalog['orders']??null,$legacy);if($catalog!==null&&$dictionaryEvidence!==null)$input['dictionary']=(new FactoryNumberDictionaryBuilder())->build($dictionaryEvidence,$catalog['models']);return$input;};
         return new self($store,$source,$prepare,$clock);
     }
     private function matchingFingerprint(string$scope,string$source,array$input):string

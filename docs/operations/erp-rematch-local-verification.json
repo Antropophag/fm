@@ -1,0 +1,22 @@
+{
+  "change": "repair-erp-address-bindings-local-rematch-delta",
+  "planned_paths": [
+    "app/InstallationProcess/FactoryNumberDailyApplication.php",
+    "app/YiiRuntime/Commands/FactoryNumberDailyController.php",
+    "tests/InstallationProcess/erp_factory_number_address_recovery_db_001_test.php"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "ERP-ADDRESS-RECOVERY-001",
+      "acceptance_id": "local-rematch-no-external-sources",
+      "spec_path": "specs/ERP-ADDRESS-RECOVERY-001.md",
+      "seam": "FactoryNumberDailyApplication.production and FactoryNumberDailyController.runJob daily/rematch",
+      "tests": [
+        "tests/InstallationProcess/erp_factory_number_address_recovery_db_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InstallationProcess/erp_factory_number_address_recovery_db_001_test.php": "INTENDED_RED"
+      }
+    }
+  ]
+}

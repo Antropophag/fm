@@ -118,3 +118,11 @@ append-only/replay остаются прежними. Fixture4096 строк с 
 через публичный facade в64MiB, без платных вызовов. На полном private production
 снимке проверить тот же preview при256MiB и точное равенство его результата
 исходной реализации при достаточной памяти.
+
+
+R3 clarification after final review: only a fresh daily catalogue reads legacy FM.
+Local rematch uses retained published bindings/source and must not open either
+legacy credentials/connection or ERP. A newly imported object acquires external
+house evidence on the next daily refresh, not by hidden network access during a
+local rematch. The controller may receive a trusted catalogue reader as an internal
+composition argument for deterministic integration; job payload cannot select it.

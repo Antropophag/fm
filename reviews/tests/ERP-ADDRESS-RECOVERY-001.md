@@ -42,3 +42,15 @@ its real RED checked before reapplying the preserved correction. This is recorde
 as a sequencing correction, not retroactive self-approval.
 
 The final operational review and exact-source CI are separate obligations.
+
+## Final-review rematch correction
+
+Finding 1 of the first final review exposed live-source coupling in local rematch.
+The regression now separates fresh daily acquisition from retained local rematch,
+including the real controller with absent legacy credentials and a throwing ERP
+reader. It also retains daily-source failure preservation. Gate 3 delta APPROVED:
+source `7db8e73e9ac81229a1bddcdbb3984c5ea151cbbf805855994d0e065d47f8480f`,
+package `20261220T171631Z-cd3996417e`; verdict/evidence `rematch-test-review.txt`
+and `rematch-delta-red-record.json` in the same private evidence directory.
+The separate executor then corrected only daily/rematch composition; focused
+acceptance, daily recovery, correction and browser checks passed.

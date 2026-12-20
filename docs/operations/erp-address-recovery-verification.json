@@ -57,7 +57,7 @@
         "tests/InstallationProcess/erp_factory_number_address_recovery_db_001_test.php"
       ],
       "gate3_expected": {
-        "tests/InstallationProcess/erp_factory_number_address_recovery_db_001_test.php": "GREEN"
+        "tests/InstallationProcess/erp_factory_number_address_recovery_db_001_test.php": "INTENDED_RED"
       }
     },
     {
@@ -105,7 +105,7 @@
         "tests/InstallationProcess/erp_factory_number_correction_memory_001_test.php"
       ],
       "gate3_expected": {
-        "tests/InstallationProcess/erp_factory_number_correction_memory_001_test.php": "INTENDED_RED"
+        "tests/InstallationProcess/erp_factory_number_correction_memory_001_test.php": "GREEN"
       }
     }
   ]

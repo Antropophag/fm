@@ -62,3 +62,24 @@ it does not modify deployed application files or directly update domain tables,
 and it does not call email notification methods. Its live shadow must be reviewed
 before numeric assignments. Runtime code hashes, production scope, fresh backup,
 publication revision and current target fingerprints are checked first.
+
+The first final review requested a local-rematch boundary correction and explicit
+operator resume/audit/review bindings. The application now reads legacy/ERP only
+for daily acquisition; retained local rematch works without their credentials or
+connections. A trusted catalogue-reader composition argument is not job payload.
+
+The private operator now recovers completed commands from validated application
+receipts, audit events and reservations, permits only those exact completed-state
+changes, and continues remaining commands after an interrupted or lost checkpoint.
+It verifies every reviewed command, reports missing/unexpected assignments, and
+binds the independent live-review record to source/release/code/operator/shadow/
+before-state hashes, run/revision, count, reviewer and time. Isolated tests cover
+interrupt-after-commit, lost/forged progress, changed-head replay, incomplete and
+unexpected batches, wrong audit identity, and invalid review records.
+
+Live use will briefly pause the two background consumers, preserving their prior
+running state. The website stays available; the operational PHP process uses the
+existing PHP container with per-exec job-source settings and the same image,
+native identity and private mounts. Canonical deployment still knows that writer.
+Full backup verification, fresh live shadow review and restored consumers remain
+required before reporting production completion.
