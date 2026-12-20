@@ -1,0 +1,53 @@
+{
+  "change": "users-integrations-layout",
+  "planned_paths": [
+    "app/YiiRuntime/Views/users.php",
+    "app/YiiRuntime/Views/integration-status.php",
+    "app/YiiRuntime/Views/integration-status-bitrix-documents.php",
+    "app/YiiRuntime/Assets/pilot.css",
+    "tests/Yii2/admin_layout_browser.mjs",
+    "tests/Yii2/yii2_admin_layout_001_test.php",
+    "tests/Yii2/integration_status_browser.mjs",
+    "tests/Yii2/yii2_integration_status_001_test.php",
+    "tests/Support/yii2_production_web_cutover_contract.php",
+    "docs/operations/users-integrations-layout-20261220.md",
+    "docs/operations/current-delivery-goal.md",
+    "docs/operations/users-integrations-layout-verification.json",
+    "reviews/code/admin-layout-20261220.md",
+    "tools/verification/suites.tsv",
+    "reviews/tests/admin-layout-20261220.md",
+    "app/YiiRuntime/Assets/field-offline-lifecycle.js"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "ADMIN-LAYOUT-001",
+      "acceptance_id": "users-and-integrations-layout",
+      "spec_path": "docs/operations/users-integrations-layout-20261220.md",
+      "seam": "Authenticated Yii HTTP/browser users and integrations at desktop/tablet/mobile widths",
+      "tests": [
+        "tests/Yii2/yii2_admin_layout_001_test.php",
+        "tests/Yii2/yii2_integration_status_001_test.php"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "intent": "COMPACT_MAINTENANCE",
+    "issue": "Owner request 2026-12-20 users/integrations layout",
+    "change_kind": "BOUNDED_FIX",
+    "requirement_status": "CURRENT",
+    "semantic_change": "ESTABLISHED_BEHAVIOR_FIX",
+    "sensitivity": {
+      "classification": "ORDINARY",
+      "boundaries": [
+        "PRESENTATION"
+      ],
+      "rationale": "Presentation-only restoration; existing data, commands and permissions unchanged."
+    },
+    "executable_regression": "tests/Yii2/yii2_admin_layout_001_test.php",
+    "canonical_requirements": [
+      {
+        "path": "docs/operations/users-integrations-layout-20261220.md"
+      }
+    ]
+  }
+}
