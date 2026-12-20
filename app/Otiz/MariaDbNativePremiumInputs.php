@@ -4,7 +4,7 @@ namespace FMonitor2\Otiz;
 use DateTimeImmutable;
 use DateTimeZone;
 use mysqli;
-use FMonitor2\InstallationProcess\ContractNormPersistenceFactory;
+use FMonitor2\InstallationProcess\MariaDbContractNormReader;
 
 final class MariaDbNativePremiumInputs
 {
@@ -13,8 +13,10 @@ final class MariaDbNativePremiumInputs
     use MariaDbNativePremiumInputsValues;
     use MariaDbNativePremiumInputsDocumentary;
     private $clock;
+    private ?MariaDbPremiumInputRows $rows = null;
+    private string $capturedAt = "";
     public function __construct(
-        private mysqli $db,
+        private mysqli|\yii\db\Connection $db,
         private string $prefix,
         private ?string $legacyPrefix = null,
         ?\Closure $clock = null,
@@ -32,19 +34,35 @@ final class MariaDbNativePremiumInputs
                 DateTimeImmutable::ATOM,
             );
     }
-    public function forDate(string $date): array
+    public function forDate(string $date, ?array $objectIds = null): array
     {
-        if (!$this->date($date)) {
-            throw new \DomainException("INVALID_DATE");
+        if (!$this->date($date)) throw new \DomainException("INVALID_DATE");
+        $owned = false;
+        try {
+            if ($this->db instanceof mysqli) {
+                $owned = (int)$this->db->query('SELECT @@in_transaction')->fetch_column() === 0;
+                if ($owned) {
+                    $this->db->query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+                    $this->db->query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
+                }
+            } elseif (!$this->db->getMasterPdo()->inTransaction()) {
+                // Direct Yii callers receive the same stable read ownership as mysqli.
+                $this->db->createCommand('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')->execute();
+                $this->db->createCommand('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY')->execute();
+                $owned = true;
+            }
+            $this->capturedAt = ($this->clock)();
+            $this->rows = new MariaDbPremiumInputRows($this->db,$this->prefix);
+            $this->rows->load($this->legacyPrefix,$date,$this->capturedAt,$objectIds);
+            return array_map(fn($r) => $this->row($r,$date,$this->capturedAt),$this->rows->base);
+        } finally {
+            $this->rows = null;
+            $this->capturedAt = '';
+            if ($owned) {
+                if ($this->db instanceof mysqli) $this->db->rollback();
+                elseif ($this->db->getMasterPdo()->inTransaction()) $this->db->getMasterPdo()->rollBack();
+            }
         }
-        $at = ($this->clock)();
-        $p = $this->prefix;
-        $l = $this->legacyPrefix;
-        $q = $this->db->prepare(
-            "SELECT c.id case_id,c.legacy_installation_object_id object_id,c.actual_start_date,l.regnumber,l.ordadr_address address,l.workdatestart,l.plan_finish_date FROM `{$p}fm2_installation_cases`c LEFT JOIN `{$p}fm2_migration_classification_provenance`m ON m.output_kind='operational_case' AND m.output_id=c.id AND m.legacy_object_id=c.legacy_installation_object_id JOIN `{$l}fm_maintable`l ON l.id=c.legacy_installation_object_id WHERE c.process_state IN('working','completed') AND c.actual_start_date<=? AND (m.category='native_candidate' OR m.category IS NULL) ORDER BY c.legacy_installation_object_id",
-        );
-        $q->execute([$date]);
-        return array_map(fn($r) => $this->row($r, $date, $at), $q->get_result()->fetch_all(MYSQLI_ASSOC));
     }
     private function row(array $b, string $date, string $at): array
     {
@@ -53,7 +71,7 @@ final class MariaDbNativePremiumInputs
         $issues = [];
         $contractStart=(string)($b['workdatestart']??'');$contractFinish=(string)($b['plan_finish_date']??'');$actualStart=(string)($b['actual_start_date']??'');$period=null;
         $original = null;
-        try{$fact=ContractNormPersistenceFactory::reader($this->db,$this->prefix)->find($object);if($fact===null)throw new \DomainException('CONTRACT_NORM_MISSING');$norm=$fact['days'];$allowance=ContractualReplacementPeriod::allowanceFinish($actualStart,$norm);$period=['contractStartDate'=>$contractStart,'contractFinishDate'=>$contractFinish,'normDays'=>$norm,'actualStartDate'=>$actualStart,'allowanceFinishDate'=>$allowance,'revision'=>$fact['revision'],'eventId'=>$fact['eventId'],'contractNumber'=>$fact['contractNumber'],'sourceSha256'=>$fact['sourceSha256'],'sourceRow'=>$fact['sourceRow']];
+        try{if(!$this->rows->normsAvailable)throw new \RuntimeException('CONTRACT_NORM_UNAVAILABLE');$fact=MariaDbContractNormReader::fromRows($this->rows->norms[$object]??[],$object);if($fact===null)throw new \DomainException('CONTRACT_NORM_MISSING');$norm=$fact['days'];$allowance=ContractualReplacementPeriod::allowanceFinish($actualStart,$norm);$period=['contractStartDate'=>$contractStart,'contractFinishDate'=>$contractFinish,'normDays'=>$norm,'actualStartDate'=>$actualStart,'allowanceFinishDate'=>$allowance,'revision'=>$fact['revision'],'eventId'=>$fact['eventId'],'contractNumber'=>$fact['contractNumber'],'sourceSha256'=>$fact['sourceSha256'],'sourceRow'=>$fact['sourceRow']];
             $c = ['objectId'=>$object]+$period;
             $original = [
                 "value" => $allowance,

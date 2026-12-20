@@ -51,10 +51,7 @@ trait MariaDbNativePremiumInputsValues
     }
     private function finance(int $id, array &$issues): ?array
     {
-        $p = $this->prefix;
-        $q = $this->db->prepare("SELECT * FROM `{$p}fm2_pilot_object_details` WHERE object_id=? LIMIT 1");
-        $q->execute([$id]);
-        $r = $q->get_result()->fetch_assoc();
+        $r = $this->rows->details[$id][0]??null;
         if (!$r) {
             $this->issue($issues, "OBJECT_CARD_EVIDENCE_ABSENT");
             return null;
@@ -69,7 +66,7 @@ trait MariaDbNativePremiumInputsValues
             return null;
         }
         $f = $x["fields"] ?? [];
-        $edit=$this->db->prepare("SELECT revision,values_json,updated_at_utc FROM `{$p}fm2_object_detail_edits` WHERE object_id=? LIMIT 1");$edit->execute([$id]);$override=$edit->get_result()->fetch_assoc();$manual=[];
+        $override=$this->rows->edits[$id][0]??null;$manual=[];
         if($override){$manual=json_decode((string)$override['values_json'],true,512,JSON_THROW_ON_ERROR);foreach(['stops','weight','lift_type','pitmaterial']as$key)if(array_key_exists($key,$manual)){$value=$manual[$key];$display=is_bool($value)?($value?'Да':'Нет'):$value;if(in_array($key,['lift_type','pitmaterial'],true)&&$value!==null){try{$display=\FMonitor2\InstallationProcess\ObjectDetailsReferenceCatalogue::display($key,(string)$value);}catch(\InvalidArgumentException){$display=$value;}}$f[$key]=['raw'=>$value,'display'=>$display];}}
         $stops = filter_var($f["stops"]["raw"] ?? null, FILTER_VALIDATE_INT, [
             "options" => ["min_range" => 1],

@@ -505,7 +505,8 @@
         "app/Otiz/ObjectEconomy.php",
         "app/Otiz/ContractualReplacementPeriod.php",
         "app/Otiz/MariaDbObjectRegister.php",
-        "app/Otiz/MariaDbNativePremiumInputsEvidence.php"
+        "app/Otiz/MariaDbNativePremiumInputsEvidence.php",
+        "app/Otiz/MariaDbPremiumInputRows.php"
       ],
       "verifiers": [
         "tests/Otiz/excel_inputs_001_test.php",
@@ -624,9 +625,18 @@
     },
     {
       "name": "legacy-checklist-sync",
-      "patterns": ["app/InspectionEvidence/MariaDbLegacyChecklistSync.php", "app/Jobs/MariaDbLegacyChecklistScheduler.php", "app/Jobs/LegacyChecklistSyncJobHandler.php"],
-      "verifiers": ["tests/InspectionEvidence/legacy_checklist_sync_001_test.php"],
-      "consumers": ["construction-control-checklist-ui", "durable-background-jobs-runtime"]
+      "patterns": [
+        "app/InspectionEvidence/MariaDbLegacyChecklistSync.php",
+        "app/Jobs/MariaDbLegacyChecklistScheduler.php",
+        "app/Jobs/LegacyChecklistSyncJobHandler.php"
+      ],
+      "verifiers": [
+        "tests/InspectionEvidence/legacy_checklist_sync_001_test.php"
+      ],
+      "consumers": [
+        "construction-control-checklist-ui",
+        "durable-background-jobs-runtime"
+      ]
     },
     {
       "name": "construction-control-checklist-ui",
@@ -732,7 +742,10 @@
         "app/YiiRuntime/Views/otiz-economy-v2.php",
         "app/autoload.php",
         "public/yii.php",
-        "app/Otiz/OtizV2WorkbookEvidence.php"
+        "app/Otiz/OtizV2WorkbookEvidence.php",
+        "app/Otiz/MariaDbOtizReadCapture.php",
+        "app/Otiz/MariaDbOtizDraftRows.php",
+        "app/YiiRuntime/Assets/otiz.js"
       ],
       "verifiers": [
         "tests/Otiz/native_admission_001_test.php",
@@ -1303,6 +1316,20 @@
         "assignment-order-current-eligibility",
         "current-schema-recovery",
         "yii-object-read-presentation"
+      ]
+    },
+    {
+      "name": "deadline-certificate-evidence",
+      "patterns": [
+        "app/DeadlineTransferCertificate/MariaDbDeadlineTransferCertificates.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/deadline_transfer_certificate_001_test.php",
+        "tests/InstallationProcess/deadline_transfer_certificate_schema_001_test.php",
+        "tests/Otiz/excel_inputs_001_test.php"
+      ],
+      "consumers": [
+        "otiz-premium-norms"
       ]
     }
   ],

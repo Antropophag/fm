@@ -1,0 +1,31 @@
+<?php
+declare(strict_types=1);
+// OTIZ-CALCULATION-PERFORMANCE-001 P1/P4/P5 public read/create/replay.
+require dirname(__DIR__).'/bootstrap.php';require dirname(__DIR__).'/Yii2/PreopeningFixture.php';
+use FMonitor2\Otiz\OtizSettlementV2;
+final class CalculationReadCommand extends yii\db\Command
+{
+    public static array $sql=[];
+    protected function queryInternal($method,$fetchMode=null){self::$sql[]=$this->getSql();return parent::queryInternal($method,$fetchMode);}
+}
+$h=null;$yii=null;$failures=[];
+$check=static function(string$name,callable$test)use(&$failures):void{try{$test();echo "PASS $name\n";}catch(TestFailure$e){$failures[]=$name.': '.$e->getMessage();}};
+try{
+    $h=new PreopeningFixture(dirname(__DIR__,2));$p=$h->p;$db=$h->db;$env=$h->environment();$clock=static fn()=>'2026-12-20T12:00:00+03:00';
+    $yii=new yii\db\Connection(['dsn'=>'mysql:host='.$env['FMONITOR_DB_HOST'].';port='.$env['FMONITOR_DB_PORT'].';dbname='.$h->database,'username'=>$env['FMONITOR_DB_USER'],'password'=>$env['FMONITOR_DB_PASSWORD'],'charset'=>'utf8mb4','commandClass'=>CalculationReadCommand::class]);$yii->open();
+    $owner=new OtizSettlementV2($yii,$p,$clock,static fn()=>'allow',$p);$recipients=[];
+    for($i=0;$i<30;$i++)$recipients[]=['employeeId'=>'E'.$i,'tabNumber'=>'E'.$i,'name'=>'Synthetic '.$i,'weight'=>1,'employment'=>'dismissed'];
+    $input=['reportDate'=>'2026-12-20','recipientPolicyVersion'=>'reserved-shares-v1','objects'=>[['objectId'=>4512,'regnumber'=>'PERF','fundCents'=>3000000,'kssBp'=>10000,'entitlements'=>[['sourceKind'=>'fixture','sourceId'=>'perf-reserve','sourceRevision'=>'1','kind'=>'progress','recognitionDate'=>'2026-12-20','grossCents'=>3000000]],'recipients'=>$recipients]]];
+    $op='90000000-0000-4000-8000-000000000001';CalculationReadCommand::$sql=[];$created=$owner->createDraft(96,$input,$op);$createQueries=CalculationReadCommand::$sql;$id=$created['calculationId'];
+    $check('create-no-immediate-blob-reread',static function()use($createQueries):void{$n=count(array_filter($createQueries,static fn($sql)=>preg_match('/SELECT \* FROM .*fm2_otiz_calculation_revisions.*WHERE id=/',$sql)===1));assertSameValue(0,$n,'INTENDED_RED create should reuse its computed projection');});
+    $check('create-read-and-replay',function()use($owner,$created,$input,$op,$id):void{assertSameValue($created,$owner->read($id),'create response equals public read');$owner->deleteDraft(96,$id,1,'test replay','90000000-0000-4000-8000-000000000002');assertSameValue($created,$owner->createDraft(96,$input,$op),'old operation result remains original after deletion');$different=$input;$different['reportDate']='2026-12-19';try{$owner->createDraft(96,$different,$op);throw new TestFailure('conflicting replay accepted');}catch(DomainException$e){assertSameValue('OPERATION_CONFLICT',$e->getMessage(),'conflicting replay remains refused');}});
+    $source=$owner->createDraft(96,$input,'90000000-0000-4000-8000-000000000003');$source=$owner->accept(96,$source['calculationId'],1,'90000000-0000-4000-8000-000000000004');$sourceId=$source['calculationId'];
+    foreach([['E0',4512,123,'accepted'],['E0',4512,234,'accepted'],['E1',4512,345,'accepted'],['e0',4512,10000,'accepted'],['E0',99999,10000,'accepted'],['UNKNOWN',4512,10000,'accepted'],['E0',4512,10000,'cancelled'],['E0',4512,10000,'draft']]as[$employee,$object,$amount,$status]){
+        $h->insert($p.'fm2_otiz_calculation_revisions',['revision'=>1,'status'=>$status,'report_date'=>'2026-12-20','actor_user_id'=>96,'input_json'=>json_encode(['reserveRelease'=>['sourceCalculationId'=>$sourceId,'objectId'=>$object,'sourceEmployeeId'=>$employee]],JSON_THROW_ON_ERROR),'projection_json'=>json_encode(['objects'=>[],'recipients'=>[],'totalCents'=>$amount],JSON_THROW_ON_ERROR),'created_at'=>$clock(),'updated_at'=>$clock()]);
+    }
+    CalculationReadCommand::$sql=[];$read=$owner->read($sourceId);$queries=CalculationReadCommand::$sql;
+    $check('reserve-consumption-equivalence',static function()use($read):void{assertSameValue(3000000,$read['reservedCents'],'saved reserve');assertSameValue(3000000-123-234-345,$read['remainingReservedCents'],'only exact source/object/employee accepted releases consumed');assertSameValue(30,count($read['recipients']),'all reserved recipients retained');});
+    $check('bounded-reserve-read',static function()use($queries):void{assertSameValue(true,count($queries)<=9,'INTENDED_RED reserved read query count '.count($queries).' exceeds9');});
+    echo json_encode(['reserveRecipients'=>30,'readQueries'=>count($queries)]),"\n";
+}finally{if($yii instanceof yii\db\Connection)$yii->close();if($h!==null)$h->close();}
+if($failures){fwrite(STDERR,"REGRESSION_FAILURE\n".implode("\n",$failures)."\n");exit(1);}echo "calculation_read_performance_001_test: OK\n";
