@@ -175,6 +175,8 @@ return ArrayHelper::merge(require __DIR__ . '/common.php', [
                 'GET pilot/otiz/payments' => 'otiz-settlement/payments',
                 'GET pilot/otiz/history' => 'otiz-settlement/history',
                 'GET pilot/otiz/calculations/<id:\\d+>' => 'otiz-settlement-v2/calculation',
+                'GET,HEAD pilot/otiz/calculations/<id:\\d+>/objects/<objectId:\\d+>/documents/<sha256:[a-f0-9]{64}>' => 'otiz-settlement-v2/document',
+                'pilot/otiz/calculations/<id:\\d+>/objects/<objectId:\\d+>/documents/<sha256:[a-f0-9]{64}>' => 'otiz-settlement-v2/document-method',
                 'GET pilot/otiz/calculations/<id:\\d+>/editor' => 'otiz-settlement-v2/editor',
                 'POST pilot/otiz/calculations' => 'otiz-settlement-v2/create',
                 'POST pilot/otiz/admission' => 'otiz-admission/record',

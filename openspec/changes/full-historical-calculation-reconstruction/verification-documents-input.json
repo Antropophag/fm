@@ -1,0 +1,31 @@
+{
+  "change": "historical-calculation-document-downloads",
+  "planned_paths": [
+    "specs/OTIZ-HISTORICAL-RECONSTRUCTION-001.md",
+    "docs/operations/current-delivery-goal.md",
+    "docs/operations/full-historical-calculation-reconstruction-20261220.md",
+    "openspec/changes/full-historical-calculation-reconstruction",
+    "app/Otiz/HistoricalOtizDocumentEvidence.php",
+    "app/YiiRuntime/Controllers/OtizSettlementV2Controller.php",
+    "app/YiiRuntime/Views/otiz-calculation-v2.php",
+    "config/yii/web.php",
+    "tests/Yii2/historical_otiz_documents_001_test.php",
+    ".quality-graph/verification-policy.json",
+    "tools/verification/suites.tsv",
+    "app/Otiz/MariaDbHistoricalOtizDocumentEvidence.php"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "OTIZ-HISTORICAL-RECONSTRUCTION-001",
+      "acceptance_id": "R6",
+      "spec_path": "specs/OTIZ-HISTORICAL-RECONSTRUCTION-001.md",
+      "seam": "HistoricalOtizDocumentEvidence and authenticated saved calculation document route",
+      "tests": [
+        "tests/Yii2/historical_otiz_documents_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/historical_otiz_documents_001_test.php": "INTENDED_RED"
+      }
+    }
+  ]
+}

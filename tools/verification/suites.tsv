@@ -268,6 +268,7 @@ db	php	tests/Yii2/email_first_password_001_test.php	integration
 db	php	tests/Yii2/equipment_reclamation_001_test.php	integration
 db	php	tests/Yii2/erp_factory_number_reconciliation_001_test.php	integration
 db	php	tests/Yii2/historical_assignment_card_001_test.php	integration
+db	php	tests/Yii2/historical_otiz_documents_001_test.php	integration
 db	php	tests/Yii2/legacy_control_engineer_reads_001_test.php	integration
 db	php	tests/Yii2/mikryukova_directory_001_test.php	integration
 db	php	tests/Yii2/mikryukova_feedback_http_001_test.php	integration

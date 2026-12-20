@@ -525,7 +525,9 @@
         "app/YiiRuntime/Views/otiz.php",
         "app/YiiRuntime/Views/otiz-economy-v2.php",
         "app/YiiRuntime/Views/otiz-snapshot.php",
-        "app/YiiRuntime/Assets/otiz.js"
+        "app/YiiRuntime/Assets/otiz.js",
+        "app/Otiz/HistoricalOtizDocumentEvidence.php",
+        "app/Otiz/MariaDbHistoricalOtizDocumentEvidence.php"
       ],
       "verifiers": [
         "tests/Otiz/snapshot_publication_001_test.php",
