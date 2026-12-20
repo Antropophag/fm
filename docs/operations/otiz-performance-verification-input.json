@@ -28,7 +28,9 @@
     "tests/Yii2/otiz_calculation_loading_browser.mjs",
     "app/YiiRuntime/Views/otiz-v2-register.php",
     "app/YiiRuntime/Assets/otiz.js",
-    "app/YiiRuntime/Assets/pilot.css"
+    "app/YiiRuntime/Assets/pilot.css",
+    "tests/AssignmentOrderComposition/selection_http_flow_001_test.php",
+    "tests/Support/yii2_production_web_cutover_contract.php"
   ],
   "acceptances": [
     {

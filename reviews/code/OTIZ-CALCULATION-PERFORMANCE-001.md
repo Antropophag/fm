@@ -47,3 +47,22 @@ Private-clone evidence under `/tmp/fm-otiz-analysis-20261220` was checked direct
 ## Remaining delivery conditions
 
 Create/keep the PR as draft until required exact-source CI and feedback gates pass. Before committing, root must compare application/spec/test bytes with the reviewed snapshot and account for this added review document. New code/test changes require delta review. This approval does not authorize merge, deployment, or bypass of unknown live admission/enforcement state.
+
+## CI correction delta review — 20.12.2026
+
+- Reviewer: `/root/db_design_audit`, independent of delta author `/root`.
+- Verdict: `APPROVED`; no blocking findings in the bounded test/documentation delta. The full application review above remains unchanged.
+- Candidate: `55df0708c758b931f2d32e77b134cd2f357eb6fb4e64a3722cc78c6b23ab077d`.
+- Package: `/Users/antropophag/.local/share/fmonitor-2/delivery-harness/packages/20261220T124714Z-8c5fe5c11e/package.json`.
+- Delta snapshot: base `e9cc5de14f09d7a6c3e5cce4d32f70ce156c6bc4` plus that package's `snapshot/source.patch`, SHA-256 `b0c7675dda60a65396c5f212841dbe6996b4732069bfe943a9d41aeb292e3f2f`. Source bindings and patch digest verified. `git diff e9cc5de -- app specs deploy` is empty.
+- Harness final approval recorded before this appended review at `2026-12-20T12:48:01Z`, author `/root`, plan SHA-256 `8ee245bb575374fcff3e7b2404bbbeef5ca49080af062fe61ea2805ae85d21f1`.
+
+The initial CI run `50623596467` has exactly two `REGRESSION_FAILURE` entries across the complete integration logs, both in Integration (2/2); Integration (1/2), unit, governance, fast and e2e succeeded. The verify aggregate failed because the integration category failed. The retained inventory still showed the result-publication job queued; this review does not label the original run GREEN or infer its final publication state. All observed failed-job causes were inspected before approval of the correction.
+
+`selection_http_flow_001_test.php` previously searched for today's date anywhere in the page, colliding on 20 December with the fixture's fixed planned finish date. The correction scopes both positive and negative UI assertions to template-helper `time` elements and adds exact public date-reader expectations: order 83 has no template metadata, while order 82 retains its original metadata. This strengthens the intended history assertion and does not alter application behavior or suppress a business rejection.
+
+`yii2_production_web_cutover_contract.php` changes exactly three independent pinned response digests: the reviewed CSS and OTIZ module, plus the service worker whose generated shell identity includes that CSS. Served JavaScript is correctly distinguished from raw source bytes because imports/placeholders are rewritten by the existing asset controller. Route, status, media, cache, security headers, private-state and include-boundary expectations remain unchanged.
+
+Local original failures and corrected passes were read from `/tmp/fm-otiz-analysis-20261220/local-selection-red.log`, `local-selection-green.log`, `local-cutover-red.log` and `local-cutover-green.log`. The exact-source package additionally carries four GREEN acceptance records: `1797770780678316000-3403227160c349168002981a02a3a0bd` (browser), `1797770782281750000-eb1d5fa37f3f4c0da23d1908ab931705` (connection), `1797770782995977000-02595d538be940249787998590f8b880` (saved read), and `1797770781822046000-7de2547c0fdc429fab1127af8d161c9f` (capture). Reviewer inspected evidence without rerunning the same checks. A corrected exact-head CI run remains required before readiness.
+
+The documentation records the owner's subsequent explicit authorization to merge PR332 and deploy through corporate GitLab; it supersedes the earlier task-scope limitation without inheriting historical emergency CI overrides. Normal protected merges, draft/readiness checks, both Git histories, serialized production update, backup and runtime/configuration preservation remain required. This review itself performs no merge or production action.

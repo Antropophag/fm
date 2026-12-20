@@ -6,6 +6,13 @@ use FMonitor2\Tests\Support\{SelectionHttpFixture as F,SelectionHttpAssertions a
 use FMonitor2\AssignmentOrderOriginal as O;
 use FMonitor2\AssignmentOrderComposition as C;
 // ASSIGNMENT-ORDER-COMPOSITION-HTTP-001 v0.1: real public HTTP/native owners.
+function selectionTemplateDates(string $html): array
+{
+    $dom=new DOMDocument();$dom->loadHTML($html,LIBXML_NONET|LIBXML_NOERROR|LIBXML_NOWARNING);
+    $xpath=new DOMXPath($dom);$dates=[];
+    foreach($xpath->query('//aside[contains(concat(" ",normalize-space(@class)," ")," fm2-order-helper ")]//time') as $time)$dates[]=$time->getAttribute('datetime');
+    return $dates;
+}
 $f=null;
 try {
     $f=new F();$native=$f->original->selection;\FMonitor2\Tests\Support\ContractNormFixture::amend($native->db,'',77);$before=$native->rows();$files=$f->original->privateFiles();
@@ -40,7 +47,7 @@ try {
     TemplateGenerationFixture::pdfMarker($pdf['body'],'Монтажник 7002');TemplateGenerationFixture::pdfMarker($pdf['body'],'Инженер теста');
     assertSameValue(['status'=>'found','date'=>$today,'appendixStartDate'=>'2026-10-05','artifactAvailable'=>true],C\ProductionAssignmentOrderTemplateFactory::dateReader($native->db)->find(4512,82),'authorized HTTP generated artifact metadata');
     A::rowsPreserved($prePdf,$native->rows(),['fm2_process_events']);assertSameValue($files,$f->original->privateFiles(),'PDF not stored');
-    assertSameValue(true,str_contains($f->request('GET',A::PATH)['body'],$today),'last generation date visible');
+    assertSameValue([$today],selectionTemplateDates($f->request('GET',A::PATH)['body']),'last generation date visible in template helper');
     $pdf2=$f->request('POST','/pilot/objects/4512/assignment-orders/82/template',http_build_query(['csrfToken'=>$f->csrf]));assertSameValue(200,$pdf2['status'],'repeated PDF');
     assertSameValue(count($prePdf['fm2_process_events'])+2,count($native->rows()['fm2_process_events']),'each template audited once');
     $rows=$native->rows();assertSameValue(409,$f->request('POST','/pilot/objects/4512/assignment-orders/81/template',http_build_query(['csrfToken'=>$f->csrf]))['status'],'stale template target');assertSameValue($rows,$native->rows(),'stale template no facts');
@@ -50,6 +57,8 @@ try {
     $form=$f->request('GET',A::PATH);assertSameValue('new_order',A::field($form['body'],'mode'),'accepted original permits next new order intent');
     assertSameValue(303,$f->request('POST',A::PATH,A::body(A::input($f,4,2,7001,'new_order')))['status'],'new_order after accepted original');
     assertSameValue('found',O\AssignmentOrderRegisteredCompositionReaderFactory::create($native->db)->find(4512,83)->status->value,'next native identity');
-    $nextForm=$f->request('GET',A::PATH);A::html($nextForm);assertSameValue(false,str_contains($nextForm['body'],$today),'new83 has no inherited previous-order template date');
+    $nextForm=$f->request('GET',A::PATH);A::html($nextForm);assertSameValue([],selectionTemplateDates($nextForm['body']),'new83 has no inherited previous-order template date');
+    assertSameValue(['status'=>'not_found','date'=>null,'appendixStartDate'=>null,'artifactAvailable'=>false],C\ProductionAssignmentOrderTemplateFactory::dateReader($native->db)->find(4512,83),'new order has no template metadata');
+    assertSameValue(['status'=>'found','date'=>$today,'appendixStartDate'=>'2026-10-05','artifactAvailable'=>true],C\ProductionAssignmentOrderTemplateFactory::dateReader($native->db)->find(4512,82),'previous order retains template metadata');
     echo "PASS selection/replay/replace_pending/PDF/accepted-root new_order native HTTP\n";
 }finally{if($f!==null)$f->close();}
