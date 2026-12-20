@@ -1221,7 +1221,8 @@
         "app/InstallationProcess/MariaDbFactoryNumberTargets.php",
         "app/InstallationProcess/ErpFactoryNumberCatalogQueries.php",
         "app/InstallationProcess/FactoryNumberMatchInvalidation.php",
-        "app/InstallationProcess/FactoryNumberAddressCorrectionPermissionProvisioning.php"
+        "app/InstallationProcess/FactoryNumberAddressCorrectionPermissionProvisioning.php",
+        "app/InstallationProcess/MariaDbFactoryNumberLegacyHouseSource.php"
       ],
       "verifiers": [
         "tests/InstallationProcess/erp_factory_number_candidates_001_test.php",
@@ -1252,7 +1253,12 @@
         "tests/InstallationProcess/erp_factory_number_syntax_cache_001_test.php",
         "tests/Jobs/erp_factory_number_dictionary_configuration_001_test.php",
         "tests/Jobs/factory_number_integration_refresh_001_test.php",
-        "tests/Runtime/erp_factory_schema44_restore_001_test.php"
+        "tests/Runtime/erp_factory_schema44_restore_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_address_recovery_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_address_recovery_db_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_memory_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_legacy_source_safety_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_correction_memory_001_test.php"
       ],
       "consumers": [
         "address-register",

@@ -8,15 +8,15 @@ final class MariaDbFactoryNumberDailyStore
     public readonly MariaDbFactoryNumberReconciliationStore$reconciliation;
     public function __construct(public readonly \mysqli$db,public readonly string$prefix)
     {FactoryNumberDailySchemaMigration::assertCompatible($db,$prefix);$this->reconciliation=MariaDbFactoryNumberReconciliationStore::create($db,$prefix);}
-    public function cached(string$scope):?array
+    public function cached(string$scope,bool$withSource=true):?array
     {
         $r=$this->rows("SELECT * FROM `{$this->prefix}fm2_factory_daily_state` WHERE scope_key=?",[$scope])[0]??null;if($r===null||$r['source_json']===null)return null;
         if(!hash_equals((string)$r['source_sha256'],hash('sha256',(string)$r['source_json'])))throw new \RuntimeException('FACTORY_NUMBER_SOURCE_CACHE_INVALID');
         $stored=json_decode($r['source_json'],true,64,JSON_THROW_ON_ERROR);if(!is_array($stored))throw new \RuntimeException('FACTORY_NUMBER_SOURCE_CACHE_INVALID');
-        if(array_keys($stored)===['publicationRunId']){$run=$stored['publicationRunId'];if(!is_string($run)||preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/Di',$run)!==1)throw new \RuntimeException('FACTORY_NUMBER_SOURCE_CACHE_INVALID');$publication=$this->reconciliation->run($run);if($publication===null||!hash_equals($scope,(string)$publication['scope_key']))throw new \RuntimeException('FACTORY_NUMBER_SOURCE_CACHE_INVALID');$source=$this->reconciliation->loadInput($run)['source']??null;if(!is_array($source))throw new \RuntimeException('FACTORY_NUMBER_SOURCE_CACHE_INVALID');}
-        else $source=$stored;
-        if($r['source_observed_at']!==null)$source['observedAt']=self::utc($r['source_observed_at']);
-        return['sourceFingerprint'=>$r['source_fingerprint'],'matchingFingerprint'=>$r['matching_fingerprint'],'observedAt'=>$r['source_observed_at']===null?null:self::utc($r['source_observed_at']),'source'=>$source];
+        $run=null;if(array_keys($stored)===['publicationRunId']){$run=$stored['publicationRunId'];if(!is_string($run)||preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/Di',$run)!==1)throw new \RuntimeException('FACTORY_NUMBER_SOURCE_CACHE_INVALID');$publication=$this->reconciliation->run($run);if($publication===null||!hash_equals($scope,(string)$publication['scope_key']))throw new \RuntimeException('FACTORY_NUMBER_SOURCE_CACHE_INVALID');}
+        $result=['sourceFingerprint'=>$r['source_fingerprint'],'matchingFingerprint'=>$r['matching_fingerprint'],'observedAt'=>$r['source_observed_at']===null?null:self::utc($r['source_observed_at'])];if(!$withSource)return$result;
+        if($run!==null){$source=$this->reconciliation->loadInput($run)['source']??null;if(!is_array($source))throw new \RuntimeException('FACTORY_NUMBER_SOURCE_CACHE_INVALID');}else$source=$stored;
+        if($r['source_observed_at']!==null)$source['observedAt']=self::utc($r['source_observed_at']);$result['source']=$source;return$result;
     }
     public function successfulAttempt(string$attempt):?array
     {

@@ -19,7 +19,7 @@ const layoutEvidence=async page=>page.evaluate(()=>{
  const contrast=(a,b)=>{const [lighter,darker]=[luminance(a),luminance(b)].sort((x,y)=>y-x);return (lighter+.05)/(darker+.05)};
  const supporting=[...document.querySelectorAll('.fm2-reconcile-head p,.fm2-reconcile-summary span,.shlz-field__label,.fm2-reconcile-muted,.fm2-reconcile-caption,.fm2-reconcile-value small,.fm2-reconcile-value div>span')].filter(node=>node.getClientRects().length&&node.textContent.trim());
  const contrasts=supporting.map(node=>({text:node.textContent.trim().slice(0,80),ratio:contrast(rgba(getComputedStyle(node).color).slice(0,3),effectiveBackground(node))}));
- const result={nestedVerticalScroll,documentGrew:grownDocumentHeight>initialDocumentHeight+500,minimumContrast:Math.min(...contrasts.map(item=>item.ratio)),contrastFailures:contrasts.filter(item=>item.ratio<4.5)};synthetic.forEach(row=>row.remove());return result;
+ const result={nestedVerticalScroll,documentOverflow:document.documentElement.scrollWidth>innerWidth+1,documentGrew:grownDocumentHeight>initialDocumentHeight+500,minimumContrast:Math.min(...contrasts.map(item=>item.ratio)),contrastFailures:contrasts.filter(item=>item.ratio<4.5)};synthetic.forEach(row=>row.remove());return result;
 });
 (async()=>{
  const browser=await chromium.launch({headless:true});
@@ -41,6 +41,11 @@ const layoutEvidence=async page=>page.evaluate(()=>{
   await page.setViewportSize({width:1440,height:1000});await page.goto(base+path+'&view=source');
   await page.locator('.fm2-reconcile-source-table').waitFor();
   const sourceLayout=await layoutEvidence(page);
+  await page.setViewportSize({width:390,height:844});await page.reload();await page.locator('.fm2-reconcile-source-table').waitFor();
+  await page.getByText('Исправить прочтение адреса',{exact:true}).first().click();
+  const sourceMobileLayout=await layoutEvidence(page);
+  await page.screenshot({path:artifacts+'/reconciliation-source-mobile.png',fullPage:true});
+  await page.setViewportSize({width:1440,height:1000});await page.reload();await page.locator('.fm2-reconcile-source-table').waitFor();
   await page.getByText('Исправить прочтение адреса',{exact:true}).first().click();
   const form=page.locator('form[action$="/preview"]').first();
   let releaseHouses;const housesGate=new Promise(resolve=>{releaseHouses=resolve;});
@@ -61,6 +66,6 @@ const layoutEvidence=async page=>page.evaluate(()=>{
   const preview=await page.getByText('Проверено в браузере',{exact:true}).count()>0;
   const token=await page.locator('input[name="fingerprint"]').inputValue();
   const injected=await page.evaluate(()=>Boolean(window.erpInjected));
-  process.stdout.write(JSON.stringify({order,desktopOverflow,mobileOverflow,desktopLayout,mobileLayout,sourceLayout,preview,tokenValid:/^[0-9a-f]{64}$/.test(token),injected,errors,artifacts}));
+  process.stdout.write(JSON.stringify({order,desktopOverflow,mobileOverflow,desktopLayout,mobileLayout,sourceLayout,sourceMobileLayout,preview,tokenValid:/^[0-9a-f]{64}$/.test(token),injected,errors,artifacts}));
  }finally{await browser.close();}
 })().catch(error=>{process.stderr.write(error.stack||String(error));process.exit(1)});

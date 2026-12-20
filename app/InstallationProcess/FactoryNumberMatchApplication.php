@@ -9,7 +9,7 @@ namespace FMonitor2\InstallationProcess;
  */
 final class FactoryNumberMatchApplication
 {
-    public const MATCHING_RULES_VERSION='factory-number-match-runtime-v4';
+    public const MATCHING_RULES_VERSION='factory-number-match-runtime-v5';
     public const SYNTAX_RULES_VERSION='factory-local-address-syntax-v1';
     private array $syntaxCache;
     private array $newSyntaxCache=[];
@@ -436,16 +436,16 @@ final class FactoryNumberMatchApplication
                 $conflict = true;
                 continue;
             }
-            $encoded = serialize($row);
-            if (isset($exact[$encoded])) {
-                continue;
-            }
-            $exact[$encoded] = true;
+            $encoded = serialize($row);$digest=hash('sha256',$encoded,true);
+            foreach($exact[$digest]??[]as$known)if($known===$row)continue 2;
+            $exact[$digest][]=$row;
             $survey = (string) ($row['surveyId'] ?? '');
-            if ($survey === '' || (isset($surveyPayload[$survey]) && $surveyPayload[$survey] !== $encoded)) {
+            $surveyDigest=hash('sha256',$survey,true);
+            if ($survey === '') {
                 $conflict = true;
             }
-            $surveyPayload[$survey] = $encoded;
+            foreach($surveyPayload[$surveyDigest]??[]as$known)if($known['survey']===$survey&&$known['row']!==$row)$conflict=true;
+            $surveyPayload[$surveyDigest][]=['survey'=>$survey,'row'=>$row];
             $result[] = $row;
         }
         return [$result, $conflict];

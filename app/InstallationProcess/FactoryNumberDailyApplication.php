@@ -8,8 +8,8 @@ final class FactoryNumberDailyApplication
     private \Closure$source;
     private \Closure$prepare;
     private \Closure$clock;
-    public function __construct(private MariaDbFactoryNumberDailyStore$store,callable$source,callable$prepare,callable$clock)
-    {$this->source=\Closure::fromCallable($source);$this->prepare=\Closure::fromCallable($prepare);$this->clock=\Closure::fromCallable($clock);}
+    public function __construct(private MariaDbFactoryNumberDailyStore$store,callable$source,callable$prepare,callable$clock,private string$matchingRulesVersion=FactoryNumberMatchApplication::MATCHING_RULES_VERSION)
+    {if(preg_match('/^[A-Za-z0-9_.-]{1,64}$/D',$matchingRulesVersion)!==1)throw new \InvalidArgumentException('INVALID_MATCHING_RULES_VERSION');$this->source=\Closure::fromCallable($source);$this->prepare=\Closure::fromCallable($prepare);$this->clock=\Closure::fromCallable($clock);}
 
     public function execute(array$payload):array
     {
@@ -24,18 +24,19 @@ final class FactoryNumberDailyApplication
         $now=($this->clock)();$head=$this->store->reconciliation->head($scope);if($head===null||!is_string($head['run_id']??null))return$this->failure($attempt,$run,$scope,$kind,$requested,null,null,'SOURCE_INVALID',null,$now);
         if(hash_equals($run,(string)$head['run_id'])&&$this->store->reconciliation->run($run)!==null){try{$committed=$this->store->reconciliation->loadInput($run);$sourceFingerprint=hash('sha256',MariaDbFactoryNumberReconciliationStore::json($committed['source']));$matching=$this->matchingFingerprint($scope,$sourceFingerprint,$committed);$outcome=['status'=>'replayed','revision'=>(int)$head['revision'],'recoveredAfterPublication'=>true];$this->store->record($attempt,$scope,$kind,$requested,$sourceFingerprint,$matching,'replayed',null,$committed['source']['observedAt']??null,$now,$outcome,null,$run);return['status'=>'replayed','scopeKey'=>$scope,'sourceFingerprint'=>$sourceFingerprint,'matchingFingerprint'=>$matching,'runId'=>$run,'revision'=>(int)$head['revision'],'sourceStatus'=>(($committed['source']['qualified']??false)&&($committed['source']['complete']??false))?'ready':'source_not_ready'];}catch(\Throwable){return$this->failure($attempt,$run,$scope,$kind,$requested,null,null,'PERSISTENCE_UNAVAILABLE',null,$now);}}
         $expected=(int)$head['revision'];if($kind==='rematch'){$state=$this->store->rematchState($scope);if($state!==null&&$requested<=$state['completedRevision']){$outcome=['status'=>'unchanged','revision'=>$expected,'coalesced'=>true];$this->store->record($attempt,$scope,$kind,$requested,null,null,'unchanged',null,null,$now,$outcome);return['status'=>'unchanged','scopeKey'=>$scope,'runId'=>null,'revision'=>$expected,'sourceStatus'=>'source_not_ready'];}if($requested>$expected)return$this->failure($attempt,$run,$scope,$kind,$requested,null,null,'INPUT_CHANGED',null,$now,'conflict');}
-        try{$input=$this->store->reconciliation->loadInput($head['run_id']);}catch(\Throwable){return$this->failure($attempt,$run,$scope,$kind,$requested,null,null,'PERSISTENCE_UNAVAILABLE',null,$now);}
-        $sourceFingerprint=null;$catalog=null;$cached=$this->store->cached($scope);
+        $sourceFingerprint=null;$catalog=null;
+        try{$cached=$this->store->cached($scope,false);$input=$this->store->reconciliation->loadInput($head['run_id'],$kind!=='daily'&&$cached===null);}catch(\Throwable){return$this->failure($attempt,$run,$scope,$kind,$requested,null,null,'PERSISTENCE_UNAVAILABLE',null,$now);}
         if($kind==='daily'){
             try{$catalog=($this->source)();if(($catalog['status']??null)!=='complete')return$this->failure($attempt,$run,$scope,$kind,$requested,null,null,$this->sourceFailure($catalog['reason']??null),null,$now);
                 $sourceFingerprint=$catalog['fingerprint'];if(!is_string($sourceFingerprint)||preg_match('/^[0-9a-f]{64}$/D',$sourceFingerprint)!==1)throw new \UnexpectedValueException('SOURCE_FINGERPRINT_INVALID');
-            $input['source']=(new FactoryNumberCatalogSnapshot())->source($catalog,$input['source']??[]);
+            $input['source']=(new FactoryNumberCatalogSnapshot())->source($catalog,$input['source']??[]);unset($catalog['survey'],$catalog['orderLines']);
             }catch(\Throwable){return$this->failure($attempt,$run,$scope,$kind,$requested,$sourceFingerprint,null,'SOURCE_INVALID',null,$now);}
         }else{
             if($cached===null){$sourceFingerprint=hash('sha256',MariaDbFactoryNumberReconciliationStore::json($input['source']));}
-            else{$sourceFingerprint=$cached['sourceFingerprint'];$input['source']=$cached['source'];}
+            else{$fullCache=$this->store->cached($scope,true);if($fullCache===null)throw new \RuntimeException('FACTORY_NUMBER_SOURCE_CACHE_INVALID');$sourceFingerprint=$fullCache['sourceFingerprint'];$input['source']=$fullCache['source'];unset($fullCache);}
         }
         try{$input=($this->prepare)($input,$catalog);$input['corrections']=[];$matching=$this->matchingFingerprint($scope,$sourceFingerprint,$input);
+            unset($catalog);
             if($kind==='daily'&&$cached!==null&&is_string($cached['matchingFingerprint']??null)&&hash_equals($cached['matchingFingerprint'],$matching)){
                 $outcome=['status'=>'unchanged','revision'=>$expected];$this->store->record($attempt,$scope,$kind,$requested,$sourceFingerprint,$matching,'unchanged',null,$input['source']['observedAt']??null,$now,$outcome,null,(string)$head['run_id']);
                 return['status'=>'unchanged','scopeKey'=>$scope,'sourceFingerprint'=>$sourceFingerprint,'matchingFingerprint'=>$matching,'runId'=>null,'revision'=>$expected,'sourceStatus'=>'source_not_ready'];
@@ -46,15 +47,15 @@ final class FactoryNumberDailyApplication
             return['status'=>$status,'scopeKey'=>$scope,'sourceFingerprint'=>$sourceFingerprint,'matchingFingerprint'=>$matching,'runId'=>$run,'revision'=>$outcome['revision']??$expected,'sourceStatus'=>($input['source']['qualified']??false)&&($input['source']['complete']??false)?'ready':'source_not_ready'];
         }catch(\Throwable){return$this->failure($attempt,$run,$scope,$kind,$requested,$sourceFingerprint,null,'PERSISTENCE_UNAVAILABLE',$input['source']['observedAt']??null,$now);}
     }
-    public static function production(\mysqli$db,string$prefix,callable$source,callable$clock,?array$dictionaryEvidence=null):self
+    public static function production(\mysqli$db,string$prefix,callable$source,callable$clock,?array$dictionaryEvidence=null,?callable$legacyHouseSource=null):self
     {
         $store=MariaDbFactoryNumberDailyStore::create($db,$prefix);$refresh=new FactoryNumberSnapshotRefresh($db,$prefix,$clock);
-        $prepare=static function(array$input,?array$catalog)use($refresh,$dictionaryEvidence):array{$input=$refresh->prepareCurrent($input,$catalog['orders']??null);if($catalog!==null&&$dictionaryEvidence!==null)$input['dictionary']=(new FactoryNumberDictionaryBuilder())->build($dictionaryEvidence,$catalog['models']);return$input;};
+        $prepare=static function(array$input,?array$catalog)use($refresh,$dictionaryEvidence,$legacyHouseSource):array{$legacy=$legacyHouseSource===null?[]:$legacyHouseSource();$input=$refresh->prepareCurrent($input,$catalog['orders']??null,$legacy);if($catalog!==null&&$dictionaryEvidence!==null)$input['dictionary']=(new FactoryNumberDictionaryBuilder())->build($dictionaryEvidence,$catalog['models']);return$input;};
         return new self($store,$source,$prepare,$clock);
     }
     private function matchingFingerprint(string$scope,string$source,array$input):string
     {
-        $semantic=['matchingRulesVersion'=>FactoryNumberMatchApplication::MATCHING_RULES_VERSION,'policyVersion'=>$input['policyVersion']??null,'scopeKey'=>$scope,'sourceFingerprint'=>$source,'sourceRows'=>$input['source']['rows'],'targets'=>$input['targets'],'dictionary'=>$input['dictionary'],'corrections'=>$this->store->reconciliation->currentEvents($scope)];return hash('sha256',MariaDbFactoryNumberReconciliationStore::json($semantic));
+        $semantic=['matchingRulesVersion'=>$this->matchingRulesVersion,'policyVersion'=>$input['policyVersion']??null,'scopeKey'=>$scope,'sourceFingerprint'=>$source,'sourceRows'=>$input['source']['rows'],'targets'=>$input['targets'],'dictionary'=>$input['dictionary'],'corrections'=>$this->store->reconciliation->currentEvents($scope)];return hash('sha256',MariaDbFactoryNumberReconciliationStore::json($semantic));
     }
     private function failure(string$attempt,string$run,string$scope,string$kind,int$requested,?string$source,?string$matching,string$code,?string$observed,string$now,string$status='failed'):array
     {

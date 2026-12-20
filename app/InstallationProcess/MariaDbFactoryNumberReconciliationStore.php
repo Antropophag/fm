@@ -22,11 +22,18 @@ final class MariaDbFactoryNumberReconciliationStore
     {$r=$this->rows('SELECT * FROM '.$this->table('fm2_factory_match_heads').' WHERE scope_key=?'.($lock?' FOR UPDATE':''),[$scope]);return$r[0]??null;}
     public function run(string$run):?array
     {$r=$this->rows('SELECT * FROM '.$this->table('fm2_factory_match_runs').' WHERE run_id=?',[$run]);return$r[0]??null;}
-    public function loadInput(string$run):array
+    public function loadInput(string$run,bool$withSource=true):array
     {
-        $manifest=json_decode((string)$this->run($run)['manifest_json'],true,64,JSON_THROW_ON_ERROR);$collections=[];
-        foreach(['source','targets','houses','dictionary']as$kind){$collections[$kind]=[];foreach($this->rows('SELECT payload_json FROM '.$this->table('fm2_factory_match_chunks').' WHERE run_id=? AND kind=? ORDER BY ordinal',[$run,$kind])as$r)$collections[$kind]=array_merge($collections[$kind],json_decode($r['payload_json'],true,512,JSON_THROW_ON_ERROR));}
+        $publication=$this->run($run);if($publication===null)throw new \RuntimeException('FACTORY_NUMBER_PUBLICATION_NOT_FOUND');$manifest=json_decode((string)$publication['manifest_json'],true,64,JSON_THROW_ON_ERROR);$collections=['source'=>[],'targets'=>[],'houses'=>[],'dictionary'=>[]];
+        foreach(['source','targets','houses','dictionary']as$kind){if(!$withSource&&$kind==='source')continue;$statement=$this->db->prepare('SELECT payload_json FROM '.$this->table('fm2_factory_match_chunks').' WHERE run_id=? AND kind=? ORDER BY ordinal');$statement->bind_param('ss',$run,$kind);$statement->execute();$statement->bind_result($payload);while($statement->fetch()){$page=json_decode($payload,true,512,JSON_THROW_ON_ERROR);foreach($page as$entry)$collections[$kind][]=$entry;}$statement->close();}
         $input=$manifest['envelope'];$input['source']['rows']=$collections['source'];$input['targets']['objects']=$collections['targets'];$input['targets']['houses']=$collections['houses'];$input['dictionary']=$collections['dictionary'][0]??[];$input['corrections']=[];return$input;
+    }
+    public function loadCorrectionInput(string$run):array
+    {
+        $publication=$this->run($run);if($publication===null)throw new \RuntimeException('FACTORY_NUMBER_PUBLICATION_NOT_FOUND');$manifest=json_decode((string)$publication['manifest_json'],true,64,JSON_THROW_ON_ERROR);$input=$manifest['envelope'];$input['source']['rows']=[];$input['targets']['houses']=[];
+        $statement=$this->db->prepare('SELECT kind,payload_json FROM '.$this->table('fm2_factory_match_chunks')." WHERE run_id=? AND kind IN('source','houses') ORDER BY kind,ordinal");$statement->bind_param('s',$run);$statement->execute();$statement->bind_result($kind,$payload);
+        try{while($statement->fetch()){$page=json_decode($payload,true,512,JSON_THROW_ON_ERROR);foreach($page as$entry){if($kind==='source')$input['source']['rows'][]=['surveyId'=>$entry['surveyId']??null,'rawAddress'=>$entry['rawAddress']??null];else$input['targets']['houses'][]=$entry;}}}finally{$statement->close();}
+        return$input;
     }
     public function histories(string$scope):array
     {

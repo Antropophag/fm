@@ -4,7 +4,7 @@ namespace FMonitor2\InstallationProcess;
 
 final class FactoryNumberAddressCorrectionApplication
 {
-    public function __construct(private MariaDbFactoryNumberReconciliationStore$store,private FactoryNumberMatchApplication$matcher,private mixed$clock){}
+    public function __construct(private MariaDbFactoryNumberReconciliationStore$store,FactoryNumberMatchApplication$matcher,private mixed$clock){}
     public function scopes(int$actor):array
     {if(!$this->store->authorized($actor))return['status'=>'rejected'];return $this->store->scopes();}
     public function read(int$actor,string$scope,array$filters):array
@@ -50,8 +50,7 @@ final class FactoryNumberAddressCorrectionApplication
         $binding=[$actor,$scope,$c['head']['revision'],$c['head']['epoch'],$c['head']['run_id'],$subject,$revision,$command,$affectedRows,$c['input']['targets']['catalogRevision']];$fingerprint=hash('sha256',MariaDbFactoryNumberReconciliationStore::json($binding));
         return['status'=>'ready','fingerprint'=>$fingerprint,'subjectKey'=>$subject,'revision'=>$revision,'scopeRevision'=>(int)$c['head']['revision'],'affectedRows'=>$affectedRows,'before'=>$current,'after'=>$event,'_event'=>$event];
     }
-    private function context(string$scope):?array{$head=$this->store->head($scope);if(!$head||!is_string($head['run_id']))return null;$input=$this->store->loadInput($head['run_id']);$input['corrections']=$this->store->evidence($scope,$input);$input['now']=($this->clock)();return['head'=>$head,'input'=>$input,'preview'=>$this->matcher->preview($input)];}
-    private function sourceRows(string$scope,array$c):array{$hist=$this->store->histories($scope);$current=$this->store->currentEvents($scope);$rawMap=[];foreach($c['input']['source']['rows']as$raw)$rawMap[(string)$raw['surveyId']]=$raw;$historyMap=[];$currentMap=[];foreach($hist as$list)foreach($list as$e)foreach(array_unique(array_merge(isset($e['surveyId'])&&$e['surveyId']!==null?[$e['surveyId']]:[],$e['affectedSurveyIds']??[]))as$id)$historyMap[(string)$id][]=$e;foreach($current as$e)foreach(array_unique(array_merge(isset($e['surveyId'])&&$e['surveyId']!==null?[$e['surveyId']]:[],$e['affectedSurveyIds']??[]))as$id)$currentMap[(string)$id]=$e;$out=[];foreach($c['preview']['sourceRows']as$r){$id=(string)$r['surveyId'];$r=array_merge($rawMap[$id]??[],$r);$r['correction']=$currentMap[$id]??null;$r['history']=$historyMap[$id]??[];$out[]=$r;}return$out;}
+    private function context(string$scope):?array{$head=$this->store->head($scope);if(!$head||!is_string($head['run_id']))return null;return['head'=>$head,'input'=>$this->store->loadCorrectionInput($head['run_id'])];}
     private function find(array$rows,string$key,mixed$value):?array{foreach($rows as$r)if(($r[$key]??null)===$value)return$r;return null;}
     private function uuid(string$v):bool{return preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/Di',$v)===1;}
 }

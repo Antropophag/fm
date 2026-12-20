@@ -1,0 +1,25 @@
+<?php
+declare(strict_types=1);require dirname(__DIR__).'/bootstrap.php';require dirname(__DIR__).'/Support/FactoryNumberPreviewFixture.php';
+use FMonitor2\InstallationProcess\{FactoryNumberSnapshotPreparation,FactoryNumberMatchApplication};
+// ERP-ADDRESS-RECOVERY-001 R3/R4. Literal synthetic GUID and independent address values.
+$p=new FactoryNumberSnapshotPreparation();$i=factoryFixture();$i['targets']['houses']=[];$i['targets']['objects']=[];
+$guid='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';$address='г Москва, ул Полины Осипенко, д 14 к 1';
+$current=[['objectId'=>91,'address'=>$address,'registrationNumber'=>'TEST-REG-91','entrance'=>'8','factoryNumber'=>null,'capacityKg'=>400,'speedMps'=>'1.0','stopsCount'=>9,'detailsRevision'=>0]];
+$legacy=[['id'=>201,'regnumber'=>'TEST-REG-91','ordadr_address'=>$address,'ordadr'=>$guid]];
+$i['source']['rows'][0]['rawAddress']='Город Москва, ул. Полины Осипенко, д. 14, к. 1, подъезд 8';
+$out=$p->prepare($i,$current,[],$legacy);$preview=(new FactoryNumberMatchApplication())->preview($out);$result=objectResult($preview,91);
+assertSameValue(1,count($result['candidates']),'new imported object with exact source binding reaches matching');assertSameValue('same_entrance',$result['candidates'][0]['addressMatch'],'full entrance matched');assertSameValue('legacy_fm_binding',$out['targets']['objects'][0]['houseReference']['origin'],'legacy provenance retained');assertSameValue('Полины Осипенко',$out['targets']['houses'][0]['street'],'city prefix is not part of street');assertSameValue('1',$out['targets']['houses'][0]['corpus'],'corpus retained');assertSameValue(0,$preview['paidRequests'],'no paid fallback');
+assertSameValue($out,$p->prepare($out,$current,[]),'local replay retains accepted binding');
+foreach(['different_address','different_reg','bad_guid','duplicate_reg','native_conflict']as$case){$l=$legacy;$c=$current;$bindings=[];
+ if($case==='different_address')$c[0]['address']='Другая ул. 99';if($case==='different_reg')$c[0]['registrationNumber']='OTHER';if($case==='bad_guid')$l[0]['ordadr']='bad';if($case==='duplicate_reg')$l[]=$l[0];if($case==='native_conflict')$bindings=[['object_id'=>91,'registration_number'=>'TEST-REG-91','house_fias_id'=>$guid,'source_json'=>'{"fields":{"address":"Другая ул. 99"}}']];
+ $o=$p->prepare($i,$c,$bindings,$l);assertSameValue('unresolved',$o['targets']['objects'][0]['houseEvidenceStatus'],'no invented binding: '.$case);
+}
+$j=$i;$j['source']['rows'][0]['rawAddress']=str_replace('подъезд 8','подъезд 8а',$j['source']['rows'][0]['rawAddress']);$o=$p->prepare($j,$current,[],$legacy);$r=objectResult((new FactoryNumberMatchApplication())->preview($o),91);assertSameValue(null,$r['numberProposal'],'entrance letter never dropped');
+foreach(['Москва, ул Полины Осипенко, д 14 к 1','Город Москва, ул Полины Осипенко, д 14 к 1']as$a){$c=$current;$c[0]['address']=$a;$l=$legacy;$l[0]['ordadr_address']=$a;$o=$p->prepare($i,$c,[],$l);assertSameValue('Полины Осипенко',$o['targets']['houses'][0]['street'],'supported Moscow prefix');}
+$other=$current;$other[0]['address']='г Тверь, ул Полины Осипенко, д 14 к 1';$l=$legacy;$l[0]['ordadr_address']=$other[0]['address'];$o=$p->prepare($i,$other,[],$l);assertSameValue(0,count(objectResult((new FactoryNumberMatchApplication())->preview($o),91)['candidates']),'other city never forced to Moscow');
+
+$nativeGuid='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';$binding=[['object_id'=>91,'registration_number'=>'TEST-REG-91','house_fias_id'=>$nativeGuid,'source_json'=>json_encode(['fields'=>['address'=>$address],'evidence'=>['house_fias_id'=>$nativeGuid,'region'=>'Москва','city'=>'Москва','street'=>'Полины Осипенко','house'=>'14','block_type'=>'к','block'=>'1']])]];
+$o=$p->prepare($i,$current,$binding,$legacy);assertSameValue([$nativeGuid,'fm_address_import'],[$o['targets']['objects'][0]['houseReference']['fiasId'],$o['targets']['objects'][0]['houseReference']['origin']],'valid native binding wins over legacy');
+foreach([['г Москва, ул Тестовая, д 10 к 2 стр 3','Тестовая','ул','10','2','3'],['Город Москва, Тестовый просп. 11','Тестовый','проспект','11',null,null],['Москва, Тестовый бульв. 9','Тестовый','бульвар','9',null,null]] as [$a,$street,$type,$house,$corpus,$building]){$c=$current;$c[0]['address']=$a;$l=$legacy;$l[0]['ordadr_address']=$a;$o=$p->prepare($i,$c,[],$l);$h=$o['targets']['houses'][0];assertSameValue([$street,$type,$house,$corpus,$building],[$h['street'],$h['streetType'],$h['house'],$h['corpus'],$h['building']],'complete structural components');}
+foreach(['Сложное название дома','г Москва, ул Тестовая, д 10 или 11']as$a){$c=$current;$c[0]['address']=$a;$l=$legacy;$l[0]['ordadr_address']=$a;$o=$p->prepare($i,$c,[],$l);assertSameValue($guid,$o['targets']['houses'][0]['fiasId'],'known GUID survives incomplete grammar');assertSameValue(0,count(objectResult((new FactoryNumberMatchApplication())->preview($o),91)['candidates']),'incomplete grammar never invents text match');}
+echo "PASS ERP-ADDRESS-RECOVERY-001 new object address recovery\n";
