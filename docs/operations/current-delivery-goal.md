@@ -1,12 +1,12 @@
-# Восстановление адресов сличения —20.12.2026
-
-Owner поручил исправить отсутствующие привязки домов, охватить аналогичные объекты и будущие импорты; даты производства/отгрузки не определяют актуальность сличения. Контракт ERP-ADDRESS-RECOVERY-001 + RECONCILIATION-LAYOUT-001 (контраст и одна вертикальная прокрутка); [delivery record](erp-address-recovery-20261220.md). Root specs/tests, отдельный sol low executor и independent planner-required reviews. Production repair через backup и штатную поставку, read-only источники, сохранение истории.
-
----
-
 # Верстка пользователей и интеграций — 20.12.2026
 
 Текущее поручение: исправить пагинацию/двойной скролл пользователей и структуру интеграций; убрать постоянный глобальный баннер обновления офлайн-компонента, сохранив contextual errors/readiness. Bounded PRESENTATION fix; [контракт и маршрут](users-integrations-layout-20261220.md). Root regression, separate executor; independent Gate3/final по planner. Dedicated worktree fmonitor-2-users-integrations-layout; focused local checks, full suite только CI; merge/deploy не запрошены.
+
+---
+
+# Параллельная поставка: восстановление адресов сличения —20.12.2026
+
+Owner поручил исправить отсутствующие привязки домов, охватить аналогичные объекты и будущие импорты; даты производства/отгрузки не определяют актуальность сличения. Контракт ERP-ADDRESS-RECOVERY-001 + RECONCILIATION-LAYOUT-001 (контраст и одна вертикальная прокрутка); [delivery record](erp-address-recovery-20261220.md). Root specs/tests, отдельный sol low executor и independent planner-required reviews. Production repair через backup и штатную поставку, read-only источники, сохранение истории.
 
 ---
 

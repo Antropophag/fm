@@ -1,0 +1,23 @@
+{
+  "change": "erp-reconciliation-upstream-integration",
+  "planned_paths": [
+    "docs/operations/current-delivery-goal.md",
+    "app/YiiRuntime/Assets/pilot.css",
+    "app/YiiRuntime/Assets/field-offline-lifecycle.js",
+    "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "RECONCILIATION-LAYOUT-001",
+      "acceptance_id": "integration-with-reviewed-admin-styles",
+      "spec_path": "docs/operations/reconciliation-layout-20261220.md",
+      "seam": "real reconciliation browser with merged upstream shared assets",
+      "tests": [
+        "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/erp_factory_number_reconciliation_browser_001_test.php": "GREEN"
+      }
+    }
+  ]
+}
