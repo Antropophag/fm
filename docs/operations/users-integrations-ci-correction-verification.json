@@ -1,0 +1,37 @@
+{
+  "change": "pr334-ci-update-notice-expectation",
+  "planned_paths": [
+    "tests/Yii2/reliable_field_offline_worker_001_test.mjs"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "ADMIN-LAYOUT-001",
+      "acceptance_id": "quiet-lifecycle-compatibility",
+      "spec_path": "docs/operations/users-integrations-layout-20261220.md",
+      "seam": "Actual field-offline-lifecycle ready promise against incompatible/waiting/installing/compatible worker fixtures",
+      "tests": [
+        "tests/Yii2/reliable_field_offline_worker_001_test.mjs"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "intent": "COMPACT_MAINTENANCE",
+    "issue": "PR334 CI50650097810 unit failure; owner merge/deploy continuation",
+    "change_kind": "BOUNDED_FIX",
+    "requirement_status": "CURRENT",
+    "semantic_change": "ESTABLISHED_BEHAVIOR_FIX",
+    "sensitivity": {
+      "classification": "ORDINARY",
+      "boundaries": [
+        "APPLICATION_TEST_OR_REFACTOR"
+      ],
+      "rationale": "Test-only expectation correction to approved ADMIN-LAYOUT-001 clause5; actual lifecycle, storage, permissions and worker bytes unchanged. Retain all safety assertions and strengthen rejection code/message check."
+    },
+    "executable_regression": "tests/Yii2/reliable_field_offline_worker_001_test.mjs",
+    "canonical_requirements": [
+      {
+        "path": "docs/operations/users-integrations-layout-20261220.md"
+      }
+    ]
+  }
+}

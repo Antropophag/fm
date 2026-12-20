@@ -433,6 +433,7 @@ e2e	php	tests/Yii2/otiz_calculation_loading_001_test.php	e2e
 e2e	php	tests/Yii2/production_performance_browser_001_test.php	e2e
 e2e	php	tests/Yii2/reliable_field_offline_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_address_register_browser_001_test.php	e2e
+e2e	php	tests/Yii2/yii2_admin_layout_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_calendar_003_browser_test.php	e2e
 e2e	php	tests/Yii2/yii2_checklist_photo_viewing_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_completion_document_register_001_test.php	e2e
