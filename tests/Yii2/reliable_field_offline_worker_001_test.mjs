@@ -83,25 +83,103 @@ console.log('PASS: RELIABLE-FIELD-OFFLINE-001 A2/A8 worker faults/identity');
  console.log('PASS: RELIABLE-FIELD-OFFLINE-001 generation activation/privacy continuity');
 }
 
-// Production authenticated-page coordinator must establish worker compatibility
-// before the only opener can migrate the user's existing v2 database.
+// CHECKLIST-SYNC-UPDATE-001: public readiness must use a compatible active worker
+// while a later generation waits; compatibility and identity still precede use.
 {
  const lifecycleSource=fs.readFileSync(new URL('../../app/YiiRuntime/Assets/field-offline-lifecycle.js',import.meta.url),'utf8');
- async function lifecycleCase({protocol,waiting=false,installing=false,allowed=false}){
-  let opens=0;const notices=[];
-  class Channel{constructor(){this.port1={onmessage:null};this.port2={postMessage:value=>queueMicrotask(()=>this.port1.onmessage?.({data:value}))};}}
-  const active={state:'activated',postMessage(message,ports){if(message.type==='FIELD_RUNTIME_INFO'){if(protocol!==null)ports[0].postMessage({protocol,generation:'a'.repeat(64)});}else if(message.type==='FIELD_CHECK_ACTOR')ports[0].postMessage({ok:true,identity:{userId:73,epoch:0,tombstone:false}});else ports[0].postMessage({ok:false});}};
-  const registration={active,waiting:waiting?{}:null,installing:null};
-  if(installing)registration.installing={state:'installing',addEventListener(type,listener){queueMicrotask(()=>{this.state='installed';registration.waiting={};listener();});},removeEventListener(){}};
+ async function lifecycleCase(options={}) {
+  const {protocol=3, generation='a'.repeat(64), waiting=false, installing=false,
+   firstInstall=false, activeState='activated', actorUser=73, actorEpoch=0,
+   workerUser=73, workerEpoch=0, tombstone=false, expected=null}=options;
+  let opens=0, compatibilityChecked=false, installingObserved=false;
+  const notices=[], messages=[];
+  class Channel { constructor() {
+   this.port1={onmessage:null};
+   this.port2={postMessage:value=>queueMicrotask(()=>this.port1.onmessage?.({data:value}))};
+  }}
+  const active={state:activeState,
+   addEventListener(type,listener) { queueMicrotask(()=>{this.state='activated';listener();}); },
+   removeEventListener() {},
+   postMessage(message,ports) {
+    messages.push(message.type);
+    if(message.type==='FIELD_RUNTIME_INFO') {
+     assert.equal(opens,0,'compatibility handshake must precede DB open');
+     assert.equal(this.state,'activated','only activated worker can authorize readiness');
+     compatibilityChecked=protocol===3 && typeof generation==='string' && generation!=='';
+     if(protocol!==null) ports[0].postMessage({protocol,generation});
+    } else if(message.type==='FIELD_CHECK_ACTOR') {
+     ports[0].postMessage({ok:true,identity:{userId:workerUser,epoch:workerEpoch,tombstone:false}});
+    } else ports[0].postMessage({ok:false});
+   }
+  };
+  const neverUseWaiting={postMessage(){throw Error('must not use waiting worker');}};
+  const registration={active:firstInstall?null:active,waiting:waiting?neverUseWaiting:null,installing:null};
+  if(installing) registration.installing={state:'installing',
+   addEventListener(type,listener) {
+    installingObserved=true;
+    if(installing==='stalled') return;
+    queueMicrotask(()=>{this.state=installing==='failed'?'redundant':'installed';registration.waiting=this.state==='installed'?neverUseWaiting:null;listener();});
+   }, removeEventListener() {}
+  };
   const privateShell={setAttribute(){}};
-  const document={body:{dataset:{authenticatedUserId:'73'},prepend:element=>notices.push(element)},querySelector:selector=>selector==='.fm2-shell'?privateShell:null,createElement:()=>({dataset:{},setAttribute(){},textContent:''})};
-  const store={async open(){opens++;},async deviceId(){return 'device';},async actorState(){return {deviceInstallationId:'device',activeUserId:73,epoch:0,tombstonedAt:null};},onActorChange(){}};
-  const sandbox={document,navigator:{serviceWorker:{controller:active,getRegistration:async()=>registration,register:async()=>registration,ready:Promise.resolve(registration),addEventListener(){}}},isSecureContext:true,location:{href:'https://field.test/pilot/objects'},FMonitorFieldStore:store,MessageChannel:Channel,setTimeout:(fn,ms)=>setTimeout(fn,Math.min(ms,20)),clearTimeout,console,URL};
+  const element=()=>({dataset:{},setAttribute(){},replaceChildren(){},append(){},textContent:''});
+  const document={body:{dataset:{authenticatedUserId:'73'},prepend:el=>notices.push(el)},
+   querySelector:selector=>selector==='.fm2-shell'?privateShell:null,
+   createElement:element,createTextNode:text=>text};
+  const store={
+   async open(){assert(compatibilityChecked,'store must not open before compatibility');opens++;},
+   async deviceId(){return 'device';},
+   async actorState(){return {deviceInstallationId:'device',activeUserId:actorUser,epoch:actorEpoch,tombstonedAt:tombstone?1:null};},
+   onActorChange(){},publicMessage:message=>message
+  };
+  const serviceWorker={controller:firstInstall?null:active,
+   getRegistration:async()=>registration, register:async()=>registration,
+   get ready(){return Promise.resolve().then(()=>{registration.active=active;return registration;});},
+   addEventListener(){}}
+  const sandbox={document,navigator:{serviceWorker},isSecureContext:true,
+   location:{href:'https://field.test/pilot/objects/2797/checklist'},FMonitorFieldStore:store,
+   MessageChannel:Channel,setTimeout:(fn,ms)=>setTimeout(fn,Math.min(ms,20)),clearTimeout,console,URL};
   vm.runInNewContext(lifecycleSource,sandbox);
-  if(allowed){await sandbox.FMonitorFieldLifecycle.ready;assert.equal(opens,1,'compatible confirmed worker permits store open');}
-  // ADMIN-LAYOUT-001 clause5: contextual consumers receive the error; ordinary pages stay quiet.
-  else{await assert.rejects(sandbox.FMonitorFieldLifecycle.ready,error=>error.code==='UPDATE_WAITING'&&/обнов|вкладк/i.test(error.message),'incompatible worker retains actionable readiness error');assert.equal(opens,0,'old/waiting/installing worker cannot migrate device store');assert.equal(notices.length,0,'incompatible worker does not insert a global update banner');}
+  if(expected) {
+   await assert.rejects(sandbox.FMonitorFieldLifecycle.ready,error=>error.code===expected,
+    'real incompatibility/authentication failures remain fail-closed');
+   if(expected==='UPDATE_WAITING') {
+    assert.equal(opens,0,'incompatible worker cannot migrate device store');
+    assert.equal(notices.length,0,'incompatible worker does not insert global update banner');
+   } else assert(messages.includes('CONSUME_LOGIN_CONFIRM'),'actor mismatch requires explicit login proof');
+  } else {
+   await sandbox.FMonitorFieldLifecycle.ready;
+   assert.equal(opens,1,'compatible active worker permits store open despite waiting update');
+   assert(messages.includes('FIELD_CHECK_ACTOR'),'readiness must still check worker actor');
+   assert(messages.includes('FIELD_CLIENT_GENERATION'),'ready client is registered in active generation');
+   assert.equal(notices.length,0,'compatible waiting update is not an error');
+   if(installing && !firstInstall) assert(!installingObserved,'working active worker must not wait on new installation');
+  }
  }
- await lifecycleCase({protocol:null});await lifecycleCase({protocol:2});await lifecycleCase({protocol:3,waiting:true});await lifecycleCase({protocol:2,installing:true});await lifecycleCase({protocol:3,allowed:true});
- console.log('PASS: RELIABLE-FIELD-OFFLINE-001 worker compatibility precedes DB upgrade');
+ const cases=[
+  ['compatible active',{}],
+  ['compatible active with waiting update',{waiting:true}],
+  ['compatible active while installing update',{installing:true}],
+  ['compatible active while installation is stalled',{installing:'stalled'}],
+  ['compatible active while installation fails',{installing:'failed'}],
+  ['first installation waits for active',{firstInstall:true}],
+  ['selected activating worker settles',{activeState:'activating'}],
+  ['nonresponsive active',{protocol:null,expected:'UPDATE_WAITING'}],
+  ['incompatible active',{protocol:2,expected:'UPDATE_WAITING'}],
+  ['incompatible active with waiting update',{protocol:2,waiting:true,expected:'UPDATE_WAITING'}],
+  ['incompatible active while installing',{protocol:2,installing:true,expected:'UPDATE_WAITING'}],
+  ['missing generation with waiting update',{generation:'',waiting:true,expected:'UPDATE_WAITING'}],
+  ['redundant worker',{activeState:'redundant',expected:'UPDATE_WAITING'}],
+  ['tombstone with waiting update',{tombstone:true,waiting:true,expected:'AUTH_REQUIRED'}],
+  ['other local actor with waiting update',{actorUser:95,waiting:true,expected:'AUTH_REQUIRED'}],
+  ['other worker actor with waiting update',{workerUser:95,waiting:true,expected:'AUTH_REQUIRED'}],
+  ['worker epoch mismatch with waiting update',{workerEpoch:1,waiting:true,expected:'AUTH_REQUIRED'}],
+ ];
+ const failures=[];
+ for(const [name,options] of cases) {
+  try {await lifecycleCase(options);console.log('PASS lifecycle: '+name);}
+  catch(error) {failures.push(name+': '+error.message);console.log('FAIL lifecycle: '+name+': '+error.message);}
+ }
+ assert.deepEqual(failures,[],'INTENDED_RED CHECKLIST-SYNC-UPDATE-001 readiness during compatible update');
+ console.log('PASS: CHECKLIST-SYNC-UPDATE-001 lifecycle '+cases.length+' cases');
 }

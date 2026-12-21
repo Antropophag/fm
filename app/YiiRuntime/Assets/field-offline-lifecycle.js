@@ -139,11 +139,12 @@
 
   async function initialize() {
     let registered = await registration();
-    await settleInstalling(registered);
-    registered = (await navigator.serviceWorker.getRegistration?.("/pilot/")) || registered;
-    if (registered.waiting && registered.active) {
-      throw updateRequired();
+    // A compatible active worker keeps existing tabs usable while a replacement
+    // is waiting or installing. Only the first installation needs to settle.
+    if (!registered.active && !navigator.serviceWorker.controller) {
+      await settleInstalling(registered);
     }
+    registered = (await navigator.serviceWorker.getRegistration?.("/pilot/")) || registered;
     const worker = registered.active || navigator.serviceWorker.controller;
     if (!worker) throw new Error("Не удалось запустить работу без сети.");
     await settleSelectedWorker(worker);
