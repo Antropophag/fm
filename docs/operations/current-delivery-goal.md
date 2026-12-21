@@ -1,3 +1,9 @@
+# ФИО автора расчёта ОТиЗ — 21.12.2026
+
+Owner поручил короткое исправление и явно отменил дополнительные гейты/агентов: root regression/implementation, draft PR → зелёный CI → GitHub merge → GitLab production deploy. [Запись](otiz-author-name-20261221.md).
+
+---
+
 # Верстка пользователей и интеграций — 20.12.2026
 
 Текущее поручение: исправить пагинацию/двойной скролл пользователей и структуру интеграций; убрать постоянный глобальный баннер обновления офлайн-компонента, сохранив contextual errors/readiness. Bounded PRESENTATION fix; [контракт и маршрут](users-integrations-layout-20261220.md). Root regression, separate executor; independent Gate3/final по planner. Dedicated worktree fmonitor-2-users-integrations-layout; focused local checks, full suite только CI; merge/deploy не запрошены.
