@@ -94,3 +94,20 @@ Correction authorship: root updates existing test oracle only; production fix и
 по независимому proof, затем final review. Для Gate3 baseline replay временно восстанавливает прежний production lifecycle
 при новом тестовом oracle; после RED/review возвращаются точные ранее одобренные
 байты реализации. Новое поведение не вводится.
+
+## Полный inventory первого CI и смежный browser oracle
+
+CI50831815484 завершён: ровно2 REGRESSION_FAILURE —
+`yii2_admin_layout_001_test.php` (старое ожидание UPDATE_WAITING для совместимого
+active+waiting и ошибочная трактовка любого active RPC как forced activation),
+`yii2_production_web_cutover_001_test.php` (старый worker fingerprint).
+`verify` и `Quality Graph` — производные от этих двух failures. Все прочие
+исполняемые группы GREEN. Полные logs и inventory:
+/tmp/fmonitor-checklist-sync-update-error/ci-first-failure-inventory.json.
+
+Root корректирует browser oracle: compatible waiting ready, отдельный incompatible
+waiting остаётся UPDATE_WAITING без глобального баннера, auth warning/hide сохранён.
+Forced activation проверяется отсутствием сообщений именно waiting worker,
+а разрешённый active runtime handshake проверяется отдельно. Геометрия, paging,
+неизменность пользовательских фактов и все HTTP/security assertions сохраняются.
+Production bytes не меняются; независимый delta review перед correction push.

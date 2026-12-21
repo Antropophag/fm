@@ -34,17 +34,17 @@ try {
   await page.locator('[data-user-editor-close]').click();
   await context.close();
  }
- // The actual lifecycle module must stay quiet on ordinary pages, while UPDATE_WAITING still rejects readiness.
- for(const state of ['waiting','activated','auth-required']){
+ // CHECKLIST-SYNC-UPDATE-001: compatible updates stay usable; real incompatibility stays contextual.
+ for(const state of ['waiting','incompatible-waiting','activated','auth-required']){
   const context=await browser.newContext();
   await context.route('**/pilot/layout-notice-test',route=>route.fulfill({contentType:'text/html',body:'<body data-authenticated-user-id="73"><div class="fm2-shell"><main>Рабочая страница</main></div></body>'}));
   const page=await context.newPage();await page.goto(input.url+'/pilot/layout-notice-test');
   await page.evaluate(state=>{
-   window.fixtureWrites=0;window.fixtureWorkerCalls=[];window.fixtureListeners={};
-   const active={state:'activated',postMessage(message,ports){window.fixtureWorkerCalls.push(message.type);ports[0].postMessage(message.type==='FIELD_RUNTIME_INFO'?{protocol:3,generation:'a'.repeat(64)}:message.type==='FIELD_CHECK_ACTOR'?{ok:true,identity:{userId:73,epoch:0,tombstone:false}}:{ok:true});}};
-   const registration={active,waiting:state==='waiting'?{}:null};
+   window.fixtureWrites=0;window.fixtureOpens=0;window.fixtureWorkerCalls=[];window.fixtureWaitingCalls=[];window.fixtureListeners={};
+   const active={state:'activated',postMessage(message,ports){window.fixtureWorkerCalls.push(message.type);ports[0].postMessage(message.type==='FIELD_RUNTIME_INFO'?{protocol:state==='incompatible-waiting'?2:3,generation:'a'.repeat(64)}:message.type==='FIELD_CHECK_ACTOR'?{ok:true,identity:{userId:73,epoch:0,tombstone:false}}:{ok:true});}};
+   const registration={active,waiting:state.includes('waiting')?{postMessage(message){window.fixtureWaitingCalls.push(message.type);}}:null};
    Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{getRegistration:async()=>registration,register:async()=>registration,controller:active,addEventListener(type,fn){window.fixtureListeners[type]=fn;}}});
-   window.FMonitorFieldStore={open:async()=>{},deviceId:async()=>'device',actorState:async()=>({activeUserId:73,epoch:0,tombstonedAt:state==='auth-required'?1:null}),putActorState:async()=>{window.fixtureWrites++;},onActorChange(){},publicMessage:message=>message};
+   window.FMonitorFieldStore={open:async()=>{window.fixtureOpens++;},deviceId:async()=>'device',actorState:async()=>({activeUserId:73,epoch:0,tombstonedAt:state==='auth-required'?1:null}),putActorState:async()=>{window.fixtureWrites++;},onActorChange(){},publicMessage:message=>message};
   },state);
   await page.addScriptTag({path:new URL('../../app/YiiRuntime/Assets/field-offline-lifecycle.js',import.meta.url).pathname});
   const ready=await page.evaluate(()=>FMonitorFieldLifecycle.ready.then(()=>({ok:true}),e=>({ok:false,code:e.code})));
@@ -54,9 +54,11 @@ try {
    check(await page.locator('[data-field-refresh-notice]').count()===0,'INTENDED_RED no global offline update banner '+state);
    check(await page.locator('.fm2-shell').isVisible(),'ordinary work remains visible '+state);
   }
-  check(state==='waiting'?ready.code==='UPDATE_WAITING':state==='activated'?ready.ok:ready.code==='AUTH_REQUIRED','truthful lifecycle readiness '+state);
+  check(state==='incompatible-waiting'?ready.code==='UPDATE_WAITING':state==='auth-required'?ready.code==='AUTH_REQUIRED':ready.ok,'truthful lifecycle readiness '+state);
   check(await page.evaluate(()=>window.fixtureWrites)===0,'notice does not alter local data '+state);
-  if(state==='waiting')check(await page.evaluate(()=>window.fixtureWorkerCalls.length)===0,'waiting worker is not forcibly activated');
+  if(state.includes('waiting'))check(await page.evaluate(()=>window.fixtureWaitingCalls.length)===0,'waiting worker is not messaged or forcibly activated');
+  if(state==='waiting')check(await page.evaluate(()=>window.fixtureWorkerCalls.includes('FIELD_RUNTIME_INFO')),'compatible active worker is checked before readiness');
+  if(state==='incompatible-waiting')check(await page.evaluate(()=>window.fixtureOpens)===0,'incompatible active worker cannot open device store');
   await context.close();
  }
  if(failures.length)throw Error(failures.join('\n'));

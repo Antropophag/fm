@@ -7,7 +7,9 @@
     "docs/operations/checklist-sync-update-verification.json",
     "docs/operations/current-delivery-goal.md",
     "tests/Support/yii2_production_web_cutover_contract.php",
-    "tests/Runtime/yii2_production_web_cutover_001_test.php"
+    "tests/Runtime/yii2_production_web_cutover_001_test.php",
+    "tests/Yii2/admin_layout_browser.mjs",
+    "tests/Yii2/yii2_admin_layout_001_test.php"
   ],
   "acceptances": [
     {
@@ -32,6 +34,18 @@
       ],
       "gate3_expected": {
         "tests/Runtime/yii2_production_web_cutover_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "CHECKLIST-SYNC-UPDATE-001",
+      "acceptance_id": "A1-A4-admin-lifecycle",
+      "spec_path": "docs/operations/checklist-sync-update-20261221.md",
+      "seam": "Browser lifecycle readiness and contextual identity/compatibility errors without global notice, existing admin geometry/navigation unchanged",
+      "tests": [
+        "tests/Yii2/yii2_admin_layout_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/yii2_admin_layout_001_test.php": "INTENDED_RED"
       }
     }
   ],

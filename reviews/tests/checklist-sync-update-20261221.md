@@ -76,3 +76,37 @@ failures were correctly identified as an integration-profile setup issue.
 There is no scope expansion or new runtime behavior. The delta is approved for
 the executor/root to restore the approved implementation bytes and continue
 the final exact-source review flow. No full suite was run.
+
+---
+
+# CHECKLIST-SYNC-UPDATE-001 Gate 3 final test delta review
+
+Reviewer: Luna/low (independent)
+
+Candidate source: `35d3ec445fa5b00d79ec202ca20bf3fc046eb4be55ded883ddc54df6eaeba8e5`
+Snapshot: `/Users/antropophag/.local/share/fmonitor-2/delivery-harness/packages/20261221T155739Z-757d3e6004/snapshot`
+Snapshot `patch_sha256`: `533dafaca530d7e0e1a8ec956ecb485f88d505a051e89c06c3ea143a3bdd4b5f`
+
+## Verdict: APPROVED
+
+The admin-layout/browser correction addresses the complete first-CI failure
+inventory. It updates the stale expectation so a compatible active worker with
+a waiting replacement reaches readiness, while a protocol-incompatible active
+worker with a waiting replacement still rejects with `UPDATE_WAITING` before
+`Store.open()`. It also explicitly verifies that the waiting worker is never
+targeted, the active worker runtime handshake is required, and existing auth
+hide/notice plus geometry/navigation assertions remain in place.
+
+This is an additive oracle correction for the already-approved lifecycle
+contract and does not weaken safety or broaden production behavior. Together
+with the corrected cutover fingerprint oracle and the lifecycle matrix, the
+three mapped tests form a coherent readiness, compatibility, and publication
+boundary. The complete CI inventory contained exactly the two direct stale
+expectations recorded in `ci-first-failure-inventory.json`; verify and Quality
+Graph failures were derived consumers. The RED result against the temporarily
+restored baseline is therefore intended and attributable to the missing
+behavior, not fixture setup.
+
+No open test-review findings remain. CI status itself is outside this Gate 3
+decision and must be assessed separately after the exact candidate runs.
+No full local suite was run.
