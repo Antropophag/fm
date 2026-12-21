@@ -1,0 +1,41 @@
+{
+  "change": "construction-control-effective-number",
+  "planned_paths": [
+    "app/InspectionEvidence/MariaDbYiiChecklistRead.php",
+    "tests/Yii2/yii2_flexible_control_search_001_test.php",
+    "docs/operations/construction-control-effective-number-20261221.md",
+    "docs/operations/current-delivery-goal.md",
+    "docs/operations/construction-control-effective-number-verification.json"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "CONTROL-EFFECTIVE-NUMBER-001",
+      "acceptance_id": "effective-number-consumers",
+      "spec_path": "docs/operations/construction-control-effective-number-20261221.md",
+      "seam": "Authenticated Yii HTTP construction-control queue search and checklist GET",
+      "tests": [
+        "tests/Yii2/yii2_flexible_control_search_001_test.php"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "intent": "COMPACT_MAINTENANCE",
+    "issue": "Owner request 2026-12-21 effective factory number in construction control",
+    "change_kind": "BOUNDED_FIX",
+    "requirement_status": "CURRENT",
+    "semantic_change": "ESTABLISHED_BEHAVIOR_FIX",
+    "sensitivity": {
+      "classification": "ORDINARY",
+      "boundaries": [
+        "READ"
+      ],
+      "rationale": "Restore existing effective-number read contract; no command, permission, money, schema or data changes."
+    },
+    "executable_regression": "tests/Yii2/yii2_flexible_control_search_001_test.php",
+    "canonical_requirements": [
+      {
+        "path": "docs/operations/construction-control-effective-number-20261221.md"
+      }
+    ]
+  }
+}
