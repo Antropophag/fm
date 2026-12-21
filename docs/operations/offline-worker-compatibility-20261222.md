@@ -53,3 +53,19 @@ web cutover GREEN. Новый worker fingerprint a7477844 вычислен не�
 без замечаний; reviewer не автор. Для продолжения того же checklist-update
 исправления использована ранее разрешённая владельцем замена недоступного sol/low.
 Дополнительный gate-цикл отменён владельцем; full local suite не запускался.
+
+## Коррекция CI
+
+Run50906520911: полный terminal job/log inventory сохранён вне Git. Fast FAILED:
+два sql_ownership fingerprints на строках с UI token `update-required`, который
+общая regex распознаёт как SQL UPDATE. SQL не добавлялся. Token согласованно
+переименован в `refresh-required` в JS/CSS; checker и baseline не меняются.
+Derived verify FAILED. E2E, integration1/2, governance и unit остановлены после
+известного отказа для перехода к исправленному source; их статус CANCELLED,
+не GREEN. Во всех собранных logs REGRESSION_FAILURE отсутствует. Новый commit
+получает полный CI; старый запуск не используется как подтверждение приёмки.
+
+Focused correction: make architecture-check (8rules + HTTP qualification),
+worker regression, production web cutover и offline browser indicator GREEN.
+Новый fingerprint0cc45c95; baseline oracle воспроизведён. Независимый reviewer
+review_worker_compatibility повторно проверил только delta: APPROVED, findings0.

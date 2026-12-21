@@ -94,7 +94,7 @@
       ? `Доступно оффлайн: ${plural(total)}`
       : state === "error"
         ? "Подготовка не удалась"
-        : state === "update-required"
+        : state === "refresh-required"
           ? "Обновите ФМ2"
           : `Доступно оффлайн: ${completed} из ${total}`;
     const detail =
@@ -428,7 +428,7 @@
         updatedAt,
       );
     } catch (error) {
-      if (currentRunToken === runToken) summary(error.code === "WORKER_UPDATE_REQUIRED" ? "update-required" : "error", 0, 0, Store.publicMessage(error.message));
+      if (currentRunToken === runToken) summary(error.code === "WORKER_UPDATE_REQUIRED" ? "refresh-required" : "error", 0, 0, Store.publicMessage(error.message));
     } finally {
       if (activeAttempt?.runToken === runToken) {
         completedAttempt = activeAttempt;
