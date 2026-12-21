@@ -1,0 +1,46 @@
+{
+  "change": "checklist-sync-update-error",
+  "planned_paths": [
+    "app/YiiRuntime/Assets/field-offline-lifecycle.js",
+    "tests/Yii2/reliable_field_offline_worker_001_test.mjs",
+    "docs/operations/checklist-sync-update-20261221.md",
+    "docs/operations/checklist-sync-update-verification.json",
+    "docs/operations/current-delivery-goal.md"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "CHECKLIST-SYNC-UPDATE-001",
+      "acceptance_id": "A1-A4",
+      "spec_path": "docs/operations/checklist-sync-update-20261221.md",
+      "seam": "Production FMonitorFieldLifecycle.ready used by checklist open and preparation, active/waiting/installing compatibility and identity boundaries",
+      "tests": [
+        "tests/Yii2/reliable_field_offline_worker_001_test.mjs"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/reliable_field_offline_worker_001_test.mjs": "INTENDED_RED"
+      }
+    }
+  ],
+  "lifecycle": {
+    "intent": "COMPACT_MAINTENANCE",
+    "issue": "Owner incident 2026-12-21 checklist sync on fm.shlz.ru",
+    "change_kind": "BOUNDED_FIX",
+    "requirement_status": "CURRENT",
+    "semantic_change": "ESTABLISHED_BEHAVIOR_FIX",
+    "sensitivity": {
+      "classification": "SENSITIVE",
+      "boundaries": [
+        "offline-lifecycle",
+        "identity",
+        "local-data-durability"
+      ],
+      "rationale": "Restore availability with a compatible active worker while preserving compatibility before DB migration and exact actor confirmation."
+    },
+    "executable_regression": "tests/Yii2/reliable_field_offline_worker_001_test.mjs",
+    "canonical_requirements": [
+      {
+        "path": "docs/operations/checklist-sync-update-20261221.md"
+      }
+    ]
+  }
+}
