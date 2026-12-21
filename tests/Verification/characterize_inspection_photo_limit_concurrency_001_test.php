@@ -5,7 +5,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/bootstrap.php';
 
 /** CHARACTERIZE-INSPECTION-PHOTO-LIMIT-CONCURRENCY-001 v0.1, Gate 2 RED. */
-const CIPLC_SPEC_SHA256 = 'e9481cf5239c407c52383a91289c4d17779ef32b6dd3da82d1aff9a1c6dfd820';
+const CIPLC_SPEC_SHA256 = '5b0015f3951df7826c17d904a5a2b4a6b0cd59ee9da5fa556e265edfb2b1f538';
 const CIPLC_TIMEOUT_SECONDS = 15.0;
 const CIPLC_CONTROLLED_TIMEOUT_SECONDS = 3.0;
 
@@ -185,8 +185,8 @@ function ciplcRemoveTree(string $root): void
 function ciplcFixtures(): array
 {
     return [
-        'A'=>['bytes_base64'=>'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','mime'=>'image/png','size'=>68,'sha256'=>'431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460','operation_id'=>'0199a100-0000-4000-8000-00000000000a','filename'=>'contender-a.png','actor_id'=>'photo-limit-actor','device_time'=>'2026-08-31T10:00:00+03:00','server_time'=>'2026-08-31 07:00:01.000000','section'=>3,'base_revision'=>9],
-        'B'=>['bytes_base64'=>'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nS8AAAAASUVORK5CYII=','mime'=>'image/png','size'=>68,'sha256'=>'24d410d14e37401e8565fae033bea64e068e1e9207db8b9c5903c53dd163f1b6','operation_id'=>'0199a100-0000-4000-8000-00000000000b','filename'=>'contender-b.png','actor_id'=>'photo-limit-actor','device_time'=>'2026-08-31T10:00:00+03:00','server_time'=>'2026-08-31 07:00:01.000000','section'=>3,'base_revision'=>9],
+        'A'=>['bytes_base64'=>'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','mime'=>'image/png','size'=>68,'sha256'=>'431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460','operation_id'=>'0199a100-0000-4000-8000-00000000000a','filename'=>'contender-a.png','actor_id'=>'photo-limit-actor','device_time'=>'2026-08-31T10:00:00+03:00','server_time'=>'2026-08-31 07:00:01.000000','section'=>3,'base_revision'=>149],
+        'B'=>['bytes_base64'=>'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nS8AAAAASUVORK5CYII=','mime'=>'image/png','size'=>68,'sha256'=>'24d410d14e37401e8565fae033bea64e068e1e9207db8b9c5903c53dd163f1b6','operation_id'=>'0199a100-0000-4000-8000-00000000000b','filename'=>'contender-b.png','actor_id'=>'photo-limit-actor','device_time'=>'2026-08-31T10:00:00+03:00','server_time'=>'2026-08-31 07:00:01.000000','section'=>3,'base_revision'=>149],
     ];
 }
 
@@ -229,17 +229,17 @@ function ciplcAssertAudit(array $audit, string $token, array $fixtures): void
     assertSameValue(2, count(array_unique($connections)), 'Race connection IDs must be distinct');
     assertSameValue(['A','B'], $race['ready_contenders']??null, 'Both contenders must reach the barrier');
     assertSameValue(true, $race['barrier_released']??null, 'Parent must release one shared barrier');
-    assertSameValue(['revision'=>9,'active'=>9,'operation_rows'=>0,'photo_rows'=>9,'contender_blobs'=>0], $race['aggregate_before']??null, 'Owned SQL/blob audit must pin the exact pre-race aggregate');
+    assertSameValue(['revision'=>149,'active'=>149,'operation_rows'=>0,'photo_rows'=>149,'contender_blobs'=>0], $race['aggregate_before']??null, 'Owned SQL/blob audit must pin the exact pre-race aggregate');
     $results = $race['results']??[];
     assertSameValue(2, count($results), 'Race must audit two terminal results');
     $statuses = array_column($results,'status'); sort($statuses);
     assertSameValue(['accepted','rejected'], $statuses, 'Race must yield one accepted and one rejected result');
     $winner = ($results['A']['status']??null)==='accepted' ? 'A' : 'B';
     $loser = $winner==='A' ? 'B' : 'A';
-    assertSameValue(['status'=>'accepted','revision'=>10], $results[$winner]??null, 'Winner result must be exact');
+    assertSameValue(['status'=>'accepted','revision'=>150], $results[$winner]??null, 'Winner result must be exact');
     assertSameValue(['status'=>'rejected'], $results[$loser]??null, 'Loser result must be exact');
-    assertSameValue(['revision'=>10,'active'=>10,'operation_rows'=>1,'photo_rows'=>10,'contender_blobs'=>1,'operations_added'=>1,'photos_added'=>1,'blobs_added'=>1,'loser_mutations'=>0,'tenth_operation_id'=>$fixtures[$winner]['operation_id'],'tenth_sha256'=>$fixtures[$winner]['sha256'],'blob_sha256s'=>[$fixtures[$winner]['sha256']]], $race['aggregate_after']??null, 'Fresh projection and owned-state audit must prove exact aggregate mutation');
-    assertSameValue(['contender'=>$winner,'operation_id'=>'0199a100-0000-4000-8000-00000000000c','content_sha256'=>$fixtures[$winner]['sha256'],'status'=>'duplicate','revision'=>10,'active'=>10,'operation_rows'=>1,'photo_rows'=>10,'contender_blobs'=>1,'operations_added'=>0,'photos_added'=>0,'blobs_added'=>0], $audit['same_content']??null, 'Same accepted bytes with a new operation id must audit as duplicate with exact unchanged aggregate state');
+    assertSameValue(['revision'=>150,'active'=>150,'operation_rows'=>1,'photo_rows'=>150,'contender_blobs'=>1,'operations_added'=>1,'photos_added'=>1,'blobs_added'=>1,'loser_mutations'=>0,'tenth_operation_id'=>$fixtures[$winner]['operation_id'],'tenth_sha256'=>$fixtures[$winner]['sha256'],'blob_sha256s'=>[$fixtures[$winner]['sha256']]], $race['aggregate_after']??null, 'Fresh projection and owned-state audit must prove exact aggregate mutation');
+    assertSameValue(['contender'=>$winner,'operation_id'=>'0199a100-0000-4000-8000-00000000000c','content_sha256'=>$fixtures[$winner]['sha256'],'status'=>'duplicate','revision'=>150,'active'=>150,'operation_rows'=>1,'photo_rows'=>150,'contender_blobs'=>1,'operations_added'=>0,'photos_added'=>0,'blobs_added'=>0], $audit['same_content']??null, 'Same accepted bytes with a new operation id must audit as duplicate with exact unchanged aggregate state');
 }
 
 $root = dirname(__DIR__,2);
@@ -307,8 +307,8 @@ try {
         assertSameValue($beforeDb,ciplcTableState($db,$decoyTable),ucfirst($name).' run must preserve ambient SQL');
         assertSameValue($beforeArtifacts,ciplcArtifactState($artifactRoot),ucfirst($name).' run must preserve ambient storage');
     }
-    $expectedStdout = "PHOTO_LIMIT race accepted=1 rejected=1 revision=10 active=10 operations_added=1 photos_added=1 blobs_added=1 loser_mutations=0\n"
-        ."PHOTO_LIMIT same-content-at-cap duplicate revision=10 active=10 operations_added=0 photos_added=0 blobs_added=0\n"
+    $expectedStdout = "PHOTO_LIMIT race accepted=1 rejected=1 revision=150 active=150 operations_added=1 photos_added=1 blobs_added=1 loser_mutations=0\n"
+        ."PHOTO_LIMIT same-content-at-cap duplicate revision=150 active=150 operations_added=0 photos_added=0 blobs_added=0\n"
         ."CHARACTERIZATION_OK CHARACTERIZE-INSPECTION-PHOTO-LIMIT-CONCURRENCY-001\n";
     assertSameValue($expectedStdout,$runs['first']['stdout'],'First run must emit exact stable stdout');
     assertSameValue($runs['first']['stdout'],$runs['second']['stdout'],'Distinct-token stdout must be byte-identical');

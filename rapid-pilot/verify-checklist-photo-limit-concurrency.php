@@ -186,12 +186,12 @@ try {
     $db->query("INSERT INTO `{$prefix}fm2_installation_cases` VALUES(71,1701,'working')");
     $db->query("INSERT INTO `{$prefix}fm2_checklist_template_snapshots` VALUES(91,'photo-limit-v1','2026-08-01 00:00:00','{$templateHash}')");
     $db->query("INSERT INTO `{$prefix}fm2_checklist_template_associations` VALUES('operational_case','71','2026-08-02 00:00:00',91,'photo-limit-v1','{$templateHash}')");
-    $db->query("INSERT INTO `{$prefix}fm2_checklist_revisions` VALUES(71,9,'2026-08-31 07:00:00.000000')");
+    $db->query("INSERT INTO `{$prefix}fm2_checklist_revisions` VALUES(71,149,'2026-08-31 07:00:00.000000')");
     if (!mkdir($privateRoot . '/checklist', 0700)) {
         throw new RuntimeException('SETUP_FAILURE: photo-limit fixture blob directory cannot be created');
     }
     $photoInsert = $db->prepare("INSERT INTO `{$prefix}fm2_checklist_photos`(installation_case_id,section_id,upload_operation_id,sha256,mime_type,byte_size,original_name,storage_name,actor_user_id,device_time,server_received_at) VALUES(71,3,?,?,?,?,?,?,901,'2026-08-30T10:00:00+03:00','2026-08-30 07:00:00.000000')");
-    for ($i = 1; $i <= 9; $i++) {
+    for ($i = 1; $i <= 149; $i++) {
         $operationId = sprintf('10000000-0000-4000-8000-%012d', $i);
         $bytes = 'seed-photo-' . $i;
         $sha = hash('sha256', $bytes);
@@ -211,7 +211,7 @@ try {
         throw new RuntimeException('REGRESSION_FAILURE: controlled aggregate regression after mutation');
     }
 
-    $aggregateBefore = ['revision' => 9, 'active' => 9, 'operation_rows' => 0, 'photo_rows' => 9, 'contender_blobs' => 0];
+    $aggregateBefore = ['revision' => 149, 'active' => 149, 'operation_rows' => 0, 'photo_rows' => 149, 'contender_blobs' => 0];
     $db->close();
     $db = null;
     $deviceId = '20000000-0000-4000-8000-000000000001';
@@ -335,7 +335,7 @@ try {
     }
     sort($contenderBlobs);
     $photos = array_values(array_filter($projection['photos'], static fn(array $photo): bool => $photo['sectionId'] === 3));
-    $tenth = $photos[9] ?? [];
+    $tenth = $photos[149] ?? [];
     $loserMutation = 0;
     foreach ($projection['photos'] as $photo) {
         if (($photo['clientOperationId'] ?? null) === $fixtures[$loser]['operation_id'] || ($photo['sha256'] ?? null) === $fixtures[$loser]['sha256']) {
@@ -345,23 +345,23 @@ try {
     $aggregateAfter = [
         'revision' => $projection['revision'], 'active' => count($photos), 'operation_rows' => $operationRows,
         'photo_rows' => $photoRows, 'contender_blobs' => count($contenderBlobs),
-        'operations_added' => $operationRows, 'photos_added' => $photoRows - 9,
+        'operations_added' => $operationRows, 'photos_added' => $photoRows - 149,
         'blobs_added' => count($contenderBlobs), 'loser_mutations' => $loserMutation,
         'tenth_operation_id' => $tenth['clientOperationId'] ?? null, 'tenth_sha256' => $tenth['sha256'] ?? null,
         'blob_sha256s' => $contenderBlobs,
     ];
-    photoLimitAssert($rawResults[$winner] === ['status' => 'accepted', 'revision' => 10], 'winner result drifted');
+    photoLimitAssert($rawResults[$winner] === ['status' => 'accepted', 'revision' => 150], 'winner result drifted');
     photoLimitAssert(($rawResults[$loser]['status'] ?? null) === 'rejected', 'loser result drifted');
     $results = [
-        'A' => $winner === 'A' ? ['status' => 'accepted', 'revision' => 10] : ['status' => 'rejected'],
-        'B' => $winner === 'B' ? ['status' => 'accepted', 'revision' => 10] : ['status' => 'rejected'],
+        'A' => $winner === 'A' ? ['status' => 'accepted', 'revision' => 150] : ['status' => 'rejected'],
+        'B' => $winner === 'B' ? ['status' => 'accepted', 'revision' => 150] : ['status' => 'rejected'],
     ];
-    $expectedAggregate = ['revision' => 10, 'active' => 10, 'operation_rows' => 1, 'photo_rows' => 10, 'contender_blobs' => 1, 'operations_added' => 1, 'photos_added' => 1, 'blobs_added' => 1, 'loser_mutations' => 0, 'tenth_operation_id' => $fixtures[$winner]['operation_id'], 'tenth_sha256' => $fixtures[$winner]['sha256'], 'blob_sha256s' => [$fixtures[$winner]['sha256']]];
+    $expectedAggregate = ['revision' => 150, 'active' => 150, 'operation_rows' => 1, 'photo_rows' => 150, 'contender_blobs' => 1, 'operations_added' => 1, 'photos_added' => 1, 'blobs_added' => 1, 'loser_mutations' => 0, 'tenth_operation_id' => $fixtures[$winner]['operation_id'], 'tenth_sha256' => $fixtures[$winner]['sha256'], 'blob_sha256s' => [$fixtures[$winner]['sha256']]];
     photoLimitAssert($aggregateAfter === $expectedAggregate, 'race aggregate drifted');
 
     $sameOperation = [
         'clientOperationId' => '0199a100-0000-4000-8000-00000000000c', 'deviceInstallationId' => $deviceId,
-        'type' => 'photo_uploaded', 'deviceTime' => $fixtures[$winner]['device_time'], 'baseRevision' => 10,
+        'type' => 'photo_uploaded', 'deviceTime' => $fixtures[$winner]['device_time'], 'baseRevision' => 150,
         'sectionId' => 3, 'sha256' => $fixtures[$winner]['sha256'], 'mime' => $fixtures[$winner]['mime'],
         'size' => $fixtures[$winner]['size'], 'originalName' => $fixtures[$winner]['filename'],
     ];
@@ -378,7 +378,7 @@ try {
         'operations_added' => $sameOperations - $operationRows, 'photos_added' => $samePhotos - $photoRows,
         'blobs_added' => 0,
     ];
-    photoLimitAssert($sameResult === ['status' => 'duplicate', 'revision' => 10] && $sameProjection['revision'] === 10, 'same-content classification drifted');
+    photoLimitAssert($sameResult === ['status' => 'duplicate', 'revision' => 150] && $sameProjection['revision'] === 150, 'same-content classification drifted');
 
     $audit = [
         'protocol_version' => 1, 'run_token' => $token, 'fixtures' => $fixtures,
@@ -391,8 +391,8 @@ try {
         'same_content' => $sameContent,
     ];
     photoLimitWriteJson($auditFile, $audit);
-    echo "PHOTO_LIMIT race accepted=1 rejected=1 revision=10 active=10 operations_added=1 photos_added=1 blobs_added=1 loser_mutations=0\n";
-    echo "PHOTO_LIMIT same-content-at-cap duplicate revision=10 active=10 operations_added=0 photos_added=0 blobs_added=0\n";
+    echo "PHOTO_LIMIT race accepted=1 rejected=1 revision=150 active=150 operations_added=1 photos_added=1 blobs_added=1 loser_mutations=0\n";
+    echo "PHOTO_LIMIT same-content-at-cap duplicate revision=150 active=150 operations_added=0 photos_added=0 blobs_added=0\n";
     echo "CHARACTERIZATION_OK CHARACTERIZE-INSPECTION-PHOTO-LIMIT-CONCURRENCY-001\n";
 } catch (mysqli_sql_exception $exception) {
     $failure = 'SETUP_FAILURE: disposable verification database failed: ' . $exception->getMessage();

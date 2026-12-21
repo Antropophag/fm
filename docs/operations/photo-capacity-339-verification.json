@@ -26,7 +26,16 @@
     "Dockerfile",
     "deploy/runtime/Dockerfile",
     "tools/verification/Dockerfile.test",
-    ".github/actions/setup-runtime/action.yml"
+    ".github/actions/setup-runtime/action.yml",
+    "tests/Verification/registered_yii2_focused_bootstrap_001_test.py",
+    "tests/Yii2/reliable_field_offline_browser.cjs",
+    "tests/Yii2/reliable_field_offline_browser_001_test.php",
+    "rapid-pilot/verify-checklist-photo-limit-concurrency.php",
+    "tests/Verification/characterize_inspection_photo_limit_concurrency_001_test.php",
+    "specs/CHARACTERIZE-INSPECTION-PHOTO-LIMIT-CONCURRENCY-001.md",
+    "tests/Yii2/yii2_inspection_journey_001_test.php",
+    "tests/Runtime/yii2_production_web_cutover_001_test.php",
+    "tests/Support/yii2_production_web_cutover_contract.php"
   ],
   "acceptances": [
     {
