@@ -211,7 +211,8 @@ raise SystemExit(75)
             self.assertNotEqual("tools/delivery/run-in-profile", item["argv"][0],
                                 "generic integration command was promoted to heavy profile")
         policy = json.loads((ROOT / ".quality-graph/verification-policy.json").read_text())
-        self.assertEqual({'tests/Runtime/production_performance_session_001_test.php': 'browser',
+        self.assertEqual({'tests/InspectionEvidence/photo_capacity_thumbnail_001_test.php': 'integration',
+ 'tests/Runtime/production_performance_session_001_test.php': 'browser',
  'tests/Runtime/yii2_production_web_cutover_001_test.php': 'browser',
  'tests/Runtime/yii2_safe_error_correlation_001_test.php': 'integration',
  'tests/Yii2/object_general_photos_001_test.php': 'integration',

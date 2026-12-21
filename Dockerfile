@@ -20,7 +20,7 @@ RUN npm ci --no-audit --no-fund \
 FROM php:8.5-cli-bookworm
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc poppler-utils fontconfig socat curl unzip libjpeg62-turbo-dev libpng-dev libwebp-dev \
+    && apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc poppler-utils libvips-tools fontconfig util-linux socat curl unzip libjpeg62-turbo-dev libpng-dev libwebp-dev \
     && docker-php-ext-configure gd --with-jpeg --with-webp \
     && docker-php-ext-install -j"$(nproc)" gd mysqli pdo_mysql pcntl \
     && groupadd --gid 10001 fmonitor \

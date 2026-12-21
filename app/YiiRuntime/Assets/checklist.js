@@ -120,7 +120,7 @@
       ? (globalThis.FMonitorFieldStore?.publicMessage?.(message) || "Не удалось выполнить действие. Повторите попытку.")
       : "";
     function notify(message, error = false) {
-      toast.textContent = publicMessage(message);
+      toast.textContent = message?.startsWith("Не добавлено фото:") ? message : publicMessage(message);
       toast.hidden = false;
       toast.dataset.state = error ? "error" : "success";
       clearTimeout(notify.timer);
@@ -422,6 +422,10 @@
         }
         const img = document.createElement("img");
         img.alt = photo.originalName || "Фото";
+        img.loading = "lazy";
+        img.decoding = "async";
+        img.width = 256;
+        img.height = 192;
         img.src = photoUrl;
         img.addEventListener("error", () => {
           img.remove();
@@ -714,7 +718,8 @@
     function bindPhotoInputs(container, sectionId) {
       for (const input of container.querySelectorAll("[data-photo-input]"))
         input.addEventListener("change", async () => {
-          for (const file of input.files || [])
+          const files = [...(input.files || [])], errors = [];
+          for (const file of files)
             try {
               await sessionReady;
               const prepared = await globalThis.FMonitorField.preparePhoto(file);
@@ -730,8 +735,9 @@
                 prepared.blob,
               );
             } catch (error) {
-              notify(error.message, true);
+              errors.push(`${file.name || "Без названия"}: ${publicMessage(error.message) || "не удалось сохранить"}`);
             }
+          if (errors.length) notify(`Не добавлено фото: ${errors.length}. ${errors.join("; ")}`, true);
           input.value = "";
         });
     }
@@ -910,8 +916,12 @@
           link.rel = "noopener";
         }
         const img = document.createElement("img");
-        img.src = photo.previewUrl || photo.thumbnailUrl || photo.viewUrl || "";
         img.alt = photo.originalName || "Фото чек-листа";
+        img.loading = "lazy";
+        img.decoding = "async";
+        img.width = 256;
+        img.height = 192;
+        img.src = photo.previewUrl || photo.thumbnailUrl || photo.viewUrl || "";
         link.append(img);
         content.append(link);
       }

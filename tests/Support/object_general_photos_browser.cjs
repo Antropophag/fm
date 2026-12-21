@@ -39,11 +39,11 @@ async function until(p,predicate){let value;for(let n=0;n<240;n++){value=await r
   // Fill the general cap with distinct valid bytes, including one multi-file selection.
   await context.setOffline(true);
   const file=async(name,seed)=>({name,mimeType:'image/png',buffer:Buffer.from(await page.evaluate(seed=>{const cv=document.createElement('canvas');cv.width=4;cv.height=4;cv.getContext('2d').fillStyle=`rgb(${seed},70,90)`;cv.getContext('2d').fillRect(0,0,4,4);return cv.toDataURL('image/png').split(',')[1];},seed),'base64')});
-  const files=[];for(let n=0;n<11;n++)files.push(await file('general-cap-'+n+'.png',30+n));assert.equal(new Set(files.map(x=>require('node:crypto').createHash('sha256').update(x.buffer).digest('hex'))).size,11,'cap uses distinct hashes');
+  const files=[];for(let n=0;n<151;n++)files.push(await file('general-cap-'+n+'.png',30+n));assert.equal(new Set(files.map(x=>require('node:crypto').createHash('sha256').update(x.buffer).digest('hex'))).size,151,'cap uses distinct hashes');
   await general.locator('[data-photo-input][multiple]').setInputFiles(files.slice(0,2));await until(page,s=>s.blobs.length===2);
-  for(let n=2;n<10;n++){await general.locator('[data-photo-input][multiple]').setInputFiles(files[n]);await until(page,s=>s.blobs.length===n+1);}
-  await general.locator('[data-photo-input][multiple]').setInputFiles(files[10]);
-  await page.locator('[data-toast][data-state="error"]:visible').waitFor();assert.equal((await rows(page)).blobs.length,10,'general cap prevents eleventh reserved photo');assert.equal(await general.locator('[data-unsaved-photo]').count(),0,'general cap is not storage failure');
+  await general.locator('[data-photo-input][multiple]').setInputFiles(files.slice(2,150));await until(page,s=>s.blobs.length===150);
+  await general.locator('[data-photo-input][multiple]').setInputFiles(files[150]);
+  await page.locator('[data-toast][data-state="error"]:visible').waitFor();assert.equal((await rows(page)).blobs.length,150,'general cap prevents 151st reserved photo');assert.equal(await general.locator('[data-unsaved-photo]').count(),0,'general cap is not storage failure');
   const discardId=(await rows(page)).operations.find(o=>o.originalName==='general-cap-0.png').clientOperationId;
   const guardedDiscard=async(id,kind,depth=0)=>page.evaluate(async({id,kind,depth})=>{
    const store=FMonitorFieldStore,device=await store.deviceId(),state=await store.actorState(device),actor={deviceInstallationId:device,activeUserId:state.activeUserId,epoch:state.epoch};
@@ -61,8 +61,8 @@ async function until(p,predicate){let value;for(let n=0;n<240;n++){value=await r
    assert.deepEqual(await rows(page),prior,`${kind} depth ${depth} rejection preserves every row and byte`);
   }
 
-  await general.locator(`[data-field-photo-discard][data-operation-id="${discardId}"]`).click();assert.equal((await rows(page)).blobs.length,10,'general discard waits for confirmation');await page.locator('dialog[open] [data-confirm]').click();await until(page,s=>s.operations.some(o=>o.clientOperationId===discardId&&o.status==='discarded'));
-  const afterDiscard=await rows(page);assert.equal(afterDiscard.blobs.length,9,'GENERAL_DISCARD_CONTRACT deleting one general photo preserves every unrelated blob');
+  await general.locator(`[data-field-photo-discard][data-operation-id="${discardId}"]`).click();assert.equal((await rows(page)).blobs.length,150,'general discard waits for confirmation');await page.locator('dialog[open] [data-confirm]').click();await until(page,s=>s.operations.some(o=>o.clientOperationId===discardId&&o.status==='discarded'));
+  const afterDiscard=await rows(page);assert.equal(afterDiscard.blobs.length,149,'GENERAL_DISCARD_CONTRACT deleting one general photo preserves every unrelated blob');
   const removed=prior.operations.find(o=>o.clientOperationId===discardId);
   const expected=structuredClone(prior);
   expected.blobs=expected.blobs.filter(b=>b.id!==removed.id);
@@ -75,10 +75,10 @@ async function until(p,predicate){let value;for(let n=0;n<240;n++){value=await r
   const next=afterDiscard.operations.find(o=>o.originalName==='general-cap-1.png');assert.equal(next.localPredecessorId,null,'removed first general photo splices serialization chain');
   for(const depth of [0,1,3]){const before=await rows(page);assert(await guardedDiscard(next.clientOperationId,'wire',depth),`GENERAL_DISCARD_CONTRACT frozen wire depth ${depth} rejects discard`);assert.deepEqual(await rows(page),before,`frozen wire depth ${depth} preserves all facts and bytes`);}
 
-  await general.locator('[data-photo-input][multiple]').setInputFiles(files[10]);await until(page,s=>s.blobs.length===10);
+  await general.locator('[data-photo-input][multiple]').setInputFiles(files[150]);await until(page,s=>s.blobs.length===150);
   const section=page.locator('[data-check-section="1"]');if(await section.locator('.fm2-section-toggle').getAttribute('aria-expanded')==='false')await section.locator('.fm2-section-toggle').click();
   await section.locator('[data-photo-input]').last().setInputFiles({name:'separate-section.png',mimeType:'image/png',buffer:files[1].buffer});
-  await until(page,s=>s.blobs.length===11);assert.equal(await section.locator('[data-photo-key]').count(),1,'general cap does not consume section capacity');
+  await until(page,s=>s.blobs.length===151);assert.equal(await section.locator('[data-photo-key]').count(),1,'general cap does not consume section capacity');
   // A real attempted upload may no longer be discarded as an unattempted photo.
   await page.route('**/checklist/photos',r=>r.abort('connectionreset'));await context.setOffline(false);
   const attempted=await until(page,s=>s.operations.some(o=>o.sectionId===0&&o.type==='photo_uploaded'&&o.status!=='accepted'&&o.attempted));await context.setOffline(true);

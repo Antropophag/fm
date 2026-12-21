@@ -6,8 +6,8 @@ namespace FMonitor2\InspectionEvidence;
 final class InspectionPhotoThumbnail
 {
     private const MAX_SIDE = 640;
-    private const MAX_PIXELS = 40_000_000;
-    private const RENDERER = 'gd-640-jpeg82-orientation-v2';
+    private const MAX_PIXELS = 64_000_000;
+    private const RENDERER = 'vips-640-orientation-v3';
 
     /** @return array{bytes:string,mime:string,width:int,height:int} */
     public function render(string $sourcePath, string $sourceSha256, string $cacheRoot): array
@@ -18,6 +18,7 @@ final class InspectionPhotoThumbnail
         if ($sourcePath === '' || is_link($sourcePath) || !is_file($sourcePath)) {
             throw new \RuntimeException('Invalid photo source.');
         }
+        if (filesize($sourcePath) > 40 * 1024 * 1024) throw new \RuntimeException('Photo source exceeds upload bounds.');
         $source = file_get_contents($sourcePath);
         if (!is_string($source) || !hash_equals($sourceSha256, hash('sha256', $source))) {
             throw new \RuntimeException('Invalid photo source digest.');
@@ -37,7 +38,6 @@ final class InspectionPhotoThumbnail
         $scale = min(1.0, self::MAX_SIDE / max($width, $height));
         $targetWidth = max(1, (int) round($width * $scale));
         $targetHeight = max(1, (int) round($height * $scale));
-        $this->guardMemory($width, $height, $targetWidth, $targetHeight);
         $key = hash('sha256', self::RENDERER . "\0" . $sourceSha256 . "\0" . $info['mime']);
         $directory = rtrim($cacheRoot, '/') . '/checklist-thumbnails';
         $path = $directory . '/' . $key . '.bin';
@@ -46,6 +46,18 @@ final class InspectionPhotoThumbnail
         $displayHeight = $orientation >= 5 ? $targetWidth : $targetHeight;
         $cached = $this->cached($path, $metaPath, $displayWidth, $displayHeight);
         if ($cached !== null) return $cached;
+
+        // Large rasters are decoded by the bounded libvips worker; GD remains
+        // deliberately capped by guardMemory for ordinary inputs.
+        $estimated = $width * $height * 5 + $targetWidth * $targetHeight * 8 + 8 * 1024 * 1024;
+        if ($estimated > 96 * 1024 * 1024) {
+            $large = $this->renderLarge($source, $info['mime'], $targetWidth, $targetHeight, $orientation, $cacheRoot);
+            $this->publish($directory, $path, $large['bytes']);
+            $meta = json_encode(['mime' => $large['mime'], 'width' => $large['width'], 'height' => $large['height']], JSON_THROW_ON_ERROR);
+            $this->publish($directory, $metaPath, $meta);
+            return $large;
+        }
+        $this->guardMemory($width, $height, $targetWidth, $targetHeight);
 
         $image = @imagecreatefromstring($source);
         if (!$image instanceof \GdImage) throw new \RuntimeException('Invalid photo raster.');
@@ -82,6 +94,41 @@ final class InspectionPhotoThumbnail
         return ['bytes' => $bytes, 'mime' => $info['mime'], 'width' => $displayWidth, 'height' => $displayHeight];
     }
 
+    private function renderLarge(string $source, string $mime, int $width, int $height, int $orientation, string $cacheRoot): array
+    {
+        $dir = sys_get_temp_dir() . '/fm2-vips-' . bin2hex(random_bytes(8));
+        if (!mkdir($dir, 0700, true)) throw new \RuntimeException('Thumbnail renderer unavailable.');
+        $input = $dir . '/input'; $output = $dir . '/output.png'; $proc = null; $lock = null;
+        try {
+            if (file_put_contents($input, $source, LOCK_EX) !== strlen($source)) throw new \RuntimeException('Thumbnail renderer unavailable.');
+            $lockPath = rtrim($cacheRoot, '/') . '/.vips.lock';
+            if (is_link($cacheRoot) || is_link($lockPath)) throw new \RuntimeException('Thumbnail renderer unavailable.');
+            if (!is_dir($cacheRoot) && !@mkdir($cacheRoot, 0700, true) && !is_dir($cacheRoot)) throw new \RuntimeException('Thumbnail renderer unavailable.');
+            $lock = fopen($lockPath, 'c'); if (is_resource($lock)) @chmod($lockPath,0600);
+            if (!is_resource($lock) || !flock($lock, LOCK_EX | LOCK_NB)) throw new \RuntimeException('Thumbnail renderer busy.');
+            if (!is_executable('/usr/bin/vips') || !is_executable('/usr/bin/prlimit')) throw new \RuntimeException('Thumbnail renderer unavailable.');
+            $proc = proc_open(['/usr/bin/prlimit','--as=805306368','--cpu=10','--fsize=8388608','--','/usr/bin/vips','thumbnail',$input,$output,'640','--size','down','--no-rotate','--vips-concurrency=1','--vips-cache-max=0'], [1=>['file', $dir.'/stdout', 'w'],2=>['file', $dir.'/stderr', 'w']], $pipes);
+            if (!is_resource($proc)) throw new \RuntimeException('Thumbnail renderer unavailable.');
+            $started=microtime(true); do { $status=proc_get_status($proc); if(!$status['running']) break; usleep(10000); } while(microtime(true)-$started<15);
+            if (($status['running']??false)===true) { proc_terminate($proc, 9); $status=proc_get_status($proc); }
+            $code = $status['exitcode'] ?? proc_close($proc); proc_close($proc);
+            flock($lock, LOCK_UN); fclose($lock); $lock=null; $proc=null;
+            $bytes = $code === 0 ? file_get_contents($output) : false;
+            $size = is_string($bytes) ? @getimagesizefromstring($bytes) : false;
+            if (!is_string($bytes) || $bytes === '' || !is_array($size)) throw new \RuntimeException($code === 124 ? 'Thumbnail renderer busy.' : 'Invalid photo raster.');
+            if (!is_array($size)||(int)$size[0]!==$width||(int)$size[1]!==$height) throw new \RuntimeException('Thumbnail geometry mismatch.');
+            $small=@imagecreatefromstring($bytes); if(!$small instanceof \GdImage) throw new \RuntimeException('Thumbnail encode failed.');
+            $small=$this->orient($small,$orientation);
+            if ($mime !== 'image/jpeg') { imagealphablending($small, false); imagesavealpha($small, true); }
+            ob_start(); $ok=$mime==='image/jpeg'?imagejpeg($small,null,82):($mime==='image/png'?imagepng($small,null,6):imagewebp($small,null,82)); $converted=ob_get_clean();
+                if(!$ok||!is_string($converted)||$converted==='') throw new \RuntimeException('Thumbnail encode failed.'); $bytes=$converted; $size=@getimagesizefromstring($bytes);
+
+            $expectedW=$orientation>=5?$height:$width; $expectedH=$orientation>=5?$width:$height; $scale=min(1,640/max($expectedW,$expectedH)); $expectedW=max(1,(int)round($expectedW*$scale)); $expectedH=max(1,(int)round($expectedH*$scale));
+            if(!is_array($size)||(int)$size[0]!==$expectedW||(int)$size[1]!==$expectedH) throw new \RuntimeException('Thumbnail geometry mismatch.');
+            return ['bytes'=>$bytes,'mime'=>$mime,'width'=>(int)$size[0],'height'=>(int)$size[1]];
+        } finally { if(is_resource($proc)){@proc_terminate($proc,9);@proc_close($proc);} if(is_resource($lock)){@flock($lock,LOCK_UN);@fclose($lock);} foreach (glob($dir.'/*') ?: [] as $file) @unlink($file); @rmdir($dir); }
+    }
+
     /** @return array{bytes:string,mime:string,width:int,height:int}|null */
     private function cached(string $path, string $metaPath, int $width, int $height): ?array
     {
@@ -99,7 +146,7 @@ final class InspectionPhotoThumbnail
 
     private function publish(string $directory, string $path, string $bytes): void
     {
-        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) throw new \RuntimeException('Thumbnail cache unavailable.');
+        if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) throw new \RuntimeException('Thumbnail cache unavailable.');
         if (is_link($directory) || is_link($path)) throw new \RuntimeException('Unsafe thumbnail cache.');
         $temporary = $directory . '/.' . basename($path) . '.' . bin2hex(random_bytes(8));
         try {

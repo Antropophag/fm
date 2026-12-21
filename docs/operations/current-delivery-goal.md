@@ -1,3 +1,15 @@
+# Поставка фото64Мп /150 —21.12.2026
+
+Владелец явно поручил merge PR340 и production deploy через корпоративный GitLab. Root выполняет интеграцию и штатный MR/pipeline с backup, проверкой exact source/images и health. Проверка физического телефона не является дополнительным гейтом. Разрешение на merge/deploy заменяет прежнюю planning-only границу ниже; архив оригиналов не переносить, импортированные фото и данные чеклистов не изменять. Конфликт с PR341 разрешается сохранением обеих записей; код обоих проверенных изменений сохраняется.
+
+---
+
+# Фото 64 Мп / 150 на раздел — issue339, 21.12.2026
+
+Владелец поручил реализовать https://github.com/Antropophag/fm/issues/339 в отдельном delivery worktree. Контракт PHOTO-CAPACITY-001, compact correction существующей загрузки/галереи; root задаёт контракт и тесты, отдельный исполнитель и независимый reviewer используют **gpt-5.6-luna/low** по явному разрешению владельца вместо sol/low. До реализации — измерение ресурсов декодирования. Независимые reviews по planner; bounded local checks, full matrix только exact-source CI. Навигационный checkout read-only. Merge/deploy не запрошены. Оригиналы остаются локально, импортированные фото и данные чеклистов не изменяются. Подробности: [delivery record](photo-capacity-339.md).
+
+---
+
 # Актуальный заводской номер в стройконтроле —21.12.2026
 
 Owner поручил перевести чтение на effective значение интеграции. Bounded READ fix: root regression/implementation, независимый Luna/low review разрешён владельцем. [Контракт и маршрут](construction-control-effective-number-20261221.md). Focused local + exact-source CI; merge/deploy не запрошены.

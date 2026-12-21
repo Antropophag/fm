@@ -283,6 +283,7 @@ db	php	tests/Yii2/password_recovery_001_test.php	integration
 db	php	tests/Yii2/password_recovery_delivery_safety_001_test.php	integration
 db	php	tests/Yii2/password_recovery_edges_001_test.php	integration
 db	php	tests/Yii2/password_recovery_integrity_001_test.php	integration
+db	php	tests/Yii2/photo_capacity_001_test.php	integration
 db	php	tests/Yii2/production_performance_assets_001_test.php	integration
 db	php	tests/Yii2/production_performance_concurrency_001_test.php	integration
 db	php	tests/Yii2/production_performance_reads_001_test.php	integration
@@ -433,6 +434,7 @@ e2e	php	tests/Yii2/excel_publication_browser_001_test.php	e2e
 e2e	php	tests/Yii2/object_general_photos_browser_001_test.php	e2e
 e2e	php	tests/Yii2/offline_indicator_001_test.php	e2e
 e2e	php	tests/Yii2/otiz_calculation_loading_001_test.php	e2e
+e2e	php	tests/Yii2/photo_capacity_browser_001_test.php	e2e
 e2e	php	tests/Yii2/production_performance_browser_001_test.php	e2e
 e2e	php	tests/Yii2/reliable_field_offline_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_address_register_browser_001_test.php	e2e
@@ -507,6 +509,7 @@ unit	python3	tests/Deployment/yii2_local_data_bootstrap_001_test.py	unit
 unit	python3	tests/Deployment/yii2_local_integration_config_001_test.py	unit
 unit	python3	tests/Deployment/yii2_workforce_sync_package_001_test.py	unit
 unit	php	tests/IdentityAccess/erp_factory_number_permission_001_test.php	unit
+unit	php	tests/InspectionEvidence/photo_capacity_thumbnail_001_test.php	unit
 unit	php	tests/InspectionEvidence/production_performance_thumbnail_001_test.php	unit
 unit	php	tests/InspectionEvidence/production_performance_thumbnail_orientation_001_test.php	unit
 unit	php	tests/InstallationProcess/assignment_order_document_templates_001_test.php	integration

@@ -48,8 +48,8 @@ try{
  InspectionFixture::result($f->send($photo(0,$revision,$sequence++,$png),$readerCsrf,$reader,$png),403,'rejected');
  // A separate bucket permits the same bytes in a real section.
  InspectionFixture::result($f->send($photo(1,$revision,$sequence++,$png),$csrf,bytes:$png),200,'accepted');$revision++;
- for($n=1;$n<10;$n++){$bytes=InspectionFixture::png(21+$n);InspectionFixture::result($f->send($photo(0,$revision,$sequence++,$bytes),$csrf,bytes:$bytes),200,'accepted');$revision++;}
- $extra=InspectionFixture::png(101);$cap=InspectionFixture::result($f->send($photo(0,$revision,$sequence++,$extra),$csrf,bytes:$extra),422,'rejected');assertSameValue('PHOTO_LIMIT_REACHED',$cap['reasonCode'],'separate ten-photo general cap');
+ for($n=1;$n<150;$n++){$bytes=InspectionFixture::png(21+$n);InspectionFixture::result($f->send($photo(0,$revision,$sequence++,$bytes),$csrf,bytes:$bytes),200,'accepted');$revision++;}
+ $extra=InspectionFixture::png(211);$cap=InspectionFixture::result($f->send($photo(0,$revision,$sequence++,$extra),$csrf,bytes:$extra),422,'rejected');assertSameValue('PHOTO_LIMIT_REACHED',$cap['reasonCode'],'separate150-photo general cap');
  // General photos never supply the photo required by section2.
  foreach([37,38,39,40,41]as$item){$op=array_replace(InspectionFixture::operation($sequence++,$revision,$item),['sectionId'=>2]);InspectionFixture::result($f->send($op,$csrf),200,'accepted');$revision++;}
  $complete=array_replace(InspectionFixture::operation($sequence++,$revision),['type'=>'section_completed','sectionId'=>2]);unset($complete['itemId'],$complete['installerTabIds']);$before=$h->facts();InspectionFixture::result($f->send($complete,$csrf),422,'rejected');assertSameValue($before,$h->facts(),'general photo cannot complete section2');
@@ -60,11 +60,11 @@ try{
  $before=$h->facts();$again=array_replace($revoke,['clientOperationId'=>InspectionFixture::operation($sequence++)['clientOperationId'],'baseRevision'=>$revision]);InspectionFixture::result($f->send($again,$csrf),422,'rejected');$foreignRevoke=array_replace($revoke,['clientOperationId'=>InspectionFixture::operation($sequence++)['clientOperationId']]);$denied=InspectionFixture::result($sendTo(5000,$foreignRevoke,$csrf),403,'rejected');assertSameValue('ACCESS_DENIED',$denied['reasonCode'],'fresh foreign revoke respects assignment boundary');
  $changedRevoke=array_replace($revoke,['reason'=>'Другая причина']);$conflict=InspectionFixture::result($f->send($changedRevoke,$csrf),409,'conflict');assertSameValue('OPERATION_PAYLOAD_CONFLICT',$conflict['reasonCode'],'authorized accepted revoke ID cannot change payload');assertSameValue($before,$h->facts(),'already-revoked and cross-object revoke append nothing');
  $revokeRows=array_values(array_filter($h->rows('fm2_checklist_operations'),fn($r)=>$r['operation_type']==='photo_revoked'));
- assertSameValue([$revoke['clientOperationId'],$revoke['deviceInstallationId'],'73',$revoke['deviceTime'],'0','17'],[$revokeRows[0]['client_operation_id'],$revokeRows[0]['device_installation_id'],(string)$revokeRows[0]['actor_user_id'],$revokeRows[0]['device_time'],(string)$revokeRows[0]['section_id'],(string)$revokeRows[0]['accepted_revision']],'revoke immutable audit identity');
+ assertSameValue([$revoke['clientOperationId'],$revoke['deviceInstallationId'],'73',$revoke['deviceTime'],'0','157'],[$revokeRows[0]['client_operation_id'],$revokeRows[0]['device_installation_id'],(string)$revokeRows[0]['actor_user_id'],$revokeRows[0]['device_time'],(string)$revokeRows[0]['section_id'],(string)$revokeRows[0]['accepted_revision']],'revoke immutable audit identity');
  assertSameValue(['photoId'=>$saved['id'],'reason'=>'Ошибочный общий снимок'],json_decode($revokeRows[0]['payload_json'],true),'revoke reason and target preserved');
 
- $rows=array_values(array_filter($h->rows('fm2_checklist_photos'),fn($r)=>(int)$r['installation_case_id']===6101));assertSameValue(11,count($rows),'original upload rows preserved');assertSameValue(1,count(array_filter($rows,fn($r)=>$r['revoked_at']!==null)),'one explicit revocation');
- $operations=array_values(array_filter($h->rows('fm2_checklist_operations'),fn($r)=>(int)$r['installation_case_id']===6101));assertSameValue(17,count($operations),'11 uploads +5 item facts +1 revoke, no rejected/replay facts');
+ $rows=array_values(array_filter($h->rows('fm2_checklist_photos'),fn($r)=>(int)$r['installation_case_id']===6101));assertSameValue(151,count($rows),'original upload rows preserved');assertSameValue(1,count(array_filter($rows,fn($r)=>$r['revoked_at']!==null)),'one explicit revocation');
+ $operations=array_values(array_filter($h->rows('fm2_checklist_operations'),fn($r)=>(int)$r['installation_case_id']===6101));assertSameValue(157,count($operations),'151 uploads +5 item facts +1 revoke, no rejected/replay facts');
  assertSameValue(1,count(array_filter($operations,fn($r)=>$r['operation_type']==='photo_revoked'&&(int)$r['section_id']===0)),'general revoke history retained');
  echo "PASS: OBJECT-GENERAL-PHOTOS-001 A1-A3 HTTP\n";
 }finally{if($fixture)$fixture->close();}

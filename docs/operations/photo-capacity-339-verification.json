@@ -1,0 +1,78 @@
+{
+  "change": "photo-capacity-339",
+  "planned_paths": [
+    "app/InspectionEvidence/MariaDbYiiChecklistPhoto.php",
+    "app/InspectionEvidence/InspectionPhotoThumbnail.php",
+    "app/YiiRuntime/Assets/field-offline-photo.js",
+    "app/YiiRuntime/Assets/field-offline-store.js",
+    "app/YiiRuntime/Assets/field-offline.js",
+    "app/YiiRuntime/Assets/checklist.js",
+    "app/YiiRuntime/Controllers/ChecklistController.php",
+    "tests/Yii2/photo_capacity_001_test.php",
+    "tests/InspectionEvidence/photo_capacity_thumbnail_001_test.php",
+    "tests/Support/photo_capacity_browser.cjs",
+    "tests/Yii2/photo_capacity_browser_001_test.php",
+    "tests/Yii2/object_general_photos_001_test.php",
+    "tests/Support/object_general_photos_browser.cjs",
+    "tests/Yii2/reliable_field_offline_001_test.php",
+    "tools/verification/suites.tsv",
+    "tests/Support/PhotoCapacityImages.php",
+    "tests/Yii2/reliable_field_offline_recovery_001_test.mjs",
+    ".quality-graph/verification-policy.json",
+    "tools/delivery/Dockerfile.runtime.in",
+    "tools/delivery/Dockerfile.test.in",
+    "tools/delivery/Dockerfile.pilot.in",
+    "tools/delivery/Dockerfile.focused-checks",
+    "Dockerfile",
+    "deploy/runtime/Dockerfile",
+    "tools/verification/Dockerfile.test",
+    ".github/actions/setup-runtime/action.yml",
+    "tests/Verification/registered_yii2_focused_bootstrap_001_test.py",
+    "tests/Yii2/reliable_field_offline_browser.cjs",
+    "tests/Yii2/reliable_field_offline_browser_001_test.php",
+    "rapid-pilot/verify-checklist-photo-limit-concurrency.php",
+    "tests/Verification/characterize_inspection_photo_limit_concurrency_001_test.php",
+    "specs/CHARACTERIZE-INSPECTION-PHOTO-LIMIT-CONCURRENCY-001.md",
+    "tests/Yii2/yii2_inspection_journey_001_test.php",
+    "tests/Runtime/yii2_production_web_cutover_001_test.php",
+    "tests/Support/yii2_production_web_cutover_contract.php"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "PHOTO-CAPACITY-001",
+      "acceptance_id": "A1-A2",
+      "spec_path": "specs/PHOTO-CAPACITY-001.md",
+      "seam": "Public authenticated photo HTTP and independent concurrent requests",
+      "tests": [
+        "tests/Yii2/photo_capacity_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/photo_capacity_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "PHOTO-CAPACITY-001",
+      "acceptance_id": "A3-A5",
+      "spec_path": "specs/PHOTO-CAPACITY-001.md",
+      "seam": "Real browser file picker, IndexedDB enqueue/replay and gallery",
+      "tests": [
+        "tests/Yii2/photo_capacity_browser_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/photo_capacity_browser_001_test.php": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "PHOTO-CAPACITY-001",
+      "acceptance_id": "A4",
+      "spec_path": "specs/PHOTO-CAPACITY-001.md",
+      "seam": "Public thumbnail render, header guard, EXIF and bounded resource concurrency",
+      "tests": [
+        "tests/InspectionEvidence/photo_capacity_thumbnail_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/InspectionEvidence/photo_capacity_thumbnail_001_test.php": "INTENDED_RED"
+      }
+    }
+  ]
+}
