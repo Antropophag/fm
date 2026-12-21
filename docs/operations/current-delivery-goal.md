@@ -1,3 +1,9 @@
+# Фото 64 Мп / 150 на раздел — issue339, 21.12.2026
+
+Владелец поручил реализовать https://github.com/Antropophag/fm/issues/339 в отдельном delivery worktree. Контракт PHOTO-CAPACITY-001, compact correction существующей загрузки/галереи; root задаёт контракт и тесты, отдельный исполнитель и независимый reviewer используют **gpt-5.6-luna/low** по явному разрешению владельца вместо sol/low. До реализации — измерение ресурсов декодирования. Независимые reviews по planner; bounded local checks, full matrix только exact-source CI. Навигационный checkout read-only. Merge/deploy не запрошены. Оригиналы остаются локально, импортированные фото и данные чеклистов не изменяются. Подробности: [delivery record](photo-capacity-339.md).
+
+---
+
 # ФИО автора расчёта ОТиЗ — 21.12.2026
 
 Owner поручил короткое исправление и явно отменил дополнительные гейты/агентов: root regression/implementation, draft PR → зелёный CI → GitHub merge → GitLab production deploy. [Запись](otiz-author-name-20261221.md).

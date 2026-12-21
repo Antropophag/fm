@@ -292,13 +292,13 @@
       if (type === "photo_uploaded") {
         const sectionId = Number(payload.sectionId);
         const server = new Set((currentProjection?.photos || []).filter((photo) => !photo.revoked && Number(photo.sectionId) === sectionId).map((photo) => photo.clientOperationId || `server:${photo.id}`));
-        let reserved = server.size;
+        const reservedIds = new Set(server);
         for (const row of rows) {
           if (row.type !== "photo_uploaded" || Number(row.sectionId) !== sectionId || ["accepted", "discarded", "superseded", "rejected", "conflict"].includes(row.status)) continue;
-          reserved++;
+          reservedIds.add(row.clientOperationId || row.id);
         }
-        if (reserved >= 10) {
-          const error = new Error("Можно сохранить не больше 10 фотографий");
+        if (reservedIds.size >= 150) {
+          const error = new Error("Можно сохранить не больше 150 фотографий");
           error.code = "PHOTO_LIMIT_REACHED";
           throw error;
         }
