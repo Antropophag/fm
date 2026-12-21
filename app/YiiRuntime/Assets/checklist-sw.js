@@ -70,6 +70,7 @@ self.addEventListener("message", (event) => {
     event.ports?.[0]?.postMessage({
       protocol: 3,
       generation: BUILD_GENERATION,
+      capabilities: ["managed-field-cache-v1"],
     });
     return;
   }

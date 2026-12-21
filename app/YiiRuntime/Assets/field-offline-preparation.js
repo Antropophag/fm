@@ -94,7 +94,9 @@
       ? `Доступно оффлайн: ${plural(total)}`
       : state === "error"
         ? "Подготовка не удалась"
-        : `Доступно оффлайн: ${completed} из ${total}`;
+        : state === "refresh-required"
+          ? "Обновите ФМ2"
+          : `Доступно оффлайн: ${completed} из ${total}`;
     const detail =
       message ||
       (state === "ready"
@@ -139,6 +141,11 @@
       !/^[a-f0-9]{64}$/.test(value.generation)
     )
       throw Error("Обновление для работы без сети ещё не готово.");
+    if (!Array.isArray(value.capabilities) || !value.capabilities.includes("managed-field-cache-v1")) {
+      const error = Error("Закройте все вкладки и окна приложения ФМ2, затем откройте портал при наличии связи. Сохранённые действия и фото не удаляйте.");
+      error.code = "WORKER_UPDATE_REQUIRED";
+      throw error;
+    }
     return value;
   }
   function isCurrent(runToken, descriptor = null) {
@@ -421,7 +428,7 @@
         updatedAt,
       );
     } catch (error) {
-      if (currentRunToken === runToken) summary("error", 0, 0, Store.publicMessage(error.message));
+      if (currentRunToken === runToken) summary(error.code === "WORKER_UPDATE_REQUIRED" ? "refresh-required" : "error", 0, 0, Store.publicMessage(error.message));
     } finally {
       if (activeAttempt?.runToken === runToken) {
         completedAttempt = activeAttempt;
@@ -536,7 +543,7 @@
       document.querySelector("[data-clear-filters]")?.addEventListener("click",()=>{search.value="";if(completed)completed.checked=false;apply();search.focus();});apply();
     } catch (error) {
       state.textContent = Store.publicMessage(error.message);
-      document.querySelector("[data-offline-login]").hidden = false;
+      document.querySelector("[data-offline-login]").hidden = error.code === "WORKER_UPDATE_REQUIRED";
     }
   }
   window.addEventListener("pagehide", () => {
