@@ -4,7 +4,8 @@ Owner сообщил блокировку всех чеклистов fm.shlz.ru
 Контракт CHECKLIST-SYNC-UPDATE-001; [диагностика и маршрут](checklist-sync-update-20261221.md).
 Root contract/tests, отдельный executor и независимый reviewer; владелец явно
 разрешил Luna/low вместо sol/low. Сохранить pending данные и identity/compatibility
-gates. Bounded local checks, full exact-source CI; merge/deploy не запрошены.
+gates. Bounded local checks, full exact-source CI. Owner дополнительно разрешил
+после зелёного CI merge PR342 и штатный GitLab deploy на fm.shlz.ru.
 
 ---
 

@@ -5,7 +5,9 @@
     "tests/Yii2/reliable_field_offline_worker_001_test.mjs",
     "docs/operations/checklist-sync-update-20261221.md",
     "docs/operations/checklist-sync-update-verification.json",
-    "docs/operations/current-delivery-goal.md"
+    "docs/operations/current-delivery-goal.md",
+    "tests/Support/yii2_production_web_cutover_contract.php",
+    "tests/Runtime/yii2_production_web_cutover_001_test.php"
   ],
   "acceptances": [
     {
@@ -18,6 +20,18 @@
       ],
       "gate3_expected": {
         "tests/Yii2/reliable_field_offline_worker_001_test.mjs": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "CHECKLIST-SYNC-UPDATE-001",
+      "acceptance_id": "A5-asset-contract",
+      "spec_path": "docs/operations/checklist-sync-update-20261221.md",
+      "seam": "Production HTTP asset bytes, content type, cache policy, security headers and service-worker scope",
+      "tests": [
+        "tests/Runtime/yii2_production_web_cutover_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Runtime/yii2_production_web_cutover_001_test.php": "INTENDED_RED"
       }
     }
   ],

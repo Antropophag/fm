@@ -29,6 +29,11 @@
    обновления не отображается как «Ошибка синхронизации». Реальная
    несовместимость остаётся contextual error без глобального update banner.
 
+5. Контракт выдачи public assets сохраняет HTTP status, Content-Type, Cache-Control,
+   security headers и scope worker. Изменённые байты lifecycle закономерно меняют
+   shell generation и отпечаток rendered worker; фиксированный oracle должен
+   соответствовать новой проверенной сборке.
+
 ## Диагностика, маршрут и авторство
 
 Owner сообщил ошибку во всех чеклистах fm.shlz.ru с домашнего ПК; logout/login и
@@ -68,3 +73,24 @@ Focused worker suite:17 lifecycle cases плюс прежние private-cache/ge
 recovery suite:18cases GREEN. Planner category checks: compose delivery/restart,
 18 verification tests и59 architecture fixtures GREEN. Full local suite не запускался.
 Браузерная проверка и independent final review фиксируются отдельными evidence.
+
+## Разрешение поставки и уточнение проверки ресурсов
+
+Owner21.12 явно разрешил после успешного CI слить PR342 и выложить через штатный
+корпоративный GitLab на fm.shlz.ru. Это заменяет прежнюю границу no merge/deploy.
+Сохраняются backup, штатная pipeline, проверка версии/health и данных.
+
+Первый CI50831815484: e2e FAILED; полный inventory собирается до correction push.
+Focused production cutover выявил старый pinned hash rendered checklist-sw.js.
+Независимый расчёт из полного списка versioned shell assets воспроизводит baseline
+47ee49f0 и candidate1f25f22b; единственный изменённый asset — lifecycle.
+Proof: /tmp/fmonitor-checklist-sync-update-error/worker-fingerprint-proof.json.
+Первый локальный запуск в integration profile также обнаружил два отсутствующих
+SHLZ icon resources окружения. Повтор в browser profile (с полным public package)
+оставляет ровно один отказ — worker fingerprint. Assertions HTTP/security не менять.
+
+Correction authorship: root updates existing test oracle only; production fix и
+17case regression остаются неизменными. Gate3 delta review подтверждает oracle
+по независимому proof, затем final review. Для Gate3 baseline replay временно восстанавливает прежний production lifecycle
+при новом тестовом oracle; после RED/review возвращаются точные ранее одобренные
+байты реализации. Новое поведение не вводится.
