@@ -1,3 +1,9 @@
+# Актуальный заводской номер в стройконтроле —21.12.2026
+
+Owner поручил перевести чтение на effective значение интеграции. Bounded READ fix: root regression/implementation, независимый Luna/low review разрешён владельцем. [Контракт и маршрут](construction-control-effective-number-20261221.md). Focused local + exact-source CI; merge/deploy не запрошены.
+
+---
+
 # ФИО автора расчёта ОТиЗ — 21.12.2026
 
 Owner поручил короткое исправление и явно отменил дополнительные гейты/агентов: root regression/implementation, draft PR → зелёный CI → GitHub merge → GitLab production deploy. [Запись](otiz-author-name-20261221.md).
