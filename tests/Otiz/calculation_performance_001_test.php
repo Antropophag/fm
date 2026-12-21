@@ -33,6 +33,9 @@ $h=null;$fixture=null;$native=null;$yii=null;
 try {
     $fixture=new InspectionFixture(dirname(__DIR__,2));$fixture->open();$h=$fixture->http;$p=$h->p;$db=$h->db;
     $csrf=InspectionFixture::csrf($fixture->page());$operation=InspectionFixture::operation();InspectionFixture::result($fixture->send($operation,$csrf),200,'accepted');
+    // The HTTP fixture uses wall-clock receipt time; pin this isolated source fact
+    // before the fixed calculation cutoff so the scenario survives calendar changes.
+    $db->prepare("UPDATE {$p}fm2_checklist_operations SET server_received_at='2026-12-19T10:00:00+03:00' WHERE client_operation_id=?")->execute([$operation['clientOperationId']]);
     $db->query("UPDATE {$p}fm2_installation_cases SET process_state='working',actual_start_date='2026-09-02' WHERE id=6101");
     $payload=json_decode($db->query("SELECT payload_json FROM {$p}fm2_pilot_object_details WHERE object_id=4512")->fetch_column(),true,flags:JSON_THROW_ON_ERROR);
     foreach(['stops'=>9,'weight'=>630,'lift_type'=>'пассажирский','pitmaterial'=>'41']as$key=>$value)$payload['fields'][$key]=['raw'=>$value,'display'=>(string)$value];
