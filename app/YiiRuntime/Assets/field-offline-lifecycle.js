@@ -188,7 +188,9 @@
         if (!established.ok) throw new Error("Не удалось подтвердить текущую сессию.");
       }
     }
-    await workerCall(worker, {type:"FIELD_CLIENT_GENERATION",userId,epoch:actor.epoch,generation:runtime.generation}).catch(()=>({ok:false}));
+    if (Array.isArray(runtime.capabilities) && runtime.capabilities.includes("managed-field-cache-v1")) {
+      await workerCall(worker, {type:"FIELD_CLIENT_GENERATION",userId,epoch:actor.epoch,generation:runtime.generation}).catch(()=>({ok:false}));
+    }
   }
 
   const ready = initialize();

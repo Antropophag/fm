@@ -90,7 +90,7 @@ console.log('PASS: RELIABLE-FIELD-OFFLINE-001 A2/A8 worker faults/identity');
  async function lifecycleCase(options={}) {
   const {protocol=3, generation='a'.repeat(64), waiting=false, installing=false,
    firstInstall=false, activeState='activated', actorUser=73, actorEpoch=0,
-   workerUser=73, workerEpoch=0, tombstone=false, expected=null}=options;
+   workerUser=73, workerEpoch=0, tombstone=false, managedCache=true, expected=null}=options;
   let opens=0, compatibilityChecked=false, installingObserved=false;
   const notices=[], messages=[];
   class Channel { constructor() {
@@ -106,7 +106,7 @@ console.log('PASS: RELIABLE-FIELD-OFFLINE-001 A2/A8 worker faults/identity');
      assert.equal(opens,0,'compatibility handshake must precede DB open');
      assert.equal(this.state,'activated','only activated worker can authorize readiness');
      compatibilityChecked=protocol===3 && typeof generation==='string' && generation!=='';
-     if(protocol!==null) ports[0].postMessage({protocol,generation});
+     if(protocol!==null) ports[0].postMessage({protocol,generation,...(managedCache?{capabilities:['managed-field-cache-v1']}:{})});
     } else if(message.type==='FIELD_CHECK_ACTOR') {
      ports[0].postMessage({ok:true,identity:{userId:workerUser,epoch:workerEpoch,tombstone:false}});
     } else ports[0].postMessage({ok:false});
@@ -151,13 +151,14 @@ console.log('PASS: RELIABLE-FIELD-OFFLINE-001 A2/A8 worker faults/identity');
    await sandbox.FMonitorFieldLifecycle.ready;
    assert.equal(opens,1,'compatible active worker permits store open despite waiting update');
    assert(messages.includes('FIELD_CHECK_ACTOR'),'readiness must still check worker actor');
-   assert(messages.includes('FIELD_CLIENT_GENERATION'),'ready client is registered in active generation');
+   assert.equal(messages.includes('FIELD_CLIENT_GENERATION'),managedCache,'only managed workers receive optional generation RPC');
    assert.equal(notices.length,0,'compatible waiting update is not an error');
    if(installing && !firstInstall) assert(!installingObserved,'working active worker must not wait on new installation');
   }
  }
  const cases=[
   ['compatible active',{}],
+  ['old core-compatible active with waiting update',{waiting:true,managedCache:false}],
   ['compatible active with waiting update',{waiting:true}],
   ['compatible active while installing update',{installing:true}],
   ['compatible active while installation is stalled',{installing:'stalled'}],
@@ -182,4 +183,64 @@ console.log('PASS: RELIABLE-FIELD-OFFLINE-001 A2/A8 worker faults/identity');
  }
  assert.deepEqual(failures,[],'INTENDED_RED CHECKLIST-SYNC-UPDATE-001 readiness during compatible update');
  console.log('PASS: CHECKLIST-SYNC-UPDATE-001 lifecycle '+cases.length+' cases');
+}
+
+// OFFLINE-WORKER-COMPATIBILITY-001: the managed commands added after protocol3
+// need their own capability; preserve the older checklist/identity protocol.
+{
+ const preparationSource=fs.readFileSync(new URL('../../app/YiiRuntime/Assets/field-offline-preparation.js',import.meta.url),'utf8');
+ const capability='managed-field-cache-v1';
+ async function preparationCase({capabilities,offline=false,acceptOwn=true}) {
+  const messages=[],writes=[],count={textContent:''},details={textContent:''},login={hidden:true};
+  let finish;
+  const finished=new Promise(resolve=>finish=resolve);
+  const summary={dataset:{},setAttribute(){},querySelector(){return details;},set title(value){this.detail=value;if(this.dataset.state!=='preparing')queueMicrotask(finish);}};
+  const offlineState={set textContent(value){this.text=value;queueMicrotask(finish);}};
+  const queue={dataset:{userId:'73'}},shell={dataset:{userId:'73'}};
+  const document={querySelector(selector){return {
+   '[data-control-queue]':offline?null:queue,'[data-offline-shell]':offline?shell:null,
+   '[data-offline-summary]':summary,'[data-offline-count]':count,
+   '[data-offline-state]':offlineState,'[data-offline-login]':login,
+   '[data-offline-list]':{replaceChildren(){}},
+  }[selector]??null;}};
+  class Channel {constructor(){this.port1={};this.port2={postMessage:value=>queueMicrotask(()=>this.port1.onmessage?.({data:value}))};}}
+  const worker={postMessage(message,ports){
+   messages.push(message.type);
+   if(message.type==='FIELD_RUNTIME_INFO')ports[0].postMessage({protocol:3,generation:'a'.repeat(64),capabilities});
+   else if(message.type==='FIELD_CHECK_ACTOR')ports[0].postMessage({ok:true,identity:{userId:73,epoch:0,tombstone:false}});
+   else if(Array.isArray(capabilities)&&capabilities.includes(capability)&&message.type==='FIELD_SET_OWN_OBJECTS')ports[0].postMessage({ok:acceptOwn});
+   // The real pre-managed protocol3 worker silently ignores unknown commands.
+  }};
+  const registration={active:worker,waiting:{postMessage(){throw Error('must not activate waiting worker');}}};
+  const store={async open(){},async deviceId(){return 'device';},async actorState(){return {activeUserId:73,epoch:0};},async getPreparation(){return null;},async putPreparationFenced(value){writes.push(value);},onActorChange(){},publicMessage:m=>m};
+  const sandbox={document,window:{addEventListener(){}},navigator:{serviceWorker:{register:async()=>registration,ready:Promise.resolve(registration),controller:worker}},isSecureContext:true,
+   location:{origin:'https://field.test',href:'https://field.test/pilot/construction-control'},
+   FMonitorFieldStore:store,FMonitorFieldLifecycle:{ready:Promise.resolve()},
+   fetch:async()=>({ok:true,status:200,redirected:false,headers:new Headers({'content-type':'application/json'}),json:async()=>({userId:73,items:[],total:0,pages:1,page:1,setVersion:'empty'})}),
+   MessageChannel:Channel,AbortSignal,AbortController,URL,Headers,crypto:globalThis.crypto,Intl,Date,
+   setTimeout:(fn,ms)=>setTimeout(fn,Math.min(ms,25)),clearTimeout,console};
+  vm.runInNewContext(preparationSource,sandbox);
+  await Promise.race([finished,new Promise((_,reject)=>setTimeout(()=>reject(Error('UI did not settle')),250))]);
+  return {messages,writes,count,summary,offlineState,login};
+ }
+ for(const capabilities of [undefined,[],['unrelated'],capability,{}]) {
+  const result=await preparationCase({capabilities});
+  assert.equal(result.count.textContent,'Обновите ФМ2','INTENDED_RED old protocol3 must explain update instead of timing out');
+  assert.match(result.summary.detail,/Закройте все вкладки/);
+  assert(!result.messages.includes('FIELD_SET_OWN_OBJECTS'),'unsupported command must not be sent');
+  assert.equal(result.writes.length,0,'update cannot rewrite preparation or pending data');
+ }
+ const ready=await preparationCase({capabilities:[capability]});
+ assert.equal(ready.summary.dataset.state,'ready','managed worker still prepares empty own set');
+ assert(ready.messages.includes('FIELD_SET_OWN_OBJECTS'));
+ const rejected=await preparationCase({capabilities:[capability],acceptOwn:false});
+ assert.equal(rejected.summary.dataset.state,'error','real rejection cannot become ready/update');
+ const offline=await preparationCase({offline:true});
+ assert.match(offline.offlineState.text,/Закройте все вкладки/,'offline shell explains version mismatch');
+ assert.equal(offline.login.hidden,true,'worker update is not an authentication failure');
+ assert(!offline.messages.includes('FIELD_CACHE_STATUS'),'offline shell must not send unsupported RPC');
+ let runtimeReply;
+ listeners.get('message')({data:{type:'FIELD_RUNTIME_INFO'},ports:[{postMessage:value=>runtimeReply=value}]});
+ assert(runtimeReply.capabilities.includes(capability),'real worker advertises its managed commands');
+ console.log('PASS OFFLINE-WORKER-COMPATIBILITY-001 preparation, offline shell and real worker capability');
 }

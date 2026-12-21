@@ -1,3 +1,13 @@
+# Подготовка оффлайн со старым worker —22.12.2026
+
+Owner поручил быстрый PR → GitHub CI → merge → корпоративный GitLab production,
+без повторного gate-цикла. Bounded fix OFFLINE-WORKER-COMPATIBILITY-001;
+[контракт и маршрут](offline-worker-compatibility-20261222.md). Root regression/
+implementation, focused local checks; одна независимая финальная проверка.
+Очередь/фото/identity сохраняются, автоматического skipWaiting/очистки нет.
+
+---
+
 # Ошибка синхронизации при обновлении —21.12.2026
 
 Owner сообщил блокировку всех чеклистов fm.shlz.ru сообщением о закрытии вкладок.

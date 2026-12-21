@@ -40,7 +40,7 @@ const results = [];
    window.fixtureMode=mode;
    const worker={postMessage(message,ports){if(!ports?.[0])return;
     if(['FIELD_SET_OWN_OBJECTS','FIELD_CACHE_MAINTAIN','FIELD_CACHE_STATUS','FIELD_CLIENT_GENERATION'].includes(message.type))return ports[0].postMessage({ok:true,items:[],budgetBytes:104857600,reserveBytes:209715200,cacheBytes:0,storageVerified:true});
-    if(message.type==='FIELD_RUNTIME_INFO')return ports[0].postMessage({protocol:3,generation:'a'.repeat(64)});
+    if(message.type==='FIELD_RUNTIME_INFO')return ports[0].postMessage({protocol:3,generation:'a'.repeat(64),capabilities:['managed-field-cache-v1']});
     if(message.type==='CACHE_CHECKLIST'){
      if(window.fixtureMode==='preparing')return;
      const failed=['partial','budget'].includes(window.fixtureMode)&&message.url.includes('/2/');

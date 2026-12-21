@@ -1,0 +1,63 @@
+{
+  "change": "offline-worker-compatibility",
+  "planned_paths": [
+    "app/YiiRuntime/Assets/checklist-sw.js",
+    "app/YiiRuntime/Assets/field-offline-lifecycle.js",
+    "app/YiiRuntime/Assets/field-offline-preparation.js",
+    "tests/Yii2/reliable_field_offline_worker_001_test.mjs",
+    "tests/Support/offline_indicator_browser.cjs",
+    "tests/Support/yii2_production_web_cutover_contract.php",
+    "docs/operations/current-delivery-goal.md",
+    "docs/operations/offline-worker-compatibility-20261222.md",
+    "docs/operations/offline-worker-compatibility-verification.json",
+    "app/YiiRuntime/Assets/field-offline.css"
+  ],
+  "acceptances": [
+    {
+      "spec_id": "OFFLINE-WORKER-COMPATIBILITY-001",
+      "acceptance_id": "A1-A4",
+      "spec_path": "docs/operations/offline-worker-compatibility-20261222.md",
+      "seam": "Runtime capability handshake, queue preparation and offline shell, lifecycle optional managed messages",
+      "tests": [
+        "tests/Yii2/reliable_field_offline_worker_001_test.mjs"
+      ],
+      "gate3_expected": {
+        "tests/Yii2/reliable_field_offline_worker_001_test.mjs": "INTENDED_RED"
+      }
+    },
+    {
+      "spec_id": "OFFLINE-WORKER-COMPATIBILITY-001",
+      "acceptance_id": "A5-asset-contract",
+      "spec_path": "docs/operations/offline-worker-compatibility-20261222.md",
+      "seam": "Production HTTP asset bytes, content type, cache policy, security headers and service-worker scope",
+      "tests": [
+        "tests/Runtime/yii2_production_web_cutover_001_test.php"
+      ],
+      "gate3_expected": {
+        "tests/Runtime/yii2_production_web_cutover_001_test.php": "INTENDED_RED"
+      }
+    }
+  ],
+  "lifecycle": {
+    "intent": "COMPACT_MAINTENANCE",
+    "issue": "Owner incident 2026-12-22 offline preparation with old protocol3 worker",
+    "change_kind": "BOUNDED_FIX",
+    "requirement_status": "CURRENT",
+    "semantic_change": "ESTABLISHED_BEHAVIOR_FIX",
+    "sensitivity": {
+      "classification": "SENSITIVE",
+      "boundaries": [
+        "offline-lifecycle",
+        "identity",
+        "local-data-durability"
+      ],
+      "rationale": "Restore availability with a compatible active worker while preserving compatibility before DB migration and exact actor confirmation."
+    },
+    "executable_regression": "tests/Yii2/reliable_field_offline_worker_001_test.mjs",
+    "canonical_requirements": [
+      {
+        "path": "docs/operations/offline-worker-compatibility-20261222.md"
+      }
+    ]
+  }
+}
