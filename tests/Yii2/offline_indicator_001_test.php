@@ -8,7 +8,7 @@ $artifacts=sys_get_temp_dir().'/offline-indicator-'.bin2hex(random_bytes(6));
 mkdir($artifacts,0700);
 $app=new yii\web\Application(['id'=>'offline-indicator-test','basePath'=>$root,'runtimePath'=>$artifacts,'components'=>[
     'request'=>['cookieValidationKey'=>'fixture-only','scriptFile'=>__FILE__,'scriptUrl'=>'/index.php','enableCsrfValidation'=>false],
-    'canonicalAccess'=>new class extends yii\base\Component { public function checkAccess(int $id,string $permission):bool{return true;} },
+    'canonicalAccess'=>new class extends yii\base\Component implements yii\rbac\CheckAccessInterface { public function checkAccess($id,$permission,$params=[]):bool{return true;} },
 ]]);
 $app->request->setPathInfo('pilot/construction-control');
 $app->request->setUrl('/pilot/construction-control');

@@ -260,6 +260,18 @@
       ]
     },
     {
+      "name": "inspection-journal-ui",
+      "patterns": [
+        "app/YiiRuntime/Assets/activity-journal.css"
+      ],
+      "categories": [
+        "integration"
+      ],
+      "tests": [
+        "tests/Yii2/yii2_activity_journal_001_test.php"
+      ]
+    },
+    {
       "name": "erp-reconciliation-ui",
       "patterns": [
         "app/YiiRuntime/Assets/factory-number-reconciliation.css",
@@ -317,6 +329,24 @@
     }
   ],
   "capability_ownership": [
+    {
+      "name": "inspection-activity-journal",
+      "patterns": [
+        "app/InspectionEvidence/ActivityJournalAccess.php",
+        "app/InspectionEvidence/ActivityJournalFilters.php",
+        "app/InspectionEvidence/ActivityJournalPhotoContent.php",
+        "app/InspectionEvidence/MariaDbInspectionActivityJournal.php",
+        "app/YiiRuntime/Controllers/ActivityJournalController.php",
+        "app/YiiRuntime/Views/activity-journal.php",
+        "app/YiiRuntime/Views/activity-journal-event.php",
+        "app/YiiRuntime/Assets/activity-journal.css"
+      ],
+      "verifiers": [
+        "tests/Yii2/activity_journal_filters_001_test.php",
+        "tests/Yii2/yii2_activity_journal_001_test.php"
+      ],
+      "consumers": []
+    },
     {
       "name": "address-register",
       "patterns": [

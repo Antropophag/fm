@@ -1,0 +1,85 @@
+import {createRequire} from 'node:module';
+const require = createRequire(import.meta.url);
+let raw = ''; for await (const part of process.stdin) raw += part;
+const input = JSON.parse(raw);
+const {chromium} = require(input.playwright);
+const browser = await chromium.launch({headless: true});
+const failures = [];
+const check = (condition, message) => { if (!condition) failures.push(message); };
+try {
+  for (const width of [1440, 768, 390]) {
+    const context = await browser.newContext({viewport: {width, height: 1000}, hasTouch: width < 768});
+    await context.addCookies(Object.entries(input.cookies).map(([name,value]) => ({name,value,url: input.url+'/pilot'})));
+    const page = await context.newPage();
+    const exceptions = []; page.on('pageerror', error => exceptions.push(error.message));
+    page.on('response', response => { if (response.url().includes('/activity-journal.css')) check(response.status() === 200, 'journal CSS served '+width); });
+    await page.goto(input.url+'/pilot/activity-journal?q=JOURNAL');
+    await page.getByRole('heading', {name:'Журнал инспекций',exact:true}).waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no overflow list '+width);
+    check(await page.locator('.fm2-journal-filters').evaluate(el => getComputedStyle(el).display === 'grid'), 'filter stylesheet active '+width);
+    const advanced = page.locator('.fm2-journal-advanced');
+    check(await advanced.getAttribute('open') === null, 'secondary filters collapsed by default '+width);
+    await advanced.locator('summary').press('Enter');
+    check(await page.locator('.fm2-journal-advanced-fields').isVisible(), 'secondary filters keyboard accessible '+width);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'expanded filters fit viewport '+width);
+    await advanced.locator('summary').press('Enter');
+    if (width === 1440) {
+      check((await page.locator('.fm2-journal-filters').boundingBox()).height <= 160, 'compact desktop filter toolbar');
+      check((await page.locator('.fm2-journal-table tbody tr').nth(1).boundingBox()).height <= 96, 'compact checklist event row');
+      check((await page.locator('.fm2-journal-table tbody tr').first().boundingBox()).height <= 120, 'photo does not inflate event row');
+    }
+    const sourceTime = page.locator('.fm2-journal-source-time').first();
+    await sourceTime.locator('summary').press('Enter');
+    check(await sourceTime.locator('p').isVisible(), 'source time available without leaving feed '+width);
+    await sourceTime.locator('summary').press('Enter');
+    check(await page.locator('.fm2-journal-table tbody tr').count() === 50, '50 event rows '+width);
+    check(await page.locator('.fm2-journal-table tbody tr').evaluateAll(rows => rows.every(row => row.querySelectorAll('[data-event-id]').length === 1)), 'one operation per row '+width);
+    check(JSON.stringify(await page.locator('[data-event-id]').evaluateAll(nodes => nodes.slice(0,8).map(node => Number(node.dataset.eventId)))) === JSON.stringify([58,59,57,56,60,55,54,53]), 'global interleaved event order '+width);
+    check(await page.getByText('Событий: 60 · Показано 50', {exact:true}).count() === 1, 'event total '+width);
+    check(await page.getByText(/Без истории|Нет записей|Записей никогда не было/).count() === 0, 'no empty object rows or impossible filter '+width);
+    check(await page.locator('a[aria-current="page"][href="/pilot/activity-journal"]').count() === 1, 'current navigation '+width);
+    check(await page.evaluate(() => !window.JOURNAL_XSS && !window.REASON_XSS), 'escaped content '+width);
+    const image = page.locator('.fm2-journal-photo img').first();
+    await image.scrollIntoViewIfNeeded();
+    await image.evaluate(img => img.decode());
+    check(await image.evaluate(img => img.naturalWidth > 0), 'protected preview loaded '+width);
+    const photo = page.locator('.fm2-journal-photo').first();
+    await photo.focus();
+    check(await photo.evaluate(el => document.activeElement === el), 'keyboard photo '+width);
+    check((await image.boundingBox()).width === 72, 'compact full-photo preview '+width);
+    await photo.evaluate(el => el.blur());
+    await page.evaluate(() => window.scrollTo(0,0));
+    await page.screenshot({path:input.artifacts+'/journal-'+width+'.png'});
+    await page.locator('[data-event-id]').first().scrollIntoViewIfNeeded();
+    const geometry = await page.locator('.fm2-journal-table tbody tr').evaluateAll(rows => rows.every((row, index) => {
+      const rect = row.getBoundingClientRect();
+      const contained = [...row.querySelectorAll('td')].every(cell => cell.scrollHeight <= cell.clientHeight + 2);
+      return contained && (index === rows.length - 1 || rect.bottom <= rows[index+1].getBoundingClientRect().top + 1);
+    }));
+    check(geometry, 'event cells grow to content and rows never overlap '+width);
+    await page.screenshot({path:input.artifacts+'/journal-events-'+width+'.png'});
+    await page.getByRole('navigation', {name:'Страницы журнала'}).locator('a[href*="page=2"]').first().click();
+    check(await page.locator('[data-event-id]').count() === 10, 'next page has remaining events '+width);
+    await page.locator('.fm2-journal-object').first().click();
+    await page.getByRole('heading', {name:'История объекта',exact:true}).waitFor();
+    check(await page.locator('.fm2-journal-history li').count() === 50, 'history pagination '+width);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no overflow history '+width);
+    await page.screenshot({path:input.artifacts+'/journal-history-'+width+'.png'});
+    await page.getByRole('link', {name:'К журналу инспекций'}).click();
+    check(new URL(page.url()).searchParams.get('q') === 'JOURNAL' && new URL(page.url()).searchParams.get('page') === '2', 'back keeps search and feed page '+width);
+    await page.getByRole('combobox', {name:/^Автор /}).click();
+    await page.getByRole('option', {name:'Технические операции / импорт',exact:true}).click();
+    await page.getByRole('button', {name:'Показать',exact:true}).click();
+    check(await page.locator('.fm2-journal-object').count() === 1, 'author filters events '+width);
+    check(await page.getByText('Импорт из легаси', {exact:true}).count() === 1, 'technical author '+width);
+    await page.getByRole('link', {name:'Сбросить',exact:true}).click();
+    await page.getByLabel('Поиск объекта', {exact:true}).fill('not-found-journal');
+    await page.getByRole('button', {name:'Показать',exact:true}).click();
+    check(await page.getByRole('heading', {name:'Записей не найдено'}).isVisible(), 'empty state '+width);
+    check(exceptions.length === 0, 'no browser exceptions '+width+': '+exceptions.join(', '));
+    await context.close();
+  }
+  if (failures.length) throw new Error(failures.join('\n'));
+  console.log('PASS journal browser 1440/768/390, keyboard photo, navigation, filters and empty states');
+} finally { await browser.close(); }

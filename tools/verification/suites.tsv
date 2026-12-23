@@ -290,6 +290,7 @@ db	php	tests/Yii2/production_performance_reads_001_test.php	integration
 db	php	tests/Yii2/provision_authorization_race_001_test.php	integration
 db	php	tests/Yii2/reliable_field_offline_001_test.php	integration
 db	php	tests/Yii2/yii2_activation_password_20261029_test.php	integration
+db	php	tests/Yii2/yii2_activity_journal_001_test.php	integration
 db	php	tests/Yii2/yii2_address_register_001_test.php	integration
 db	php	tests/Yii2/yii2_authentication_001_test.php	integration
 db	php	tests/Yii2/yii2_bitrix_documentation_status_001_test.php	integration
@@ -700,6 +701,7 @@ unit	python3	tests/Verification/yii2_local_quickstart_docs_001_test.py	unit
 unit	php	tests/Verification/yii2_worktree_autoload_001_test.php	governance
 unit	php	tests/WeeklyFkrReport/weekly_report_001_test.php	integration
 unit	php	tests/WeeklyFkrReport/weekly_schedule_001_test.php	integration
+unit	php	tests/Yii2/activity_journal_filters_001_test.php	unit
 unit	node	tests/Yii2/checklist_service_worker_navigation_001_test.mjs	unit
 unit	node	tests/Yii2/field_cache_retention_001_test.mjs	unit
 unit	php	tests/Yii2/order_local_preview_metadata_001_test.php	unit
