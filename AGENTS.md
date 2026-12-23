@@ -17,6 +17,7 @@
 - For product decisions, read relevant sections of `PRODUCT.md` and `CONTEXT.md`;
   for pilot behavior, the relevant contracts in `docs/fmonitor-2-pilot-spec.md`
   and `docs/fmonitor-2-pilot-data-model.md`. Tooling/docs-only work does not need them.
+- For issue labels and backlog filters, use `docs/issue-labels.md`.
 - New migration slices use `openspec/`; bounded corrections use the existing
   task record. Keep acceptance criteria observable without duplicating them
   across specs, handoffs and review packages.

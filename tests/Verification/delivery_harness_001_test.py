@@ -315,7 +315,25 @@ class Harness(unittest.TestCase):
         self.assertEqual('UNKNOWN',unavailable['github']['state'])
         self.assertTrue(unavailable['github']['last_success_at'])
 
+    def test_disabled_hooks_install_preserves_owner_configuration(self):
+        config = self.outer / 'user-hooks.json'
+        original = json.dumps({'hooks': {'UserPromptSubmit': [
+            {'hooks': [{'type': 'command', 'command': 'echo owner-hook'}]}
+        ]}}) + '\n'
+        config.write_text(original)
+        for _ in range(2):
+            result = self.cli('install', '--config', str(config))
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual(original, config.read_text())
+        self.assertEqual('', self.git('status', '--porcelain').stdout)
+
     def test_additive_install_is_idempotent_and_dispatch_is_repo_scoped(self):
+        # Legacy integration is opt-in; production repository hooks stay disabled.
+        self.write('.codex/hooks.json', {'hooks': {'UserPromptSubmit': [
+            {'hooks': [{'type': 'command', 'command': 'python3 tools/delivery/harness.py hook'}]}
+        ]}})
+        self.git('add', '.codex/hooks.json')
+        self.git('commit', '-qm', 'Enable legacy hook fixture explicitly')
         config=self.outer/'user-hooks.json'
         foreign={'description':'owner settings','hooks':{'Stop':[{'hooks':[{'type':'command','command':'echo owner-hook'}]}],'UserPromptSubmit':[{'hooks':[{'type':'command','command':'echo foreign-prompt'}]}]}}
         config.write_text(json.dumps(foreign))
