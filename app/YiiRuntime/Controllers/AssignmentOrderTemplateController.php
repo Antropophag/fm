@@ -17,7 +17,7 @@ final class AssignmentOrderTemplateController extends PreopeningController
         ]]);
     }
 
-    public function actionGenerate(string $id, string $orderId): Response
+    public function actionGenerate(string $id, string $orderId): Response|string
     {
         $id = $this->canonicalId($id); $orderId = $this->canonicalId($orderId);
         if ($id === null || $orderId === null) return $this->status(404);
@@ -57,9 +57,12 @@ final class AssignmentOrderTemplateController extends PreopeningController
         return preg_match('~^application/x-www-form-urlencoded(?:\s*;\s*charset=utf-8)?$~iD', (string) Yii::$app->request->contentType) === 1;
     }
 
-    private function templateFailure(array $result,string $objectId): Response|string
+    private function templateFailure(array $result,int $objectId): Response|string
     {
-        if(($result['reasonCode']??null)==='contract_norm_missing')return $this->pageError(422,'Для объекта не указан договорный норматив замены лифта из адресного перечня AP. Вернитесь к выбору объекта после заполнения норматива — без него сформировать новое распоряжение нельзя.','/preopening/'.$objectId,'Вернуться к выбору объекта');
+        if (($result['reasonCode'] ?? null) === 'contract_norm_missing') {
+            Yii::$app->response->headers->set('X-Template-Error', 'contract_norm_missing');
+            return $this->pageError(422, 'Чтобы сформировать шаблон, укажите договорный норматив замены лифта из адресного перечня АП.', '/pilot/objects/'.$objectId.'/assignment-order/selection', 'Вернуться к распоряжению');
+        }
         return $this->domain($result);
     }
 

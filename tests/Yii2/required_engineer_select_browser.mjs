@@ -33,6 +33,11 @@ try {
   check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile no horizontal overflow');
   check(await engineer.isVisible(),'mobile engineer input visible');
   await page.screenshot({path:input.artifacts+'/engineer-order-mobile.png',fullPage:true});
+  const rejected=page.waitForResponse(r=>r.url().endsWith('/template')&&r.request().method()==='POST');
+  await page.locator('[data-template-action]').click();
+  const status=(await rejected).status();
+  check(status===422,'missing contract norm should return 422, got '+status);
+  await page.locator('[data-template-error]').filter({hasText:'договорный норматив'}).waitFor({timeout:3000});
   check(errors.length===0,'no browser exceptions: '+errors.join('; '));
   await context.close();console.log('PASS common order engineer selection JS/no-JS, desktop/mobile; screenshots '+input.artifacts);
 } finally {await browser.close();}

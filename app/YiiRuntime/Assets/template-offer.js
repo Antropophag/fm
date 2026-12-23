@@ -61,6 +61,7 @@
   templateForm?.addEventListener('submit', async event => {
     event.preventDefault();
     if (!templateButton || templateButton.disabled || !templateForm.reportValidity()) return;
+    let message = 'Не удалось сформировать шаблон. Повторите попытку.';
     templateBusy = true;
     reconcile();
     try {
@@ -70,6 +71,9 @@
         body: new URLSearchParams(new FormData(templateForm)),
         credentials: 'same-origin',
       });
+      if (response.status === 422 && response.headers.get('X-Template-Error') === 'contract_norm_missing') {
+        message = 'Чтобы сформировать шаблон, укажите договорный норматив замены лифта из адресного перечня АП.';
+      }
       if (!response.ok || !(response.headers.get('content-type') || '').includes('application/pdf')) throw new Error('template');
       const blob = await response.blob();
       const temporary = URL.createObjectURL(blob);
@@ -97,7 +101,7 @@
         failure.setAttribute('role', 'alert');
         offer?.after(failure);
       }
-      failure.textContent = 'Не удалось сформировать шаблон. Повторите попытку.';
+      failure.textContent = message;
     } finally {
       templateBusy = false;
       reconcile();
