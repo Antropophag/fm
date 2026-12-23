@@ -51,6 +51,27 @@ must be rejected by canonical composition and global readiness reads.
   The 255-object operation does not open work, assert actual starts, create
   checklist/PTО facts, or calculate/pay money.
 
+## Owner-authorized historical reconstruction — 2026-12-23
+
+This bounded correction follows the current lean `docs/development-process.md`,
+not the retired author/gate ceremony recorded above. Legacy FM proves progress,
+not installer assignments. Signed orders prove assignment; confirmed ОТиЗ payments
+independently prove the paid recipient's participation. A later order must not
+replace payment-confirmed historical attribution.
+
+For object32618, the owner provisionally authorizes the executor identified in
+the private reconstruction plan for all historical work, with the assignment
+documented retrospectively. This is an
+explicit provisional owner assumption, **not** an already received FKR confirmation.
+Other unsupported historical assignments must remain unresolved rather than be
+inferred from today's roster. Ordinary assignment/opening eligibility is unchanged.
+
+Any authorized data repair needs a fresh backup, isolated rehearsal, exact before/
+after audit, stale-source guards and postcommit public reads. Preserve accepted
+snapshots, paid claims, actual payments and financial amounts; do not replay the
+already committed current-state repair as a new operation. Historical effective
+work/assignment dates are distinct from the actual technical recording time.
+
 ## Required verification
 
 A historical dismissed row with genuine matching original must pass registered

@@ -94,39 +94,33 @@ final class MariaDbNativePremiumInputs
             }
         }
         $completion = $this->completion($case, $issues);
-        [$composition, $selected] = $this->composition($case, $object, $issues);
+        $fact = static fn($v, $d, $s) => ['value'=>$v, 'effectiveDate'=>$d, 'source'=>$s];
+        // Capture date validity before composition, progress and financial diagnostics.
+        $deadlineOperands = $issues === [] ? [
+            'reportDate' => $fact($date, $date, $this->source('Выбранная отчётная дата', 'otiz/report-date/'.$date, ['reportDate'=>$date])),
+            'deadlineDate' => $fact($deadlineAllowance['effectiveDeadline'], $certificate['certificateDate'] ?? substr($at, 0, 10), $deadlineAllowance['source']),
+            'completionDate' => $fact($completion['date'], $completion['date'] ?? $date, $completion['evidence']['source']),
+        ] : null;
+        [$composition] = $this->composition($case, $object, $date, $issues);
         [$progress, $progressProof, $contrib] = $this->progress($case, $date, $issues);
         $finance = $this->finance($object, $issues);
-        $team = $this->team($case, $progress, $selected, $contrib, $issues);
+        $team = $this->team($contrib, $progressProof['works'], $issues);
         $deadline = $deadlineAllowance['effectiveDeadline'] ?? null;
         $pto = $completion["date"];
         $operands = null;
         if ($issues === []) {
-            $fact = static fn($v, $d, $s) => [
-                "value" => $v,
-                "effectiveDate" => $d,
-                "source" => $s,
-            ];
             $fs = [
                 "label" => $finance["label"],
                 "locator" => $finance["locator"],
                 "contentSha256" => $finance["sha"],
             ];
             $operands = [
-                "reportDate" => $fact(
-                    $date,
-                    $date,
-                    $this->source("Выбранная отчётная дата", "otiz/report-date/" . $date, ["reportDate" => $date]),
-                ),
+                "reportDate" => $deadlineOperands['reportDate'],
                 "premiumCents" => $fact($finance["premium"], $finance["date"], $fs),
                 "shaftBp" => $fact($finance["shaft"], $finance["date"], $fs),
                 "progressBp" => $fact($progress, $date, $progressProof["source"]),
-                "deadlineDate" => $fact(
-                    $deadline,
-                    $certificate["certificateDate"] ?? substr($at, 0, 10),
-                    $deadlineAllowance['source'],
-                ),
-                "completionDate" => $fact($pto, $completion["date"] ?? $date, $completion["evidence"]["source"]),
+                "deadlineDate" => $deadlineOperands['deadlineDate'],
+                "completionDate" => $deadlineOperands['completionDate'],
             ];
         }
         return [
@@ -142,6 +136,7 @@ final class MariaDbNativePremiumInputs
             "team" => $team,
             "issues" => $issues,
             "operands" => $operands,
+            "deadlineOperands" => $deadlineOperands,
             "sourceEvidence" => [
                 "capturedAt" => $at,
                 "originalDeadline" => $original,

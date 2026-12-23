@@ -7,13 +7,44 @@ use FMonitor2\InstallationProcess\YiiObjectCardApplicationIntegrity;
 
 trait MariaDbNativePremiumInputsEvidence
 {
-    private function composition(int $case, int $object, array &$issues): array
+    private function composition(int $case, int $object, string $reportDate, array &$issues): array
     {
-        $r = $this->rows->applications[$case][0]??null;
-        if (!$r) {
+        $applications = $this->rows->applications[$case] ?? [];
+        if ($applications === []) {
             $this->issue($issues, "CREW_EVIDENCE_ABSENT");
             return [null, []];
         }
+        $r = null;
+        $effectiveDate = null;
+        $start = null;
+        foreach ($applications as $application) {
+            $start = $this->rows->assignmentStarts[$application['original_revision_id']][0] ?? null;
+            if ($start !== null && (
+                (int) $start['installation_case_id'] !== $case ||
+                (int) $start['object_id'] !== $object ||
+                (int) $start['assignment_order_id'] !== (int) $application['assignment_order_id'] ||
+                $start['pdf_sha256'] !== $start['original_pdf_sha256'] ||
+                (int) $start['byte_size'] !== (int) $start['original_byte_size'] ||
+                $start['document_date'] !== $start['original_document_date']
+            )) {
+                $this->issue($issues, 'COMPOSITION_EVIDENCE_INVALID');
+                return [null, []];
+            }
+            // Signed appendix start is effective time; the technical document date
+            // on this upload path can be the later submission date.
+            $effectiveDate = $start['appendix_start_date'] ?? $application['document_date'];
+            if (!$this->date($effectiveDate)) {
+                $this->issue($issues, 'COMPOSITION_EVIDENCE_INVALID');
+                return [null, []];
+            }
+            if ($effectiveDate <= $reportDate) {
+                $r = $application;
+                break;
+            }
+        }
+        // A later order does not prove an earlier roster. Historical participation
+        // must instead be supported by the dated per-work attribution evidence.
+        if ($r === null) return [null, []];
         try {
             $s = json_decode((string) $r["selected_snapshot_json"], true, 512, JSON_THROW_ON_ERROR);
             if (
@@ -32,6 +63,12 @@ trait MariaDbNativePremiumInputsEvidence
             [
                 "applicationId" => (int) $r["application_id"],
                 "sequence" => (int) $r["application_sequence"],
+                "effectiveDate" => $effectiveDate,
+                "effectiveDateSource" => $start === null ? null : $this->source(
+                    'Дата начала из подписанного приложения',
+                    'fm2_assignment_order_original_starts/'.$start['request_id'],
+                    $start,
+                ),
                 "source" => $this->source(
                     "Применённый состав распоряжения",
                     "fm2_assignment_order_applications/" . $r["application_id"],

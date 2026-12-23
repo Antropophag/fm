@@ -536,10 +536,13 @@
         "app/Otiz/ContractualReplacementPeriod.php",
         "app/Otiz/MariaDbObjectRegister.php",
         "app/Otiz/MariaDbNativePremiumInputsEvidence.php",
-        "app/Otiz/MariaDbPremiumInputRows.php"
+        "app/Otiz/MariaDbPremiumInputRows.php",
+        "app/Otiz/PremiumCalculationV2.php"
       ],
       "verifiers": [
         "tests/Otiz/excel_inputs_001_test.php",
+        "tests/Otiz/excel_calculation_001_test.php",
+        "tests/Otiz/historical_attribution_001_test.php",
         "tests/Otiz/object_register_paging_001_test.php",
         "tests/Otiz/reclamation_inputs_001_test.php"
       ],

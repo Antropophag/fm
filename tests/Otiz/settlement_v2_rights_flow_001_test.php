@@ -119,6 +119,7 @@ try {
     $check('no new work is not accrued twice', static function () use ($builder): void {
         $again = $builder->build(73, '2026-09-04');
         assertSameValue(0, array_sum(array_map(static fn($o)=>array_sum(array_column($o['entitlements'], 'grossCents')), $again['objects'])), 'accepted-unpaid work has no new gross');
+        assertSameValue([13000000, 0], [$again['objects'][0]['recognizedBeforeGrossCents']??null, $again['objects'][0]['paidBeforeCents']], 'Previously recognized gross is distinct from cash and prevents a second accrual before payment');
     });
     $check('T07 no new work has a usable HTTP return to unpaid obligations',static function()use($fixture,$http,$db,$p,$id,$op):void{
         $before=(int)$db->query("SELECT COUNT(*) FROM {$p}fm2_otiz_calculation_revisions")->fetch_column();
@@ -145,6 +146,7 @@ try {
     $new = $owner->createDraft(73, $newInput, $op());
     $check('only B receives new twenty percent', static function () use ($new): void {
         assertSameValue([7002=>13000000], rightsAmounts($new), 'old work cannot receive the new pool');
+        assertSameValue([13000000, 0], [$new['objects'][0]['recognizedBeforeGrossCents']??null, $new['objects'][0]['paidBeforeCents']], 'Saved projection retains the prior gross operand without changing cash payments');
         assertSameValue([2000,4000,2000],[$new['objects'][0]['acceptedBp']??null,$new['objects'][0]['confirmedBp']??null,$new['objects'][0]['newBp']??null],'saved result distinguishes prior, confirmed and selected work volume');
         assertSameValue(13000000,array_sum(array_column($new['objects'][0]['entitlements']??[],'grossCents')),'saved projection retains selected rights for UI and workbook basis');
     });

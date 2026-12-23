@@ -7,44 +7,33 @@ use DateTimeImmutable;
 
 trait MariaDbNativePremiumInputsValues
 {
-    private function team(int $case, int $progress, array $s, array $c, array &$issues): array
+    private function team(array $contributions, array $works, array &$issues): array
     {
+        // The applied order is not a roster of everyone who worked in an earlier period.
+        // Keep identities from the same in-cut attribution evidence as their contributions.
+        $identities = [];
+        foreach ($works as $work) {
+            foreach ($work['attribution'] as $row) {
+                $identities[(string) $row['installer_tab_id']] = $row;
+            }
+        }
         $out = [];
-        $missing = [];
-        foreach ($s as $i) {
-            $tab = (string) ($i["tabId"] ?? "");
-            $n = (int) ($c[$tab] ?? 0);
-            if (!$n) {
-                if ($progress > 0) {
-                    $missing[] = ["tab" => $tab, "name" => (string) ($i["fullName"] ?? "")];
-                }
+        foreach ($contributions as $tab => $contribution) {
+            $row = $identities[(string) $tab] ?? null;
+            if ($row === null || trim((string) ($row['fio_snapshot'] ?? '')) === '') {
+                $this->issue($issues, 'INSTALLER_ATTRIBUTION_ABSENT');
                 continue;
             }
             $out[] = [
-                "tab" => $tab,
-                "name" => (string) $i["fullName"],
-                "position" => (string) $i["position"],
-                "contribution" => $n,
-                "weight" => $n,
-                "basis" => "Фактический вклад checklist × базовый управленческий коэффициент 1,00",
-                "employment" => (string) ($i["employmentStatus"] ?? "unknown"),
-                "employmentSource" => (string) ($i["workforceSource"] ?? "assignment_application_snapshot"),
-                "employmentAsOf" => $i["workforceObservedAt"] ?? null,
-            ];
-        }
-        if ($missing !== []) {
-            usort($missing, static fn(array $left, array $right): int => strcmp($left["tab"], $right["tab"]));
-            $affected = implode(
-                ", ",
-                array_map(
-                    static fn(array $installer): string => $installer["tab"] . " (" . $installer["name"] . ")",
-                    $missing,
-                ),
-            );
-            $issues[] = [
-                "code" => "INSTALLER_ATTRIBUTION_ABSENT",
-                "message" => "Дело {$case}: отсутствует подтверждённый вклад монтажников: {$affected}",
-                "owner" => "Администратор",
+                'tab' => (string) $tab,
+                'name' => (string) $row['fio_snapshot'],
+                'position' => (string) $row['position_snapshot'],
+                'contribution' => (int) $contribution,
+                'weight' => (int) $contribution,
+                'basis' => 'Фактический вклад checklist × базовый управленческий коэффициент 1,00',
+                'employment' => (string) $row['employment_status_snapshot'],
+                'employmentSource' => 'checklist_attribution_snapshot',
+                'employmentAsOf' => $row['workforce_source_updated_at_snapshot'],
             ];
         }
         return $out;

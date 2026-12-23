@@ -77,6 +77,34 @@ U02: версия документарного права включает то�
 
 Native oracle U02: нормативный фонд65000000 коп., все85% checklist уже утверждены, HTTP-факты ПТО и декларации вместе дают документарные9750000 коп.; одно ПТО не создаёт документарного права (owner correction17.12.2026). Доказанные вклады5100/3400bp распределяют5850000/3900000; реальное исправление34% checklist A→B даёт1700/6800bp и1300000/5200000. Документ и сумма не меняются. Отдельная поздняя относительно reportDate атрибуция и чужой объект не участвуют в fingerprint выбранного документарного права.
 
+## Historical attribution and Excel correction — 2026-12-23
+
+- Historical participants and independent deadline indicators follow
+  `OTIZ-EXCEL-INPUTS-001` §§5–9. A known Ксс does not admit a blocked allocation.
+- Canonical capture saves `recognizedBeforeGrossCents`: the sum of already claimed
+  gross frontiers for the observed rights omitted from this new accrual. Replacement
+  excludes the replaced rights from this previous-recognition amount. It is captured
+  in the same read view and retained by the saved object projection.
+- XLSX column H keeps the requested template heading «Премия за монтаж, выплаченная
+  ранее, руб.», but displays this saved **previously recognized gross** operand, not
+  net cash. For fully paid stages it includes payments + disciplinary deductions +
+  deadline deductions. Accepted unpaid obligations are also already recognized;
+  the workbook metadata explicitly explains this distinction.
+- `paidBeforeCents`, payment ledgers, deductions, claims and allocation arithmetic
+  keep their existing meanings. Do not add current-period deductions to old cash
+  to guess a historical total. An old saved result without the gross operand exports
+  a blank H cell, not a fabricated zero or cash-only substitute.
+- Update existing drafts through `refreshDraft`, keeping their ID and incrementing
+  revision with existing decisions/deductions or an explicit conflict. Do not create
+  duplicate drafts merely because sources changed. Accepted/paid snapshots remain
+  immutable; export uses their saved evidence, not live recalculation.
+
+Observable checks: net100000 and saved previous gross175000 export1750 rubles;
+current-period deductions cannot replace this operand. Accepted, unpaid gross13000000
+is still recognized13000000 with cash0 and is not accrued a second time. Historical
+contributor7001 survives a later crew containing only7002. Missing attribution keeps
+allocation blocked while a proven13-day delay remains13 / Ксс0.87.
+
 ## Literal scenario oracles M01–M24
 
 M01: fund 10000000; accepted+paid 20%=2000000; abandoned 30% draft=1000000; at 50% new draft=3000000; accepting it yields accepted=5000000, paid=2000000, payable=3000000; at 60% next gross=1000000; paying prior 3000000 yields accepted=6000000, paid=5000000, payable=1000000 and no new claim.

@@ -211,6 +211,7 @@ db	php	tests/Otiz/calculation_read_performance_001_test.php	integration
 db	php	tests/Otiz/contract_norm_consumers_001_test.php	integration
 db	php	tests/Otiz/excel_inputs_001_test.php	integration
 db	php	tests/Otiz/excel_publication_001_test.php	integration
+db	php	tests/Otiz/historical_attribution_001_test.php	integration
 db	php	tests/Otiz/mikryukova_demo_recalculate_001_test.php	integration
 db	php	tests/Otiz/mikryukova_inputs_001_test.php	integration
 db	php	tests/Otiz/monthly_totals_20261029_test.php	integration
