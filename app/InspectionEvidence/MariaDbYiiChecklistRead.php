@@ -27,6 +27,7 @@ trait MariaDbYiiChecklistRead
     $permissions=$this->permissions($actorId);
     $role=$this->roleAccess($actorId);
     $read=$role||in_array('checklist.read',$permissions,true)||in_array('inspection.item.complete',$permissions,true);
+    if(!$read)return ['exists'=>true,'active'=>true,'read'=>false];
     $assignment=$this->currentEngineerAssignment($objectId);if($assignment['status']==='unavailable')throw new \RuntimeException();$engineer=$assignment['status']==='found'?$assignment['engineer']:null;
     $card=in_array($case['process_state'],['working','completed'],true)?null:$this->authoritativeCard($actorId,$objectId);
     $ready=($card['status']??null)==='Готов к открытию'&&!($card['hasPtoAct']??false);
@@ -89,7 +90,7 @@ trait MariaDbYiiChecklistRead
     $address=\FMonitor2\InstallationProcess\MariaDbEffectiveObjectDetails::sqlValue('address','m.ordadr_address','details');$entrance=\FMonitor2\InstallationProcess\MariaDbEffectiveObjectDetails::sqlValue('entrance','m.entrance','details');$registration=\FMonitor2\InstallationProcess\MariaDbEffectiveObjectDetails::sqlValue('regnumber','m.regnumber','details');$factoryNumber=\FMonitor2\InstallationProcess\MariaDbEffectiveObjectDetails::sqlValue('zavnumber','m.zavnumber','details');
     $where=[$active];$params=[];
     if(!$includeCompleted)$where[]="NOT $completed";
-    if($ownership==='mine'){$where[]="EXISTS(SELECT 1 FROM {$this->t('fm2_control_engineer_assignments')} own WHERE own.installation_case_id=c.id AND own.assignment_sequence=(SELECT MAX(latest.assignment_sequence) FROM {$this->t('fm2_control_engineer_assignments')} latest WHERE latest.installation_case_id=c.id) AND own.engineer_user_id=?)";$params[]=$actorId;}
+    if($ownership==='mine'){$where[]=\FMonitor2\InstallationProcess\MariaDbYiiInspectionPlanning::actorAssignedScopeSql($this->prefix,'?','c.id');$params[]=$actorId;}
     $currentPlans=\FMonitor2\InstallationProcess\MariaDbYiiInspectionPlanning::currentProjectionSql($this->prefix,'?');
     $from=" FROM {$this->t('fm2_installation_cases')} c JOIN {$this->tLegacy('fm_maintable')} m ON m.id=c.legacy_installation_object_id LEFT JOIN {$this->t('fm2_object_detail_edits')} details ON details.object_id=c.legacy_installation_object_id LEFT JOIN ($currentPlans) inspection_plan ON inspection_plan.installation_case_id=c.id";$today=(new \DateTimeImmutable($this->now))->setTimezone(new \DateTimeZone('Europe/Moscow'))->format('Y-m-d');
     if($query!==''){$scope=implode(' AND ',$where);$candidates=$this->all("SELECT c.legacy_installation_object_id object_id,$address address,$entrance entrance,$registration registration_number,$factoryNumber factory_number{$from} WHERE $scope ORDER BY c.legacy_installation_object_id",array_merge([$today],$params));$ids=\FMonitor2\AddressRegister\Search::ids(array_map(static fn(array$r):array=>['id'=>(int)$r['object_id'],'address'=>(string)$r['address'],'entrance'=>(string)$r['entrance'],'extra'=>[(string)$r['registration_number'],(string)$r['factory_number']]],$candidates),$query);$where[]='c.legacy_installation_object_id IN('.($ids===[]?'0':implode(',',array_map('intval',$ids))).')';}

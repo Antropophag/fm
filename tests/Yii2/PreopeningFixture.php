@@ -158,7 +158,7 @@ final class PreopeningFixture
     }
     public function selection(array &$cookies,string $request='11111111-1111-4111-8111-000000000001',array $ids=[7001],string $mode='new_order',int $revision=0,int $assignmentRevision=1): array
     {
-        return $this->form('/pilot/objects/4512/assignment-order/selection',['_csrf'=>$this->token($cookies),'requestId'=>$request,'mode'=>$mode,'expectedSelectionRevision'=>(string)$revision,'expectedControlEngineerAssignmentRevision'=>(string)$assignmentRevision,'installerTabIds'=>$ids],$cookies);
+        return $this->form('/pilot/objects/4512/assignment-order/selection',['_csrf'=>$this->token($cookies),'requestId'=>$request,'mode'=>$mode,'expectedSelectionRevision'=>(string)$revision,'expectedControlEngineerAssignmentRevision'=>(string)$assignmentRevision,'controlEngineerUserId'=>'73','installerTabIds'=>$ids],$cookies);
     }
     public function metadata(array &$cookies,string $request='22222222-2222-4222-8222-000000000001'): array
     {

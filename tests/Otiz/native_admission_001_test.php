@@ -76,5 +76,21 @@ try {
     $final=$owner->createReplacementDraft(73,$replacement['calculationId'],$replacement['revision'],$builder->buildReplacement(73,'2026-09-10',$replacement['calculationId']),'Урегулировано внешнее несоответствие',$uuid());$final=$owner->accept(73,$final['calculationId'],$final['revision'],$uuid());
     $paid=$owner->markPaid(73,$final['calculationId'],$final['revision'],'2026-09-10',$uuid());assertSameValue(13650000,$paid['paidCents'],'exact proven replacement is payable through unchanged owner');
     assertSameValue(1,(int)$db->query("SELECT COUNT(*) FROM {$p}fm2_otiz_payment_facts")->fetch_column(),'only the explicit successful payment exists');
+    // Reconstructed paid work must be bound to the exact active claim, not just a source label.
+    $proof=new FMonitor2\Otiz\MariaDbNativeOtizAdmission($yii,$p);
+    $source="case-$caseId-item-28";
+    $operation=$db->query("SELECT client_operation_id FROM {$p}fm2_checklist_operations WHERE item_id=28 ORDER BY accepted_revision DESC LIMIT 1")->fetch_column();
+    $db->prepare("UPDATE {$p}fm2_checklist_operation_installers SET assignment_source='payroll_historical_reconstruction' WHERE client_operation_id=?")->execute([$operation]);
+    assertSameValue('unknown',$proof->read(4512)['decision'],'source label alone proves nothing');
+    $reader=new FMonitor2\Otiz\MariaDbNativePremiumInputs($db,$p,$p,$clock);
+    $works=$reader->forDate('2026-09-10')[0]['sourceEvidence']['progress']['works'];
+    $hash=array_column($works,'sourceRevision','sourceId')[$source];
+    $binding=['classification'=>'OWNER_AUTHORIZED_PAYROLL_ATTRIBUTION_RECONSTRUCTION','rightKey'=>"4512|checklist|$source|progress",'sourceRevisionAfter'=>$hash];
+    $db->prepare("UPDATE {$p}fm2_checklist_operations SET payload_json=JSON_SET(payload_json,'$.payrollAttributionCorrection',JSON_EXTRACT(?,'$')) WHERE client_operation_id=?")->execute([json_encode($binding),$operation]);
+    assertSameValue('unknown',$proof->read(4512)['decision'],'stale claim revision');
+    $db->prepare("UPDATE {$p}fm2_otiz_entitlement_claims SET source_revision=? WHERE active=1 AND source_id=?")->execute([$hash,$source]);
+    assertSameValue('allow',$proof->read(4512)['decision'],'paid reconstructed item does not block the rest of the object');
+    $db->query("UPDATE {$p}fm2_otiz_payment_allocations SET amount_cents=amount_cents-1");
+    assertSameValue('unknown',$proof->read(4512)['decision'],'incomplete payment cannot prove the reconstructed attribution');
     echo "native_admission_001_test: OK\n";
 } finally {if($yii instanceof yii\db\Connection)$yii->close();if($fixture instanceof InspectionFixture)$fixture->close();}

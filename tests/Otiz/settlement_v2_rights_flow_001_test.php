@@ -195,6 +195,30 @@ try {
         assertSameValue(26000000, array_sum(array_column($economy->payableForObject(73, 4512), 'remainingCents')), 'original plus neighbor rights remain payable once');
     });
     $send(10,7002); // one percent performed while still employed
+    $check('later observed dismissal reserves the existing draft share',static function()use($builder,$owner,$op,$db,$p):void{
+        $run=$op();$at='2026-09-02T10:00:00+03:00';
+        $db->prepare("INSERT INTO {$p}fm2_workforce_sync_runs(run_id,status,started_at,observed_at,completed_at) VALUES(?,'completed',?,?,?)")->execute([$run,$at,$at,$at]);
+        $db->prepare("INSERT INTO {$p}fm2_workforce_observations(sync_run_id,delivery_person_id,employee_number,full_name,position,employment_status,authority_system,delivery_system,reconciliation_state,observed_at,dismissal_time_quality) VALUES(?,7002,7002,'Монтажник 7002','Монтажник','employed','1c_zup','bitrix24','delivered',?,'observed_only')")->execute([$run,$at]);
+        $draft=$owner->createDraft(73,$builder->build(73,'2026-09-05'),$op());
+        assertSameValue(650000,$draft['totalCents'],'before dismissal');
+        $db->query("UPDATE {$p}fm2_workforce_catalog SET employment_status='dismissed', dismissal_time_quality='observed_only', dismissal_effective_at=NULL, workforce_source_updated_at='2026-09-27T10:00:00+03:00' WHERE installer_tab_id=7002");
+        try {
+            $owner->accept(73,$draft['calculationId'],$draft['revision'],$op());
+            throw new TestFailure('stale automatic payout accepted after dismissal');
+        } catch (DomainException $error) {
+            assertSameValue('STALE_CALCULATION',$error->getMessage(),'dismissal requires refresh before acceptance');
+        }
+        $fresh=$builder->build(73,'2026-09-05');
+        $updated=$owner->refreshDraft(73,$draft['calculationId'],$draft['revision'],$fresh,$op());
+        assertSameValue([0,650000],[$updated['totalCents'],$updated['reservedCents']],'no automatic payout after dismissal, no redistribution');
+        assertSameValue($draft['recipients'][0]['weight'],$updated['recipients'][0]['weight'],'earned contribution unchanged');
+        assertSameValue('employed',$updated['recipients'][0]['employment'],'report date status preserved');
+        assertSameValue('Уволен на момент формирования черновика',$updated['recipients'][0]['reserveReason'],'no backdated dismissal');
+        assertSameValue(0,$owner->createDraft(73,$fresh,$op())['totalCents'],'same rule on creation');
+        $db->query("UPDATE {$p}fm2_workforce_catalog SET employment_status='employed' WHERE installer_tab_id=7002");
+        $restored=$owner->refreshDraft(73,$updated['calculationId'],$updated['revision'],$builder->build(73,'2026-09-05'),$op());
+        assertSameValue(650000,$restored['totalCents'],'current dismissal no longer applies after re-employment');
+    });
     $db->query("UPDATE {$p}fm2_workforce_catalog SET employment_status='dismissed',employed_to='2026-09-04',dismissal_effective_at='2026-09-04',dismissal_time_quality='effective_from_source',workforce_source_updated_at='2026-09-27T10:00:00+03:00' WHERE installer_tab_id=7002");
     $check('real workforce dismissal preserves earned rights and enables decision',static function()use($builder,$owner,$op):void{
         $input=$builder->build(73,'2026-09-05');

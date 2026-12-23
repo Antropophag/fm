@@ -268,6 +268,7 @@ db	php	tests/Runtime/yii2_safe_error_correlation_001_test.php	integration
 db	php	tests/Verification/batched_schema_snapshot_001_test.php	integration
 db	php	tests/Workforce/installer_utilization_forecast_001_test.php	integration
 db	php	tests/Workforce/installer_utilization_observations_001_test.php	integration
+db	php	tests/Yii2/control_engineer_order_001_test.php	integration
 db	php	tests/Yii2/deadline_transfer_certificate_http_001_test.php	integration
 db	php	tests/Yii2/email_first_password_001_test.php	integration
 db	php	tests/Yii2/equipment_reclamation_001_test.php	integration

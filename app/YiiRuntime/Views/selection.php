@@ -24,7 +24,10 @@ $savedInstallerIds = array_values(array_unique(array_filter(
 )));
 sort($savedInstallerIds, SORT_NUMERIC);
 $savedEngineerId = (int) ($latest['engineer']['userId'] ?? 0);
-$currentEngineerId = (int) ($assignment['engineer']['userId'] ?? 0);
+$currentEngineerId = (int) ($latest['engineer']['userId'] ?? $assignment['engineer']['userId'] ?? 0);
+$engineerOptions = ['' => 'Выберите инженера'];
+foreach ($engineers ?? [] as $engineer) $engineerOptions[(int) $engineer['userId']] = $engineer['fullName'];
+if (!isset($engineerOptions[$currentEngineerId])) $currentEngineerId = 0;
 $title = $latest === null ? 'Подготовка распоряжения' : 'Распоряжение ФН' . $savedOrderId;
 
 ViewSupport::begin($this, $title, $identity);
@@ -54,19 +57,16 @@ ViewSupport::begin($this, $title, $identity);
         <?= Html::hiddenInput('requestId', ViewSupport::uuid()) ?>
         <?= Html::hiddenInput('mode', $pending ? 'replace_pending' : 'new_order') ?>
         <?= Html::hiddenInput('expectedSelectionRevision', $selectionRevision) ?>
-        <?php if ($assignment['status'] === 'found'): ?>
-            <?= Html::hiddenInput('expectedControlEngineerAssignmentRevision', $assignment['revision']) ?>
-        <?php endif ?>
 
         <section class="fm2-order-workflow__section" aria-labelledby="composition-title">
             <div class="fm2-order-workflow__section-head">
-                <div>
-                    <h2 id="composition-title">Состав распоряжения</h2>
-                </div>
+                <h2 id="composition-title">Состав распоряжения</h2>
                 <span class="fm2-order-workflow__status" data-composition-status aria-live="polite"></span>
             </div>
-
-            <div class="fm2-picker-selection fm2-order-workflow__crew" data-main-selection aria-live="polite">
+            <div class="fm2-order-workflow__people">
+            <div class="fm2-order-workflow__installers" role="group" aria-labelledby="order-installers">
+                <span class="shlz-field__label" id="order-installers">Монтажники</span>
+                <div class="fm2-picker-selection fm2-order-workflow__crew" data-main-selection aria-live="polite">
                 <?php if (!$selected): ?><span class="fm2-picker-selection-empty" data-selection-empty>Монтажники ещё не выбраны</span><?php endif ?>
                 <?php foreach ($selected as $installer): ?>
                     <span class="fm2-picker-chip" data-selected-installer data-tab-id="<?= (int) $installer['tabId'] ?>" data-full-name="<?= Html::encode($installer['fullName']) ?>">
@@ -76,20 +76,17 @@ ViewSupport::begin($this, $title, $identity);
                         <?= Html::hiddenInput('installerTabIds[]', $installer['tabId']) ?>
                     </span>
                 <?php endforeach ?>
+                </div>
+                <button class="shlz-button shlz-button--secondary" type="button" data-dialog-open aria-haspopup="dialog">Выбрать монтажников</button>
             </div>
-
             <div class="fm2-order-workflow__engineer">
-                <span>Инженер строительного контроля</span>
-                <?php if ($assignment['status'] === 'found'): ?>
-                    <strong><?= Html::encode($assignment['engineer']['fullName']) ?></strong>
-                <?php else: ?>
-                    <strong>Не закреплён</strong><small>Закрепите инженера в карточке объекта.</small>
-                <?php endif ?>
+                <?= ViewSupport::choice('controlEngineerUserId', $currentEngineerId ? (string) $currentEngineerId : '', $engineerOptions, 'Инженер строительного контроля', ['required'=>true, 'aria-describedby'=>'order-engineer-hint']) ?>
+                <p class="fm2-order-workflow__hint" id="order-engineer-hint"><?= $assignment['status'] === 'found' ? 'Сейчас закреплён: ' . Html::encode($assignment['engineer']['fullName']) : 'На объекте пока нет инженера' ?></p>
             </div>
-
-            <div class="fm2-order-workflow__actions">
-                <button class="shlz-button shlz-button--secondary" type="button" data-dialog-open><?= $selected ? 'Изменить состав' : 'Выбрать монтажников' ?></button>
-                <button class="shlz-button shlz-button--secondary" type="submit" data-composition-save<?= $assignment['status'] === 'found' ? '' : ' disabled' ?>><?= $pending ? 'Сохранить изменения' : ($latest ? 'Создать новое распоряжение' : 'Сохранить состав') ?></button>
+            </div>
+            <div class="fm2-order-workflow__save">
+                <p class="fm2-order-workflow__hint">Состав вступит в силу после загрузки подписанного оригинала.</p>
+                <button class="shlz-button shlz-button--secondary" type="submit" data-composition-save><?= $pending ? 'Сохранить изменения' : ($latest ? 'Создать новое распоряжение' : 'Сохранить состав') ?></button>
             </div>
         </section>
 
@@ -117,12 +114,14 @@ ViewSupport::begin($this, $title, $identity);
 
         <section class="fm2-order-workflow__section" aria-labelledby="original-title">
             <div class="fm2-order-workflow__section-head">
-                <div><h2 id="original-title">Подписанный оригинал</h2><p>Согласуйте PDF в 1С ДО и загрузите оригинал с присвоенным номером.</p></div>
+                <div><h2 id="original-title">Подписанный оригинал</h2><?php if ($latest): ?><p><?= $pending ? 'При загрузке укажите номер из 1С ДО.' : 'Оригинал загружен. Для изменения состава создайте новое распоряжение.' ?></p><?php endif ?></div>
             </div>
             <div class="fm2-order-workflow__actions">
-                <?php if ($latest && $pending && $canUpload): ?><a class="shlz-button shlz-button--secondary" href="/pilot/objects/<?= $id ?>/assignment-orders/<?= (int) $latest['orderId'] ?>/originals/submit">Загрузить оригинал</a>
+                <?php if ($latest && $pending && $canUpload): ?>
+                    <a class="shlz-button shlz-button--secondary" data-order-upload href="/pilot/objects/<?= $id ?>/assignment-orders/<?= (int) $latest['orderId'] ?>/originals/submit">Загрузить оригинал</a>
+                    <span class="fm2-order-workflow__hint" data-upload-save-first hidden>Сначала сохраните изменения состава.</span>
                 <?php elseif ($latest && !$pending && $canCorrect): ?><a class="shlz-button shlz-button--secondary" href="/pilot/objects/<?= $id ?>/assignment-orders/<?= (int) $latest['orderId'] ?>/originals/submit">Заменить скан</a>
-                <?php else: ?><span class="fm2-order-workflow__hint">Загрузка станет доступна после сохранения состава.</span><?php endif ?>
+                <?php elseif (!$latest): ?><span class="fm2-order-workflow__hint">После согласования в 1С ДО загрузите подписанный PDF.</span><?php elseif ($pending): ?><span class="fm2-order-workflow__hint">Нет прав на загрузку оригинала.</span><?php endif ?>
                 <?php if ($latest && !$pending && $canReadOriginal): ?><a class="shlz-link" href="/pilot/objects/<?= $id ?>/assignment-orders/<?= (int) $latest['orderId'] ?>/originals/history">История оригинала</a><?php endif ?>
             </div>
         </section>

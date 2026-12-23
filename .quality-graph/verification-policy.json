@@ -755,6 +755,7 @@
       "patterns": [
         "app/Otiz/OtizSettlementV2.php",
         "app/Otiz/OtizSettlementV2Math.php",
+        "app/Otiz/ChecklistWorkRevision.php",
         "app/Otiz/OtizSettlementV2DraftBuilder.php",
         "app/Otiz/OtizSettlementV2Admission.php",
         "app/Otiz/OtizPortfolioEconomy.php",
@@ -782,6 +783,7 @@
       ],
       "verifiers": [
         "tests/Otiz/native_admission_001_test.php",
+        "tests/Otiz/settlement_v2_rights_flow_001_test.php",
         "tests/Otiz/monthly_totals_20261029_test.php",
         "tests/Otiz/report_filters_20261029_test.php",
         "tests/Otiz/settlement_v2_001_test.php",
@@ -899,8 +901,26 @@
       ]
     },
     {
+      "name": "signed-order-engineer-projection",
+      "patterns": [
+        "app/InstallationProcess/MariaDbControlEngineerOrderProjection.php"
+      ],
+      "verifiers": [
+        "tests/Yii2/control_engineer_order_001_test.php"
+      ],
+      "consumers": [
+        "current-assignment-runtime",
+        "inspection-planning",
+        "address-register"
+      ]
+    },
+    {
       "name": "current-assignment-selection",
-      "patterns": [],
+      "patterns": [
+        "app/AssignmentOrderComposition/SelectionApplication.php",
+        "app/AssignmentOrderComposition/SelectionIntent.php",
+        "app/AssignmentOrderComposition/SelectionWork.php"
+      ],
       "verifiers": [
         "tests/AssignmentOrderComposition/selection_native_authority_001_test.php"
       ],

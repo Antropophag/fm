@@ -22,26 +22,34 @@
   const savedInstallerIds = normalizedIds((selection.dataset.savedInstallerIds || '').split(','));
   const savedOrderId = positiveId(selection.dataset.savedOrderId);
   const savedEngineerId = positiveId(selection.dataset.savedEngineerId);
-  const currentEngineerId = positiveId(selection.dataset.currentEngineerId);
+  const engineerInput = selection.querySelector('[name="controlEngineerUserId"]');
 
   const state = () => {
     const installerIds = normalizedIds([...selection.querySelectorAll('input[name="installerTabIds[]"]')].map(input => input.value));
+    const currentEngineerId = positiveId(engineerInput?.value ?? selection.dataset.currentEngineerId);
     const ready = installerIds.length > 0 && currentEngineerId !== null;
     const exact = ready && savedOrderId !== null && currentEngineerId === savedEngineerId
       && installerIds.length === savedInstallerIds.length
       && installerIds.every((id, index) => id === savedInstallerIds[index]);
-    return {ready, exact};
+    const missing = installerIds.length === 0
+      ? (currentEngineerId ? 'Выберите монтажников' : 'Выберите монтажников и инженера')
+      : 'Выберите инженера';
+    return {ready, exact, missing};
   };
 
   const reconcile = () => {
-    const {ready, exact} = state();
+    const {ready, exact, missing} = state();
     if (saveButton) {
       saveButton.disabled = !ready || (pending && exact);
       const dirtyFocus = !saveButton.disabled && !exact;
       saveButton.classList.toggle('shlz-button--primary', dirtyFocus);
       saveButton.classList.toggle('shlz-button--secondary', !dirtyFocus);
     }
-    if (status) status.textContent = exact ? 'Состав сохранён' : (ready ? 'Есть несохранённые изменения' : 'Выберите монтажников');
+    if (status) status.textContent = exact ? 'Состав сохранён' : (ready ? 'Есть несохранённые изменения' : missing);
+    const upload = selection.querySelector('[data-order-upload]');
+    if (upload) upload.hidden = !exact;
+    const uploadHint = selection.querySelector('[data-upload-save-first]');
+    if (uploadHint) uploadHint.hidden = exact;
     if (templateButton) templateButton.disabled = !exact || templateBusy;
     if (exactCopy) exactCopy.hidden = !exact;
     if (saveFirstCopy) saveFirstCopy.hidden = exact;
@@ -53,6 +61,7 @@
   templateForm?.addEventListener('submit', async event => {
     event.preventDefault();
     if (!templateButton || templateButton.disabled || !templateForm.reportValidity()) return;
+    let message = 'Не удалось сформировать шаблон. Повторите попытку.';
     templateBusy = true;
     reconcile();
     try {
@@ -62,6 +71,9 @@
         body: new URLSearchParams(new FormData(templateForm)),
         credentials: 'same-origin',
       });
+      if (response.status === 422 && response.headers.get('X-Template-Error') === 'contract_norm_missing') {
+        message = 'Чтобы сформировать шаблон, укажите договорный норматив замены лифта из адресного перечня АП.';
+      }
       if (!response.ok || !(response.headers.get('content-type') || '').includes('application/pdf')) throw new Error('template');
       const blob = await response.blob();
       const temporary = URL.createObjectURL(blob);
@@ -89,7 +101,7 @@
         failure.setAttribute('role', 'alert');
         offer?.after(failure);
       }
-      failure.textContent = 'Не удалось сформировать шаблон. Повторите попытку.';
+      failure.textContent = message;
     } finally {
       templateBusy = false;
       reconcile();

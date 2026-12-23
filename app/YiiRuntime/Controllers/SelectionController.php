@@ -109,9 +109,8 @@ final class SelectionController extends PreopeningController
                 new C\InstallationObjectId($id),
                 new C\UserId($this->actor()),
                 new C\InstallerTabIdList($installers),
-                null,
+                new C\UserId((int) $fields['controlEngineerUserId']),
                 new C\SelectionRevision((int) $fields['expectedSelectionRevision']),
-                (int)$fields['expectedControlEngineerAssignmentRevision'],
             );
         } catch (\Throwable) { return null; }
     }

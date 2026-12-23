@@ -58,7 +58,7 @@ final readonly class MariaDbSelectionPortalQuery implements AssignmentOrderSelec
     public function searchEligibleInstallersInObjectScope(int$actorId,int$objectId,string$query,int$page):array
     {
         if($actorId<1||$objectId<1)return['status'=>'rejected','reasonCode'=>'authorization_denied'];
-        try{$allowed=$this->sql->snapshot(function()use($actorId,$objectId):bool{$s=$this->sql;$rows=$s->rows('SELECT s.control_engineer_user_id FROM '.$s->table('fm2_assignment_order_selections').' s JOIN '.$s->table('fm2_installation_cases').' c ON c.id=s.installation_case_id WHERE c.legacy_installation_object_id=? ORDER BY s.selection_revision DESC LIMIT 1',[$objectId]);return count($rows)===1&&(int)$rows[0]['control_engineer_user_id']===$actorId;});if(!$allowed)return['status'=>'rejected','reasonCode'=>'authorization_denied'];return$this->eligibleSearch($query,$page);}catch(\Throwable){return['status'=>'failed','reasonCode'=>'dependency_unavailable'];}
+        try{$allowed=$this->sql->snapshot(function()use($actorId,$objectId):bool{$s=$this->sql;$assignment=(new I\MariaDbControlEngineerAssignmentReader($s->db,$s->prefix))->read($objectId);return $assignment['status']==='found'&&(int)$assignment['engineer']['userId']===$actorId;});if(!$allowed)return['status'=>'rejected','reasonCode'=>'authorization_denied'];return$this->eligibleSearch($query,$page);}catch(\Throwable){return['status'=>'failed','reasonCode'=>'dependency_unavailable'];}
     }
     private function eligibleSearch(string$query,int$page):array
     {

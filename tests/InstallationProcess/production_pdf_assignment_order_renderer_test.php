@@ -53,7 +53,9 @@ function assertPdfTextMarkerAbsent(array $streams,string $marker):void
 }
 
 $renderer=new ProductionPdfAssignmentOrderRenderer();
-$artifacts=$renderer->renderAssignmentOrder(pdfInput());
+$printInput=pdfInput();
+$printInput['installers'][0]['position']='Монтажник лифтового оборудования /Монтажный участок/000000420138';
+$artifacts=$renderer->renderAssignmentOrder($printInput);
 assertSameValue(1,count($artifacts),'PDF renderer must return one combined artifact.');
 $artifact=$artifacts[0];
 assertSameValue('order',$artifact['type'],'Combined artifact must use the order type.');
@@ -63,6 +65,12 @@ assertSameValue('%PDF-',substr($artifact['bytes'],0,5),'Renderer must return PDF
 assertSameValue(3,preg_match_all('/\/Type\s*\/Page\b/',$artifact['bytes']),'Combined PDF must contain two order pages and one appendix page.');
 $streams=pdfDecodedStreams($artifact['bytes']);
 foreach(['РАСПОРЯЖЕНИЕ','Перечень монтажников','Москва, ул. Проверочная, д. 10','Иванов Иван Иванович','Петров Пётр Петрович'] as $marker)assertPdfTextMarker($streams,$marker);
+
+assertPdfTextMarker($streams,'Монтажник лифтового оборудования');
+$compact=[preg_replace('/\s+/u','',pdfVisibleText($streams))];
+assertPdfTextMarkerAbsent($compact,'/Монтажныйучасток');
+assertPdfTextMarkerAbsent($compact,'000000420138');
+assertPdfTextMarker($streams,'001042');
 
 $changeInput=pdfInput();
 $removed=$changeInput['installers'][0];

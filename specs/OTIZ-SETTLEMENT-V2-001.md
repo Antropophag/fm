@@ -105,6 +105,19 @@ is still recognized13000000 with cash0 and is not accrued a second time. Histori
 contributor7001 survives a later crew containing only7002. Missing attribution keeps
 allocation blocked while a proven13-day delay remains13 / Ксс0.87.
 
+## Допуск ранее оплаченных работ — 24.12.2026
+
+Для `payroll_historical_reconstruction` поздняя бригада не опровергает
+оплаченный вклад. Допуск проверяет состав операции, основание реконструкции,
+ключ и заново вычисленную версию конкретной работы, активное принятое
+начисление и совпадающую ранее учтённую сумму. Для каждого табельного номера
+нужна полностью оплаченная доля на этом объекте в том же расчёте без отмены.
+Одной метки, платежа на другом объекте или частичной выплаты недостаточно.
+Это не подтверждает историческое назначение по конкретному пункту как факт
+наблюдения и не открывает повторного начисления. Для обычных операций сохраняется
+проверка распоряжения; внешние запреты не обходятся. Для текущего увольнения
+при подготовке и обновлении черновика действует OTIZ-RESERVED-SHARES-20261029 R2a.
+
 ## Literal scenario oracles M01–M24
 
 M01: fund 10000000; accepted+paid 20%=2000000; abandoned 30% draft=1000000; at 50% new draft=3000000; accepting it yields accepted=5000000, paid=2000000, payable=3000000; at 60% next gross=1000000; paying prior 3000000 yields accepted=6000000, paid=5000000, payable=1000000 and no new claim.

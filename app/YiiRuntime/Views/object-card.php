@@ -81,10 +81,6 @@ $reclamationDeadline = $reclamationDeadline ?? null;
 $canWriteReclamation = $canWriteReclamation ?? false;
 $pendingComposition = $pendingComposition ?? null;
 $orderId = $confirmedOriginal['orderId'] ?? null;
-$engineerOptions = [];
-foreach ($eligibleEngineers as $engineer) {
-    $engineerOptions[(int) $engineer['user_id']] = (string) $engineer['full_name'];
-}
 $size = static fn (int $bytes): string => $bytes < 1024
     ? $bytes . ' Б'
     : number_format($bytes / 1024, $bytes < 10240 ? 1 : 0, ',', ' ') . ' КиБ';
@@ -310,9 +306,9 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                 <div class="fm2-tab-section">
                     <h2>Ответственные</h2>
                     <?php if (($currentEngineerAssignment['status'] ?? 'missing') === 'found'): ?><div class="fm2-person-row"><span class="fm2-team-role">Инженер строительного контроля</span><strong><?= Html::encode($currentEngineerAssignment['engineer']['fullName']) ?></strong><span><?= Html::encode((string) ($currentEngineerAssignment['engineer']['phone'] ?? 'Телефон не указан')) ?></span></div>
-                    <?php else: ?><div class="fm2-quiet-empty"><strong>Инженер не назначен</strong><span>Закрепление требуется до подготовки распоряжения.</span></div><?php endif ?>
+                    <?php else: ?><div class="fm2-quiet-empty"><strong>Инженер не назначен</strong><span>Выберите инженера в общем распоряжении и загрузите подписанный оригинал.</span></div><?php endif ?>
                     <?php if ($canAssignEngineer): ?>
-                        <form class="fm2-engineer-form" method="post" action="/pilot/objects/<?= (int) $id ?>/control-engineer-assignment"><?= Html::hiddenInput('_csrf', $csrf) ?><?= Html::hiddenInput('requestId', ViewSupport::uuid()) ?><?= Html::hiddenInput('expectedRevision', (int) ($currentEngineerAssignment['revision'] ?? 0)) ?><?= ViewSupport::choice('engineerUserId', '', ['' => 'Выберите инженера'] + $engineerOptions, 'Выберите инженера', ['required' => true]) ?><button class="shlz-button shlz-button--secondary" type="submit">Закрепить</button></form>
+                        <a class="shlz-button shlz-button--secondary" href="/pilot/objects/<?= (int) $id ?>/assignment-order/selection">Назначить или заменить распоряжением</a>
                     <?php endif ?>
                 </div>
             </section>

@@ -232,7 +232,8 @@ final readonly class MariaDbYiiObjectQueue
     {
         if($objects===[])return$objects;
         $cases=array_values(array_unique(array_map(static fn(array$o):int=>(int)$o['caseId'],$objects)));$params=[];$marks=[];foreach($cases as$index=>$case){$name=':case'.$index;$marks[]=$name;$params[$name]=$case;}$in=implode(',',$marks);
-        try{$rows=$this->db->createCommand("SELECT a.installation_case_id,a.engineer_user_id,u.full_name,u.activation_state FROM `{$this->prefix}fm2_control_engineer_assignments` a JOIN `{$this->prefix}fm2_pilot_users` u ON u.user_id=a.engineer_user_id WHERE a.installation_case_id IN ({$in}) AND a.assignment_sequence=(SELECT MAX(x.assignment_sequence) FROM `{$this->prefix}fm2_control_engineer_assignments` x WHERE x.installation_case_id=a.installation_case_id)",$params)->queryAll();}
+        $engineer=MariaDbControlEngineerOrderProjection::engineerId($this->prefix,'c.id');
+        try{$rows=$this->db->createCommand("SELECT c.id installation_case_id,u.user_id engineer_user_id,u.full_name,u.activation_state FROM `{$this->prefix}fm2_installation_cases` c JOIN `{$this->prefix}fm2_pilot_users` u ON u.user_id=$engineer WHERE c.id IN ({$in})",$params)->queryAll();}
         catch(\Throwable){return$objects;}
         $byCase=[];foreach($rows as$row){$case=(int)$row['installation_case_id'];if(isset($byCase[$case])||(int)$row['engineer_user_id']<1||trim((string)$row['full_name'])==='')return$objects;$byCase[$case]=['userId'=>(int)$row['engineer_user_id'],'fullName'=>(string)$row['full_name'],'status'=>self::engineerStatus((string)$row['activation_state'])];}
         foreach($objects as&$object)$object['controlEngineer']=$byCase[(int)$object['caseId']]??null;unset($object);return$objects;

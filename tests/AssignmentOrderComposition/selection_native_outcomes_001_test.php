@@ -10,7 +10,7 @@ $cases=[
     'missing_worker'=>["DELETE FROM fm2_workforce_catalog WHERE installer_tab_id=7001",'rejected','installer_not_in_catalog'],
     'dismissed_worker'=>["UPDATE fm2_workforce_catalog SET employment_status='dismissed' WHERE installer_tab_id=7001",'rejected','installer_not_employed'],
     'future_worker'=>["UPDATE fm2_workforce_catalog SET employed_from='2026-09-06' WHERE installer_tab_id=7001",'rejected','installer_not_employed'],
-    'missing_assignment'=>["DELETE FROM fm2_control_engineer_assignments",'rejected','control_engineer_required'],
+    'ineligible_engineer'=>["UPDATE fm2_pilot_users SET status=0 WHERE user_id=73",'rejected','control_engineer_not_eligible'],
     'completed_precedes_pto'=>["UPDATE fm_maintable SET workdatefinish='2026-09-04',ptoactdate='2026-09-03'",'rejected','object_completed'],
     'pto'=>["UPDATE fm_maintable SET ptoactdate='2026-09-03'",'rejected','object_has_pto_act'],
     'malformed_object_date'=>["UPDATE fm_maintable SET ptoactdate='not-a-date'",'failed','dependency_unavailable'],
