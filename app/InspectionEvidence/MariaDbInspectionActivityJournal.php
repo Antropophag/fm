@@ -44,19 +44,14 @@ final class MariaDbInspectionActivityJournal
                 $rows = $this->all('SELECT e.*'.$from.' ORDER BY e.occurred_at DESC,e.id DESC LIMIT 50 OFFSET '.$paging['offset'], $params);
                 $rows = $this->enrich($rows);
             } else {
-                $aggregate = "SELECT object_id,MAX(occurred_at) last_at FROM ($events) selected GROUP BY object_id";
-                $from = $this->objectFrom()." LEFT JOIN ($aggregate) a ON a.object_id=m.id";
+                $from = $this->objectFrom()." INNER JOIN ($events) e ON e.object_id=m.id";
                 $conditions = [];
-                if ($filters->hasEventFilters()) $conditions[] = 'a.last_at IS NOT NULL';
                 if ($filters->values['stale'] !== 'all') {
                     $unused = [];
                     $all = $this->events(new ActivityJournalFilters([], $filters->now), $unused);
-                    $from .= " LEFT JOIN (SELECT object_id,MAX(occurred_at) last_at FROM ($all) all_events GROUP BY object_id) g ON g.object_id=m.id";
-                    if ($filters->values['stale'] === 'none') $conditions[] = 'g.last_at IS NULL';
-                    else {
-                        $conditions[] = '(g.last_at IS NULL OR g.last_at<:stale)';
-                        $params[':stale'] = $filters->now->modify('-'.$filters->values['stale'].' days')->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
-                    }
+                    $from .= " INNER JOIN (SELECT object_id,MAX(occurred_at) last_at FROM ($all) all_events GROUP BY object_id) g ON g.object_id=m.id";
+                    $conditions[] = 'g.last_at<:stale';
+                    $params[':stale'] = $filters->now->modify('-'.$filters->values['stale'].' days')->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
                 }
                 if ($filters->values['q'] !== '') {
                     $parts = [];
@@ -69,13 +64,7 @@ final class MariaDbInspectionActivityJournal
                 $where = $conditions === [] ? '' : ' WHERE '.implode(' AND ', $conditions);
                 $total = (int)$this->scalar('SELECT COUNT(*)'.$from.$where, $params);
                 $paging = $this->paging($total, $page);
-                $rows = $this->all('SELECT '.$this->objectColumns().',a.last_at'.$from.$where.' ORDER BY a.last_at IS NULL,a.last_at DESC,m.id DESC LIMIT 50 OFFSET '.$paging['offset'], $params);
-                $latest = $this->latest($rows, $filters);
-                foreach ($rows as &$row) {
-                    $row['checklist'] = $latest[$row['id']]['checklist'] ?? null;
-                    $row['photo'] = $latest[$row['id']]['photo'] ?? null;
-                }
-                unset($row);
+                $rows = $this->enrich($this->all('SELECT e.*,'.$this->objectColumns(false).$from.$where.' ORDER BY e.occurred_at DESC,e.id DESC LIMIT 50 OFFSET '.$paging['offset'], $params));
             }
             return ['rows'=>$rows, 'object'=>$object, 'authors'=>$authors] + $paging;
         }, Transaction::REPEATABLE_READ);
@@ -86,18 +75,6 @@ final class MariaDbInspectionActivityJournal
         $this->authorize();
         $rows = $this->all('SELECT p.storage_name,p.sha256,p.mime_type,p.byte_size FROM '.$this->t('fm2_checklist_photos').' p JOIN '.$this->t('fm2_installation_cases').' c ON c.id=p.installation_case_id JOIN '.$this->t('fm_maintable', true).' m ON m.id=c.legacy_installation_object_id WHERE c.legacy_installation_object_id=:object AND p.id=:photo AND p.revoked_at IS NULL', [':object'=>$objectId, ':photo'=>$photoId]);
         return $rows[0] ?? null;
-    }
-
-    private function latest(array $objects, ActivityJournalFilters $filters): array
-    {
-        if ($objects === []) return [];
-        $params = [];
-        $events = $this->events($filters, $params);
-        $ids = implode(',', array_map(static fn(array $row): int => (int)$row['id'], $objects));
-        $rows = $this->all("SELECT ranked.* FROM (SELECT e.*,ROW_NUMBER() OVER (PARTITION BY object_id,kind ORDER BY occurred_at DESC,id DESC) position FROM ($events) e WHERE object_id IN ($ids)) ranked WHERE position=1", $params);
-        $latest = [];
-        foreach ($this->enrich($rows) as $row) $latest[$row['object_id']][$row['kind']] = $row;
-        return $latest;
     }
 
     private function events(ActivityJournalFilters $filters, array &$params): string
@@ -160,7 +137,7 @@ final class MariaDbInspectionActivityJournal
 
     private function objects(): string { return 'SELECT '.$this->objectColumns().$this->objectFrom(); }
     private function objectFrom(): string { return ' FROM '.$this->t('fm_maintable', true).' m LEFT JOIN '.$this->t('fm2_object_detail_edits').' details ON details.object_id=m.id'; }
-    private function objectColumns(): string { return 'm.id,'.$this->effective('ordadr_address').' address,'.$this->effective('regnumber').' registration,'.$this->effective('zavnumber').' factory,'.$this->effective('entrance').' entrance'; }
+    private function objectColumns(bool $withId = true): string { return ($withId ? 'm.id,' : '').$this->effective('ordadr_address').' address,'.$this->effective('regnumber').' registration,'.$this->effective('zavnumber').' factory,'.$this->effective('entrance').' entrance'; }
     private function effective(string $field): string { return MariaDbEffectiveObjectDetails::sqlValue($field === 'ordadr_address' ? 'address' : $field, 'm.'.$field, 'details'); }
     private function t(string $name, bool $object = false): string { return '`'.($object ? $this->objectPrefix : $this->prefix).$name.'`'; }
     private function all(string $sql, array $params = []): array { return $this->db->createCommand($sql, $params)->queryAll(); }

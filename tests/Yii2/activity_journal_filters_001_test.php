@@ -14,7 +14,7 @@ $filters = new ActivityJournalFilters(['period'=>'custom','from'=>'2026-12-22','
 assertSameValue(['2026-12-21 21:00:00','2026-12-22 21:00:00'], [$filters->boundary('from'),$filters->boundary('to')], 'inclusive Moscow dates to half-open UTC');
 assertSameValue('50%_!', $filters->params()['q'], 'literal search preserved');
 assertSameValue(true, $filters->hasEventFilters(), 'technical author selected');
-foreach ([['period'=>'custom','from'=>'2026-02-30'], ['period'=>'custom','from'=>'2026-12-23','to'=>'2026-12-22'], ['kind'=>['photo']], ['author'=>'-1'], ['author'=>'1 OR 1=1'], ['stale'=>'60'], ['period'=>'broken']] as $input) {
+foreach ([['period'=>'custom','from'=>'2026-02-30'], ['period'=>'custom','from'=>'2026-12-23','to'=>'2026-12-22'], ['kind'=>['photo']], ['author'=>'-1'], ['author'=>'1 OR 1=1'], ['stale'=>'60'], ['stale'=>'none'], ['period'=>'broken']] as $input) {
     assertSameValue(true, (new ActivityJournalFilters($input, $now))->errors !== [], 'invalid filter rejected '.json_encode($input));
 }
 assertSameValue([], (new ActivityJournalFilters([], $now))->params(), 'default query compact');

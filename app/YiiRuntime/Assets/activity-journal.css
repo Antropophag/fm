@@ -37,7 +37,7 @@
   .fm2-journal-table, .fm2-journal-table tbody, .fm2-journal-table tr, .fm2-journal-table td { display: block; width: 100%; }
   .fm2-journal-table { min-width: 0; }
   .fm2-journal-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .fm2-journal-table .shlz-table__cell { padding: 1rem; border: 0; }
+  .fm2-journal-table .shlz-table__cell { block-size: auto; padding: 1rem; border: 0; }
   .fm2-journal-table td::before { content: attr(data-label); display: block; margin-bottom: .5rem; font-size: .875rem; font-weight: 600; }
   .fm2-journal-table tr { padding: .5rem 0; border-bottom: 1px solid var(--fm2-border); }
   .fm2-journal-history > li { padding: 1rem; }

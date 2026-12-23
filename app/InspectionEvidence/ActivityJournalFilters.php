@@ -21,7 +21,7 @@ final class ActivityJournalFilters
             $values[$key] = trim($input[$key]);
         }
         $values['q'] = mb_substr($values['q'], 0, 200);
-        foreach (['period'=>['all','today','7','30','custom'], 'kind'=>['all','checklist','photo'], 'stale'=>['all','14','30','none']] as $key => $allowed) {
+        foreach (['period'=>['all','today','7','30','custom'], 'kind'=>['all','checklist','photo'], 'stale'=>['all','14','30']] as $key => $allowed) {
             if (!in_array($values[$key], $allowed, true)) { $errors[] = 'Выберите значение фильтра из списка.'; $values[$key] = 'all'; }
         }
         if ($values['author'] !== '' && preg_match('/^(0|[1-9][0-9]{0,17})$/D', $values['author']) !== 1) {

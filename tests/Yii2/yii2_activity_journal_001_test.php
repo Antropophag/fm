@@ -16,10 +16,10 @@ try {
         $f->insert($p.'fm_maintable', $row);
     }
     $template = (int)$f->rows('fm2_checklist_template_snapshots')[0]['id'];
-    $operation = static function (int $sequence, string $type, string $time, int $actor = 73, array $payload = []) use ($f, $p, $template): string {
+    $operation = static function (int $sequence, string $type, string $time, int $actor = 73, array $payload = [], int $caseId = 6101) use ($f, $p, $template): string {
         $uuid = sprintf('cccccccc-cccc-4ccc-8ccc-%012d', $sequence);
         $f->insert($p.'fm2_checklist_operations', [
-            'installation_case_id'=>6101,'client_operation_id'=>$uuid,'device_installation_id'=>'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+            'installation_case_id'=>$caseId,'client_operation_id'=>$uuid,'device_installation_id'=>'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
             'operation_type'=>$type,'section_id'=>str_starts_with($type, 'photo') ? 0 : 1,'item_id'=>str_starts_with($type, 'photo') || $type === 'section_completed' ? null : 28,
             'actor_user_id'=>$actor,'device_time'=>'2026-12-20T08:00:00+03:00','server_received_at'=>$time,
             'base_revision'=>$sequence-1,'accepted_revision'=>$sequence,'payload_json'=>json_encode($payload, JSON_THROW_ON_ERROR),
@@ -42,6 +42,13 @@ try {
     $photo = ['installation_case_id'=>6101,'section_id'=>0,'upload_operation_id'=>$photoOperation,'sha256'=>$sha,'mime_type'=>'image/png','byte_size'=>strlen($bytes),'original_name'=>'photo.png','storage_name'=>$sha.'.bin','actor_user_id'=>73,'device_time'=>'2026-12-20T08:00:00+03:00','server_received_at'=>'2026-12-22T03:00:00+03:00'];
     $f->insert($p.'fm2_checklist_photos', $photo); $photoId = (int)$f->db->insert_id;
     $photoPath = '/pilot/activity-journal/objects/4512/photos/'.$photoId;
+    $case = $f->rows('fm2_installation_cases')[0];
+    $case['id'] = 6102; $case['legacy_installation_object_id'] = 8001;
+    $f->insert($p.'fm2_installation_cases', $case);
+    $f->db->query("UPDATE {$p}fm_maintable SET ordadr_address='JOURNAL Второй объект' WHERE id=8001");
+    $operation(101,'item_completed','2026-12-22T02:30:00+03:00',73,[],6102);
+    $operation(102,'section_completed','2026-12-21T08:03:00+03:00',73,[],6102);
+    $eventIds = static function(string $body): array { preg_match_all('/data-event-id="(\d+)"/', $body, $matches); return array_map('intval', $matches[1]); };
     $before = [$f->rows('fm2_checklist_operations'),$f->rows('fm2_checklist_photos')];
     $f->start();
     $guest=[];
@@ -59,6 +66,11 @@ try {
         $list=$f->request('GET','/pilot/activity-journal?q=JOURNAL',[],$cookies);
         if($list['status']!==200) echo 'Journal failure log: '.$f->artifacts."/server.log\n";
         assertSameValue(200,$list['status'],'authorized list '.$list['body']);
+        assertSameValue(50,count($eventIds($list['body'])),'INTENDED_RED main journal is a page of events, not objects');
+        assertSameValue([58,59,57,56,60,55,54,53],array_slice($eventIds($list['body']),0,8),'interleaved global chronology across objects and UTC offsets');
+        assertSameValue(true,str_contains($list['body'],'Событий: 60'),'total counts events, not objects');
+        assertSameValue(false,str_contains($list['body'],'Без истории') || str_contains($list['body'],'Нет записей'),'no empty objects or per-object placeholders');
+        assertSameValue(false,str_contains($list['body'],'Записей никогда не было'),'no impossible filter');
         assertSameValue(true,str_contains($list['body'],'aria-current="page" aria-label="Журнал инспекций"'),'current navigation');
         assertSameValue(true,str_contains($list['body'],'&lt;script&gt;window.JOURNAL_XSS'),'escaped address');
         assertSameValue(false,str_contains($list['body'],'<script>window.JOURNAL_XSS'),'no executable content');
@@ -67,8 +79,12 @@ try {
         assertSameValue(200,$f->request('GET',$photoPath,[],$cookies)['status'],'photo accessible without checklist permission');
     }
     $list=$f->request('GET','/pilot/activity-journal?q=JOURNAL&page=2',[],$admin);
-    assertSameValue(true,str_contains($list['body'],'page=1'),'object pagination');
-    assertSameValue(false,str_contains($list['body'],'fm2-journal-photo'),'only no-activity objects on second page');
+    assertSameValue(true,str_contains($list['body'],'page=1'),'event pagination');
+    assertSameValue(10,count($eventIds($list['body'])),'remaining events, not empty object rows');
+    $first=$f->request('GET','/pilot/activity-journal',[],$admin);
+    $allIds=array_merge($eventIds($first['body']),$eventIds($list['body'])); sort($allIds);
+    assertSameValue(range(1,60),$allIds,'default feed and next page contain every event exactly once');
+    assertSameValue(range(10,1),$eventIds($list['body']),'stable descending ID resolves equal timestamps');
     $filtered=$f->request('GET','/pilot/activity-journal?q=JOURNAL&author=0',[],$admin);
     assertSameValue(true,str_contains($filtered['body'],'Импорт из легаси'),'technical provenance');
     assertSameValue(false,str_contains($filtered['body'],'Без истории'),'event filter excludes no events');
@@ -80,14 +96,14 @@ try {
     assertSameValue(8,substr_count($second['body'],'data-event-id='),'remaining history');
     $day=$f->request('GET','/pilot/activity-journal/objects/4512?period=custom&from=2026-12-22&to=2026-12-22',[],$admin);
     assertSameValue(3,substr_count($day['body'],'data-event-id='),'Moscow inclusive date covers UTC previous day');
-    $none=$f->request('GET','/pilot/activity-journal?q=JOURNAL&stale=none',[],$admin);
-    assertSameValue(false,str_contains($none['body'],'JOURNAL-4512'),'stale none excludes active');
-    assertSameValue(true,str_contains($none['body'],'Без истории'),'stale none includes no case');
-    $combined=$f->request('GET','/pilot/activity-journal?author=73&stale=none',[],$admin);
-    assertSameValue(true,str_contains($combined['body'],'Объекты не найдены'),'stale uses global activity');
+    assertSameValue(400,$f->request('GET','/pilot/activity-journal?stale=none',[],$admin)['status'],'old no-events filter is explicitly invalid');
+    $photoOnly=$f->request('GET','/pilot/activity-journal?kind=photo',[],$admin);
+    assertSameValue([58],$eventIds($photoOnly['body']),'photo filter selects events');
+    $other=$f->request('GET','/pilot/activity-journal?q='.rawurlencode('Второй'),[],$admin);
+    assertSameValue([59,60],$eventIds($other['body']),'object search keeps all its events');
     foreach (['period=custom&from=2026-02-30','period=custom&from=2026-12-23&to=2026-12-22','kind[]=photo','author=invalid'] as $query) assertSameValue(400,$f->request('GET','/pilot/activity-journal?'.$query,[],$admin)['status'],'invalid filters');
     $wild=$f->request('GET','/pilot/activity-journal?q=%25',[],$admin);
-    assertSameValue(true,str_contains($wild['body'],'Объекты не найдены'),'literal SQL wildcard');
+    assertSameValue(true,str_contains($wild['body'],'Записей не найдено'),'literal SQL wildcard');
     assertSameValue(404,$f->request('GET','/pilot/activity-journal/objects/999999',[],$admin)['status'],'missing object');
     assertSameValue(404,$f->request('GET','/pilot/activity-journal/objects/8001/photos/'.$photoId,[],$admin)['status'],'photo bound to object');
     $original=$f->request('GET',$photoPath,[],$admin);
@@ -114,12 +130,12 @@ try {
     assertSameValue(true,str_contains($revoked['body'],'Фото отозвано — просмотр недоступен'),'revoked marker');
     $operation(60,'item_completed',(new DateTimeImmutable('now',new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.u\Z'),18);
     $stale=$f->request('GET','/pilot/activity-journal?q=JOURNAL-4512&author=73&stale=14',[],$admin);
-    assertSameValue(true,str_contains($stale['body'],'Объекты не найдены'),'global recent activity overrides old filtered author');
+    assertSameValue(true,str_contains($stale['body'],'Записей не найдено'),'global recent activity overrides old filtered author');
     $f->insert($p.'fm2_object_detail_edits',['object_id'=>4512,'revision'=>1,'values_json'=>json_encode(['address'=>'Исправленный адрес','zavnumber'=>'FACTORY-EFFECTIVE','regnumber'=>'REG-EFFECTIVE'],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),'updated_at_utc'=>'2026-12-22 12:00:00','updated_by_user_id'=>94]);
     $effective=$f->request('GET','/pilot/activity-journal?q=FACTORY-EFFECTIVE',[],$admin);
     foreach(['Исправленный адрес','FACTORY-EFFECTIVE','REG-EFFECTIVE']as$value)assertSameValue(true,str_contains($effective['body'],$value),'effective metadata '.$value);
     $f->db->query("UPDATE {$p}fm2_object_detail_edits SET values_json='{\"zavnumber\":null}' WHERE object_id=4512");
-    assertSameValue(true,str_contains($f->request('GET','/pilot/activity-journal?q=FACTORY-EFFECTIVE',[],$admin)['body'],'Объекты не найдены'),'explicit null not searchable as previous factory');
+    assertSameValue(true,str_contains($f->request('GET','/pilot/activity-journal?q=FACTORY-EFFECTIVE',[],$admin)['body'],'Записей не найдено'),'explicit null not searchable as previous factory');
     $f->db->query("RENAME TABLE {$p}fm2_checklist_operations TO {$p}journal_private_failure");
     try {
         $failure=$f->request('GET','/pilot/activity-journal',[],$admin);
@@ -127,6 +143,12 @@ try {
         assertSameValue(true,str_contains($failure['body'],'Журнал временно недоступен'),'unavailable UI');
         foreach (['journal_private_failure','SQLSTATE','Stack trace'] as $secret) assertSameValue(false,str_contains($failure['body'],$secret),'redacted failure');
     } finally { $f->db->query("RENAME TABLE {$p}journal_private_failure TO {$p}fm2_checklist_operations"); }
+    $f->db->query("DELETE FROM {$p}fm2_checklist_operations");
+    $empty=$f->request('GET','/pilot/activity-journal',[],$admin);
+    assertSameValue(200,$empty['status'],'empty journal remains available with many registered objects');
+    assertSameValue([], $eventIds($empty['body']), 'no synthetic rows for empty journal');
+    assertSameValue(1,substr_count($empty['body'],'Записей не найдено'),'one empty-feed message');
+    assertSameValue(false,str_contains($empty['body'],'fm2-journal-object'),'empty objects absent');
     $f->db->query("DELETE FROM {$p}fm2_pilot_role_permissions WHERE role_id=7 AND permission='management.read'");
     assertSameValue(403,$f->request('GET','/pilot/activity-journal',[],$manager)['status'],'revoked permission on next request');
     $f->db->query("UPDATE {$p}fm2_pilot_users SET activation_state='blocked' WHERE user_id=94");

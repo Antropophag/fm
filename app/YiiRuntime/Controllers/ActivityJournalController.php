@@ -87,11 +87,7 @@ final class ActivityJournalController extends PilotController
                     unset($event['photo_metadata']);
                     return $event;
                 };
-                foreach ($data['rows'] as &$row) {
-                    if ($objectId !== null) $row = $prepare($row);
-                    else foreach (['checklist','photo'] as $kind) if ($row[$kind] !== null) $row[$kind] = $prepare($row[$kind]);
-                }
-                unset($row);
+                $data['rows'] = array_map($prepare, $data['rows']);
             } catch (\DomainException) { throw new ForbiddenHttpException();
             } catch (\OutOfBoundsException) { throw new NotFoundHttpException();
             } catch (\Throwable $error) { $available = false; $this->unavailable($error); }
