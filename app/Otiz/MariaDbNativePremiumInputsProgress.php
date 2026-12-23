@@ -47,6 +47,7 @@ trait MariaDbNativePremiumInputsProgress
         $active = [];
         $attrib = [];
         $attribOperation = [];
+        $declaredByOperation = [];
         foreach ($ops as $o) {
             if (
                 !$t ||
@@ -58,6 +59,12 @@ trait MariaDbNativePremiumInputsProgress
             }
             $payload = json_decode($o["payload_json"], true) ?: [];
             $original = (string) ($payload["originalClientOperationId"] ?? "");
+            $declared = $payload['installerTabIds'] ?? null;
+            if (is_array($declared) && array_is_list($declared)
+                && count(array_filter($declared, static fn($tab): bool => is_int($tab) || is_string($tab))) === count($declared)) {
+                $declaredByOperation[$o['client_operation_id']] = array_map('strval', $declared);
+                usort($declaredByOperation[$o['client_operation_id']], 'strcmp');
+            }
             if ($o["operation_type"] === "item_completed") {
                 $item = (int) $o["item_id"];
                 if (!isset($defs[$item])) {
@@ -89,6 +96,15 @@ trait MariaDbNativePremiumInputsProgress
                 $this->issue($issues, "CHECKLIST_ATTRIBUTION_ABSENT");
                 continue;
             }
+            $attributionOperationId = (string) ($attribOperation[$event['client_operation_id']] ?? $event['client_operation_id']);
+            if (($declaredByOperation[$attributionOperationId] ?? null) !== $tabs) {
+                $issues[] = [
+                    'code'=>'CHECKLIST_ATTRIBUTION_MISMATCH',
+                    'message'=>"Дело {$case}, пункт {$event['item_id']}: состав операции не совпадает с сохранённой атрибуцией",
+                    'owner'=>'Администратор',
+                ];
+                continue;
+            }
             $share = $defs[(int) $event["item_id"]] * 100;
             $bp += $share;
             $each = intdiv($share, count($tabs));
@@ -97,7 +113,6 @@ trait MariaDbNativePremiumInputsProgress
                 $con[$tab] = ($con[$tab] ?? 0) + $each + ($i < $rem ? 1 : 0);
             }
             $attributionRows = [];
-            $attributionOperationId = (string) ($attribOperation[$event["client_operation_id"]] ?? $event["client_operation_id"]);
             foreach ($tabs as $tab) {
                 if (isset($attributionIndex[$attributionOperationId][$tab])) $attributionRows[$tab] = $attributionIndex[$attributionOperationId][$tab];
             }

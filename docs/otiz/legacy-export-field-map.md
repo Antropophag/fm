@@ -13,7 +13,7 @@ Row level is object × calendar month × installer; legacy also emits an `Ито
 | 5 | Фамилия, имя, отчество работника | current installer fields, sometimes changelog | saved stable recipient snapshot | one employee-object row |
 | 6 | Таб. № | current main numeric `tab_id`; dev had `tab_id_char` | saved workforce identity | text; preserve leading zeros |
 | 7 | Квып | cumulative completed checklist share | saved confirmed/recognized/new volume evidence | object value appears once in object sheet |
-| 8 | Премия за монтаж, выплаченная ранее, руб. | cumulative calculated `prem`, not payment facts | `Рассчитано ранее (legacy)` evidence; actual paid from payment ledger | MUST NOT map to `Выплачено` |
+| 8 | Премия за монтаж, выплаченная ранее, руб. | cumulative calculated `prem`, not payment facts | saved `recognizedBeforeGrossCents`: prior gross recognized by the calculation; paid stages include cash + ДП + deadline deductions | `paidBeforeCents` remains actual cash; unknown historical gross stays blank; metadata explains accepted-unpaid recognition |
 | 9 | Количество дней просрочки, дн. | absolute date diff; early completion also positive | saved deadline evidence | use canonical signed/as-of rule; unknown blank |
 | 10 | Ксобл.срок. | `1 - days*0.01`, unbounded | saved canonical Ксс | fixed point, validate range |
 | 11 | Сумма удержания за несоблюдение сроков, руб. | formatted derived string | saved deadline reduction | numeric cents, object-level once |
