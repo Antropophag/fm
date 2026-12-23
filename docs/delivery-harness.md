@@ -1,62 +1,39 @@
-# Delivery harness
+# Delivery harness — optional tools
 
-`python3 tools/delivery/harness.py` — публичный CLI механики delivery. Он не
-принимает решений Gates 3/5 и не запускает проверки из read-only prompts.
+Обычный цикл описан в [development-process.md](development-process.md).
+`state`, `prepare`, role packages и review/admission CLI больше не являются
+обязательными шагами. Старые `required_reviews` и gate verdicts не устанавливают
+новую обязанность делегирования и не означают разрешение на merge/deploy.
 
-## Проверки и отчёт
+## Сохранение логов по необходимости
 
 ```sh
 python3 tools/delivery/harness.py run --reason correction -- php tests/example.php
 python3 tools/delivery/harness.py report
 ```
 
-Runner сохраняет argv, точный source, identity окружения и fixture, исходный
-exit code и полные потоки вне checkout. В stdout возвращается компактный JSON с
-фрагментом ошибки и путями к полным логам. `FMONITOR_HARNESS_HOME` может задать
-локальный каталог evidence, но он обязан находиться вне любого Git checkout.
-GREEN не кэшируется. В GitHub Actions существующий verification runner выводит
-полные потоки в job log; локально он показывает компактный фрагмент.
+Runner сохраняет полные логи вне checkout, возвращает компактный результат и
+исходный exit code. Можно запускать focused checks напрямую с логом во временном
+файле. `FMONITOR_HARNESS_HOME` должен находиться вне любого Git checkout.
+Token telemetry остаётся `UNKNOWN`; размер вывода не равен расходу токенов.
 
-`report` дедуплицирует append-only records и наблюдённые hook events. Token
-telemetry остаётся `UNKNOWN`: установленные Codex hooks v1 не предоставляют
-поддерживаемые token fields. Размер сохранённого или показанного вывода не
-выдаётся за расход токенов.
+## Автоматический контекст отключён
 
-Planner — единственный источник `verification_lane` и `required_reviews`, но
-ширина CI не определяет ceremony. Обычные классы `PRESENTATION`, `READ` и
-`APPLICATION_TEST_OR_REFACTOR` требуют один независимый final review даже при
-полном CI; чувствительные и неизвестные изменения требуют Gate 3 и final review.
-`FAST` presentation требует замкнутой ownership/oracle связи со всеми
-изменёнными tests, consumers и environment checks. Неполная связь выбирает
-полный CI, но сама по себе не добавляет Gate 3. Sensitive boundary или
-добавленный sensitive method в смешанном файле имеют приоритет, а изменение
-exact source после prepare делает plan/package stale. CI восстанавливает
-выбранные FAST-команды из exact-source plan; text-only
-docs allowlist остаётся отдельным CI mode, а не решением о delivery lane.
+`.codex/hooks.json` намеренно содержит пустой `hooks`: нет автоматического
+state/plan refresh, инъекции gate-инструкций и receipts на каждом tool call.
+В pi эти Codex hooks и ранее не исполнялись; для pi изменение действует через
+проектные инструкции, а не через выдуманную интеграцию.
 
-## План и диагностика
+Команда `hook` и установленные вне репозитория интеграции не удалены. Если
+пользователь ранее вручную установил глобальные hooks, это отдельная настройка;
+данное изменение её не переписывает. Legacy `doctor` может сообщать отсутствие
+hook coverage — это ожидаемо, не блокер обычной работы.
 
-```sh
-python3 tools/delivery/change-verification.py refresh --plan plan.json
-python3 tools/delivery/change-verification.py run --plan plan.json --phase focused --diagnostic
-```
+## Совместимость и CI
 
-`refresh` пересчитывает тот же verification plan и сообщает изменение
-обязательств. Diagnostic выполняет выбранную фазу последовательно и возвращает
-структурированный результат каждой команды, даже если несколько проверок
-упали. Обычный run сохраняет fail-fast. Подтверждённые consumer obligations
-InspectionEvidence/ChecklistSync живут в существующей verification policy.
-
-Команды `state`, `prepare`, `doctor` и `hook` описывают актуальный source,
-готовят role-specific review package и обслуживают repository Codex hooks.
-Локальная настройка ограничена доверием к repository hook definitions через
-нативный `/hooks`; глобальные настройки harness не перезаписывает.
-
-Во время delivery локально выполняются только bounded focused/fast checks;
-существующий exact-source CI consumer выполняет проверки, выбранные
-planner/policy. Полный `make test`/`make verify` выполняется только когда
-consumer выбирает полный matrix; его локальный запуск требует отдельного owner
-override. Отсутствующие live preflight/review adapters и server-side enforcement
-из #107 остаются `UNKNOWN`, а не approval или GREEN. Они не требуют повторять
-уже GREEN same-source CI и не превращают ручной owner merge в autonomous
-admission.
+Существующие planner, `state`, `prepare`, review/admission команды сохранены для
+явно запрошенной диагностики или прежних интеграций; их вывод может содержать
+старую gate-модель. Не загружать такие packages как стартовый контекст по умолчанию.
+Перед изменением этих инструментов читать [legacy reference](delivery-harness-legacy.md)
+и соответствующий код. CI consumer и обязательные проверки не изменены.
+План строится по необходимости CI, а не ради очередной стадии агентского цикла.

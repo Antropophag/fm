@@ -6,8 +6,8 @@ context: |
   Keep OpenSpec structural headings and SHALL/MUST keywords in English.
   Product truth lives in PRODUCT.md and CONTEXT.md. Pilot behavior contracts live in docs/fmonitor-2-pilot-spec.md and docs/fmonitor-2-pilot-data-model.md.
   Before planning or implementation, read docs/operations/current-delivery-goal.md: it owns the current queue and assignment mode.
-  Follow root/executor authorship, complete-candidate review and source checkpoint rules in docs/development-process.md.
-  OpenSpec tracks delivery work and deferred gates honestly; docs/development-process.md retains the full process for final production integration.
+  Follow the lean loop in docs/development-process.md: one primary author; delegation only when useful or requested.
+  Mandatory agent gates, separate authors and automatic review packages are retired. Track implementation, checks and blockers honestly.
   Each state-changing capability has exactly one public application seam. Preserve append-only domain history.
   rapid-pilot is a behavioral oracle and temporary adapter; do not add new domain logic there.
 
@@ -21,13 +21,13 @@ rules:
   design:
     - "State the owning module, allowed dependencies, persistence owner, rapid-pilot adapter, and architecture-check impact."
   tasks:
-    - "Before Gate 2, create verification-input.json for the change and compute/read the mandatory executable Quality Graph plan using tools/delivery/change-verification.md. Independent review checks acceptance mapping completeness; unresolved obligations block Gate 2."
-    - "Follow docs/operations/current-delivery-goal.md for the manual-pilot milestone; track focused delivery checks and explicitly deferred gates separately. For final production integration retain the full SSD/TDD order."
+    - "Include focused checks for the changed behavior. Generate verification-input.json and a Quality Graph plan only when required by the selected CI consumer, not as an agent gate."
+    - "Follow the current assignment in docs/operations/current-delivery-goal.md. Do not add mandatory test/code review tasks or author handoffs; record checks and unresolved risks."
     - "Keep one vertical behavior slice per change and include characterization plus a clear Done definition."
 
 operations:
   apply:
     guidance:
-      - "Consume the generated change verification plan before writing RED tests. Recompute when scope or bound inputs change; check freshness before executing. A plan never substitutes for RED evidence or independent approval."
-      - "Record actual implementation and focused verification separately from formal gate approval; never mark a deferred gate approved or claim production readiness without its evidence."
+      - "Use a single primary author and focused regression checks. When a CI verification plan is required, keep it current for the exact source; do not turn required_reviews metadata into agent ceremony."
+      - "Record actual implementation and checks; do not fabricate approvals or claim production readiness without evidence. Existing CI and hosting protections remain unchanged."
       - "Keep READY work moving while unrelated NEEDS_GRILL decisions await the owner."

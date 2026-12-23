@@ -1,70 +1,46 @@
 # FMonitor 2.0 constitution
 
-## Owner verification decision — 2026-09-11
-
-- Never run the canonical full `make test` / `make verify` suite locally during
-  delivery tasks. Use bounded focused/fast local checks and one parallel
-  exact-source GitHub CI run for the full matrix. A user must explicitly override
-  this decision before any future local full-suite run.
-- A local full run interrupted on 2026-09-11 demonstrated excessive serial cost
-  and an environment-only missing PDF renderer dependency; neither condition may
-  be treated as a reason to repeat the local full suite.
-
 ## Current priority
 
-- Before planning, implementing, testing or resuming, read
-  `docs/operations/current-delivery-goal.md`; it owns the current queue and pause state.
-- Preserve history, authorization, the working stand and independent review.
-  Parallel agents use **gpt-5.6-sol / low**.
-- Authorship: a declared bounded fix of established behavior may use one author
-  for its regression test and implementation. Other work keeps root-authored
-  specifications/tests and a separate sol/low executor unless the owner explicitly
-  authorizes an exception. Record that authorization and actual authors.
-- Use the compact execution/review workflow in `docs/development-process.md`.
-  For implementation or continuation, use `python3 tools/delivery/harness.py state`
-  and the active role package prepared by `harness.py prepare`; repository Codex
-  hooks supply this route automatically on task start and resume.
-- The planner alone selects the CI lane and `required_reviews`; CI breadth does
-  not select lifecycle ceremony. Declared ordinary bounded fixes require one
-  independent final review even with full CI. Sensitive semantics and admission/
-  check policy retain Gate 3 plus final review. Existing `FAST` remains supported.
+- Read `docs/operations/current-delivery-goal.md` once at task start/resume;
+  reread only after it changes. It owns the queue and pause state, not live PR/CI facts.
+- Owner-authorized lean loop: one primary agent may write specifications, tests
+  and implementation. Mandatory Gates 1–5, separate authors, independent final
+  review and automatic role-package preparation are retired. Delegate only a
+  bounded independent task when useful or explicitly requested.
+- For implementation or delivery, use `docs/development-process.md`.
+  Existing gate records and planner `required_reviews` are historical/tooling
+  metadata, not instructions to restart the retired ceremony.
 
 ## Continuing rules
 
-- Read `PRODUCT.md` and `CONTEXT.md` before product work. For pilot behavior also read `docs/fmonitor-2-pilot-spec.md` and `docs/fmonitor-2-pilot-data-model.md`.
-- `docs/development-process.md` defines the normal full-gate process and the current owner-authorized manual-pilot exception. Preserve review independence and report deferred gates honestly.
-- New migration slices use the lifecycle under `openspec/`. A bounded correction
-  of established behavior may instead use the existing compact delivery record.
-  OpenSpec does not replace executable specs, RED evidence, or review records.
-- Preserve append-only history. State changes belong to one explicit public application seam; screens, HTTP, imports, and cron do not own domain facts.
-- `rapid-pilot/` is a behavioral oracle and temporary adapter, not a destination for new domain logic. Follow its local boundary instructions.
-- `../fmonitor` is read-only evidence. Consume only public exports from `../shlz-ui`. Keep primary evidence and secrets outside this repository.
-- Check changed boundaries and focused user flows. During delivery run bounded
-  local checks and use the selected existing CI consumer for exact-source
-  verification. The owner ban above applies to full `make test`/`make verify`.
-- Missing live adapters or server-side enforcement remain `UNKNOWN`, never
-  approval or GREEN. Do not repeat same-source GREEN solely for that gap; manual
-  owner merge does not authorize autonomous admission.
+- For product decisions, read relevant sections of `PRODUCT.md` and `CONTEXT.md`;
+  for pilot behavior, the relevant contracts in `docs/fmonitor-2-pilot-spec.md`
+  and `docs/fmonitor-2-pilot-data-model.md`. Tooling/docs-only work does not need them.
+- For issue labels and backlog filters, use `docs/issue-labels.md`.
+- New migration slices use `openspec/`; bounded corrections use the existing
+  task record. Keep acceptance criteria observable without duplicating them
+  across specs, handoffs and review packages.
+- Preserve append-only domain history. State changes belong to one explicit
+  public application seam; screens, HTTP, imports and cron do not own domain facts.
+- `rapid-pilot/` is an oracle/temporary adapter, not a destination for domain
+  logic; follow its local rules. `../fmonitor` is read-only evidence. Consume
+  only public exports from `../shlz-ui`. Keep primary evidence and secrets outside Git.
+- Preserve WIP, authorization and working stands. Merge, deploy and live writes
+  need task authorization; removing agent gates does not grant these permissions.
 
 ## Focused verification and CI failure triage
 
-- Changes to `app/PilotHttp/*.php`, including compatibility aliases, must pass
-  `php tests/InstallationProcess/pilot_http_auth_001_global_calls_test.php` before
-  commit/push. `make architecture-check` includes this HTTP qualification check;
-  the lower-level `tools/architecture/check` alone covers only its own rules.
-- When CI fails, first collect the complete failed-job and `REGRESSION_FAILURE`
-  inventory. Inspect every failure before pushing a correction; use bounded log
-  excerpts only after the complete inventory is known. Record unresolved failures.
-
-## Navigation
-
-- Current goal, deadline and delivery mode: `docs/operations/current-delivery-goal.md`
-
-- Product truth: `PRODUCT.md`, `CONTEXT.md`
-- Pilot contracts: `docs/fmonitor-2-pilot-spec.md`, `docs/fmonitor-2-pilot-data-model.md`
-- Delivery gates: `docs/development-process.md`
-- Operations state: `docs/operations/`
-- Architecture policy/baseline: `docs/architecture/`
-- OpenSpec lifecycle: `openspec/config.yaml`, `openspec/changes/`, `openspec/specs/`
-- Reviews: `reviews/tests/`, `reviews/code/`
-- Backlog label taxonomy and manual filters: `docs/issue-labels.md`
+- Run bounded checks for changed behavior. Never run full `make test`/`make verify`
+  locally without an explicit owner override; use the existing exact-source CI
+  consumer for the full matrix. Repeat checks only after relevant changes,
+  failures or new evidence. Keep full logs outside Git and summarize failures.
+- Changes to `app/PilotHttp/*.php` must pass
+  `php tests/InstallationProcess/pilot_http_auth_001_global_calls_test.php`
+  before commit/push. `make architecture-check` includes it; the lower-level
+  `tools/architecture/check` does not.
+- For CI failures, collect the complete failed-job and `REGRESSION_FAILURE`
+  inventory and inspect every failure before pushing a correction.
+- Existing CI selection, branch protections and hosting readiness requirements
+  remain unchanged. Missing enforcement/adapters stay `UNKNOWN`, never GREEN;
+  do not repeat same-source GREEN solely for those gaps.

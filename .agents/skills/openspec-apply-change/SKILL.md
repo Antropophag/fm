@@ -90,10 +90,11 @@ Implement tasks from an OpenSpec change.
 
 6. **Implement tasks (loop until done or blocked)**
 
-   In this repository, first read the active package supplied by
-   `python3 tools/delivery/harness.py prepare` (or prepare the executor role when
-   none is active). Use `harness.py state` for live source/PR/CI; do not copy
-   mutable delivery facts from `current-delivery-goal.md`.
+   In this repository, follow the lean loop in `docs/development-process.md`:
+   one primary author, focused checks, delegation only when useful or requested.
+   No automatic `harness.py state/prepare` or role package is required. Inspect
+   live PR/CI only when the requested delivery stage needs it; do not copy mutable
+   delivery facts from `current-delivery-goal.md`.
 
    For each pending task:
    - Show which task is being worked on
