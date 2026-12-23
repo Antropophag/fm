@@ -15,7 +15,7 @@
 ## 3. Проверка и поставка
 
 - [x] 3.1 Выполнить focused regression suite затронутых путей и `make architecture-check`; при изменении `app/PilotHttp/*.php` обязательно выполнить `php tests/InstallationProcess/pilot_http_auth_001_global_calls_test.php`, сохранить полные логи вне Git и перечислить результаты.
-- [ ] 3.2 Проверить итоговый diff и OpenSpec validation; подготовить commit/push с GitHub identity после проверки author/committer и создать новый draft PR, прочитать обратно draft/head и зафиксировать ссылку.
+- [x] 3.2 Проверить итоговый diff и OpenSpec validation; подготовить commit/push с GitHub identity после проверки author/committer и создать новый draft PR, прочитать обратно draft/head и зафиксировать ссылку.
 - [ ] 3.3 Запустить либо использовать существующий exact-source CI consumer для полного matrix без локального `make test`/`make verify`; при ошибках собрать весь failed-job/REGRESSION_FAILURE inventory до исправления и сообщить конечный статус для текущего remote head.
 
 ## Verification notes
@@ -25,7 +25,8 @@
 - Browser: JS/no-JS, обязательный инженер, сохранение только инженера, блокировка PDF при несохранённом составе, desktop/mobile без горизонтального overflow. Скриншоты просмотрены вне Git. Локальный Homebrew Node не запускается из-за отсутствующей llhttp; browser проверен отдельным Node22 в `/tmp`, без изменения окружения проекта.
 - `make architecture-check` (включая PilotHttp auth global-calls), PHP lint, `git diff --check`, strict OpenSpec validation — GREEN. Impeccable detector не сообщил замечаний.
 - Старый незарегистрированный `yii2_template_offer_asset_001_test.php` не является текущим CI consumer: его ожидания URL без версии и retired motion не соответствуют текущему asset. Production assets ради него не изменялись.
-- Полный локальный matrix не запускался; remote exact-source CI фиксируется после публикации.
+- Draft PR: https://github.com/Antropophag/fm/pull/346 (draft mode прочитан обратно). Полный локальный matrix не запускался.
+- Первый exact-source run `51420135708` остановил все test jobs до запуска: новая строка `suites.tsv` была не на канонической позиции. Полный failed-job inventory проверен; `REGRESSION_FAILURE` отсутствуют (0). Исправлена позиция строки, без изменения отбора или ослабления проверок. Последующий CI ещё требуется.
 
 ## Done
 
