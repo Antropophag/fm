@@ -8,7 +8,7 @@ const failures = [];
 const check = (condition, message) => { if (!condition) failures.push(message); };
 try {
   for (const width of [1440, 768, 390]) {
-    const context = await browser.newContext({viewport: {width, height: 1000}});
+    const context = await browser.newContext({viewport: {width, height: 1000}, hasTouch: width < 768});
     await context.addCookies(Object.entries(input.cookies).map(([name,value]) => ({name,value,url: input.url+'/pilot'})));
     const page = await context.newPage();
     const exceptions = []; page.on('pageerror', error => exceptions.push(error.message));
@@ -18,6 +18,21 @@ try {
     await page.evaluate(() => document.fonts.ready);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no overflow list '+width);
     check(await page.locator('.fm2-journal-filters').evaluate(el => getComputedStyle(el).display === 'grid'), 'filter stylesheet active '+width);
+    const advanced = page.locator('.fm2-journal-advanced');
+    check(await advanced.getAttribute('open') === null, 'secondary filters collapsed by default '+width);
+    await advanced.locator('summary').press('Enter');
+    check(await page.locator('.fm2-journal-advanced-fields').isVisible(), 'secondary filters keyboard accessible '+width);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'expanded filters fit viewport '+width);
+    await advanced.locator('summary').press('Enter');
+    if (width === 1440) {
+      check((await page.locator('.fm2-journal-filters').boundingBox()).height <= 160, 'compact desktop filter toolbar');
+      check((await page.locator('.fm2-journal-table tbody tr').nth(1).boundingBox()).height <= 96, 'compact checklist event row');
+      check((await page.locator('.fm2-journal-table tbody tr').first().boundingBox()).height <= 120, 'photo does not inflate event row');
+    }
+    const sourceTime = page.locator('.fm2-journal-source-time').first();
+    await sourceTime.locator('summary').press('Enter');
+    check(await sourceTime.locator('p').isVisible(), 'source time available without leaving feed '+width);
+    await sourceTime.locator('summary').press('Enter');
     check(await page.locator('.fm2-journal-table tbody tr').count() === 50, '50 event rows '+width);
     check(await page.locator('.fm2-journal-table tbody tr').evaluateAll(rows => rows.every(row => row.querySelectorAll('[data-event-id]').length === 1)), 'one operation per row '+width);
     check(JSON.stringify(await page.locator('[data-event-id]').evaluateAll(nodes => nodes.slice(0,8).map(node => Number(node.dataset.eventId)))) === JSON.stringify([58,59,57,56,60,55,54,53]), 'global interleaved event order '+width);
@@ -32,6 +47,8 @@ try {
     const photo = page.locator('.fm2-journal-photo').first();
     await photo.focus();
     check(await photo.evaluate(el => document.activeElement === el), 'keyboard photo '+width);
+    check((await image.boundingBox()).width === 72, 'compact full-photo preview '+width);
+    await photo.evaluate(el => el.blur());
     await page.evaluate(() => window.scrollTo(0,0));
     await page.screenshot({path:input.artifacts+'/journal-'+width+'.png'});
     await page.locator('[data-event-id]').first().scrollIntoViewIfNeeded();
