@@ -35,7 +35,16 @@ class MariaDbOtizSettlementV2DraftBuilder
  private function equal(array$tabs,int$gross):array{$tabs=array_values(array_unique(array_map('strval',$tabs)));sort($tabs,SORT_STRING);$out=[];$n=count($tabs);if(!$n)return[];$each=intdiv($gross,$n);$rem=$gross%$n;foreach($tabs as$i=>$tab)$out[$tab]=$each+($i<$rem?1:0);return$out;}
  private function proportional(array$weights,int$gross):array{if(!$weights)return[];$sum=array_sum($weights);$out=[];$remainders=[];$used=0;foreach($weights as$tab=>$weight){$product=$gross*$weight;$out[$tab]=intdiv($product,$sum);$remainders[$tab]=$product%$sum;$used+=$out[$tab];}uksort($remainders,static function($a,$b)use($remainders):int{$cmp=$remainders[$b]<=>$remainders[$a];return$cmp!==0?$cmp:strcmp((string)$a,(string)$b);});foreach(array_keys($remainders)as$tab){if($used++ >= $gross)break;$out[$tab]++;}ksort($out,SORT_STRING);return$out;}
  private function merge(array&$to,array$from):void{foreach($from as$tab=>$weight)$to[(string)$tab]=($to[(string)$tab]??0)+(int)$weight;}
- private function recipients(array$weights,string$date):array{ksort($weights,SORT_STRING);$out=[];foreach($weights as$tab=>$weight){if($weight<=0)continue;$tab=(string)$tab;$i=$this->identity($tab,$date);$out[]=['employeeId'=>$tab,'tabNumber'=>$tab,'name'=>$i['name'],'weight'=>$weight,'employment'=>$i['employment'],'employmentSource'=>$i['source'],'employmentAsOf'=>$i['asOf'],'employmentEvidence'=>$i['evidence'],'position'=>$i['position'],'attributionBasis'=>'Доказанная атрибуция конкретных работ'];}return$out;}
+ // Current dismissal vetoes automatic payment, never the historical contribution.
+ private function currentDismissal(string $tab): ?array
+ {
+  $row=$this->rows->catalog[$tab][0]??null;
+  if (($row['employment_status']??null)!=='dismissed') return null;
+  return ['catalogUpdatedAt'=>$row['workforce_source_updated_at'],
+          'dismissalEffectiveAt'=>$row['dismissal_effective_at'],
+          'dismissalTimeQuality'=>$row['dismissal_time_quality']];
+ }
+ private function recipients(array$weights,string$date):array{ksort($weights,SORT_STRING);$out=[];foreach($weights as$tab=>$weight){if($weight<=0)continue;$tab=(string)$tab;$i=$this->identity($tab,$date);$dismissal=$this->currentDismissal($tab);if($dismissal!==null)$i['evidence']['currentDismissal']=$dismissal;$out[]=['employeeId'=>$tab,'tabNumber'=>$tab,'name'=>$i['name'],'weight'=>$weight,'employment'=>$i['employment'],'employmentSource'=>$i['source'],'employmentAsOf'=>$i['asOf'],'employmentEvidence'=>$i['evidence'],'position'=>$i['position'],'attributionBasis'=>'Доказанная атрибуция конкретных работ'];}return$out;}
  private function identity(string$tab,?string$date=null):array{
   $key=$tab.'|'.($date??'current');if(isset($this->identities[$key]))return$this->identities[$key];
   $catalog=$this->rows->catalog[$tab][0]??false;
@@ -82,7 +91,7 @@ class MariaDbOtizSettlementV2DraftBuilder
    }elseif((int)$currentReclamationDays>0)throw new \DomainException($code);
    $rights=[];foreach($now['entitlements']as$r)$rights[$r['rightKey']]=$r;
    foreach($o['entitlements']??[]as$r){$key=implode('|',[(int)$o['objectId'],$r['sourceKind'],$r['sourceId'],$r['kind']]);$fresh=$rights[$key]??null;if(!$fresh||!hash_equals((string)$r['sourceRevision'],(string)$fresh['sourceRevision'])||(int)$r['grossCents']!==(int)$fresh['cumulativeGrossCents'])throw new \DomainException($code);}
-   if($checkWorkforce)foreach($o['recipients']??[]as$r){$identity=$this->identity((string)$r['employeeId'],$reportDate);if(($r['employment']??'unknown')!==$identity['employment']||($r['employmentAsOf']??null)!==$identity['asOf'])throw new \DomainException($code);}
+   if($checkWorkforce)foreach($o['recipients']??[]as$r){$identity=$this->identity((string)$r['employeeId'],$reportDate);if(isset($r['employmentEvidence']['currentDismissal'])!==($this->currentDismissal((string)$r['employeeId'])!==null)||($r['employment']??'unknown')!==$identity['employment']||($r['employmentAsOf']??null)!==$identity['asOf'])throw new \DomainException($code);}
   }
  }
 }

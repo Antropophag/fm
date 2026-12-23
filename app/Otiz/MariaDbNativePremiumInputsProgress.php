@@ -116,22 +116,15 @@ trait MariaDbNativePremiumInputsProgress
             foreach ($tabs as $tab) {
                 if (isset($attributionIndex[$attributionOperationId][$tab])) $attributionRows[$tab] = $attributionIndex[$attributionOperationId][$tab];
             }
-            $basis = [
-                "caseId" => $case,
-                "itemId" => (int) $event["item_id"],
-                "shareBp" => $share,
-                "activeOperationId" => (string) $event["client_operation_id"],
-                "attributionOperationId" => $attributionOperationId,
-                "attribution" => array_values(array_map(fn(string $tab): array => $this->dbScalars($attributionRows[$tab] ?? ["installer_tab_id" => $tab]), $tabs)),
-            ];
+            $attribution = array_values(array_map(fn(string $tab): array => $this->dbScalars($attributionRows[$tab]), $tabs));
             $works[] = [
                 "sourceId" => "case-{$case}-item-".(int) $event["item_id"],
                 "itemId" => (int) $event["item_id"],
                 "shareBp" => $share,
                 "recognitionDate" => substr((string) $event["device_time"], 0, 10),
-                "sourceRevision" => hash("sha256", json_encode($basis, JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)),
+                "sourceRevision" => ChecklistWorkRevision::hash($case, (int)$event['item_id'], $share, $event['client_operation_id'], $attributionOperationId, $attribution),
                 "installerTabIds" => $tabs,
-                "attribution" => $basis["attribution"],
+                "attribution" => $attribution,
             ];
         }
         uksort($con, "strcmp");
