@@ -10,7 +10,7 @@
 ## 3. Поставка
 
 - [x] 3.1 Зарегистрировать тесты и выполнить bounded regressions, architecture-check и проверку diff; записать результаты без полного локального прогона.
-- [ ] 3.2 Опубликовать draft GitHub PR и запустить полный exact-source CI; проверить remote draft/head и сохранить ссылку. Результат CI фиксируется в PR, а не дублируется изменяемым SHA в Git.
+- [x] 3.2 Опубликовать draft GitHub PR и запустить полный exact-source CI; проверить remote draft/head и сохранить ссылку. [Draft PR #345](https://github.com/Antropophag/fm/pull/345), штатный Quality Graph запущен. Результат CI фиксируется в PR, а не дублируется изменяемым SHA в Git.
 
 ## Delivery acceptance
 
