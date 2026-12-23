@@ -261,9 +261,7 @@ class Harness(unittest.TestCase):
         config = ROOT / '.codex/hooks.json'
         self.assertTrue(config.exists(), 'INTENDED_RED repo hook config missing')
         values = json.loads(config.read_text())['hooks']
-        for name in ['SessionStart','UserPromptSubmit','PostToolUse','SubagentStart','SubagentStop']:
-            self.assertIn(name, values)
-            self.assertTrue(all(h['type']=='command' for group in values[name] for h in group['hooks']))
+        self.assertEqual({}, values, 'Lean loop must not automatically inject legacy delivery context')
         doctor = json.loads(self.cli('doctor').stdout)
         self.assertIn('observed_events', doctor)
         self.assertIn('SessionStart', doctor['observed_events'])
