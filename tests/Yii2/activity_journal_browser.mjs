@@ -1,0 +1,54 @@
+import {createRequire} from 'node:module';
+const require = createRequire(import.meta.url);
+let raw = ''; for await (const part of process.stdin) raw += part;
+const input = JSON.parse(raw);
+const {chromium} = require(input.playwright);
+const browser = await chromium.launch({headless: true});
+const failures = [];
+const check = (condition, message) => { if (!condition) failures.push(message); };
+try {
+  for (const width of [1440, 768, 390]) {
+    const context = await browser.newContext({viewport: {width, height: 1000}});
+    await context.addCookies(Object.entries(input.cookies).map(([name,value]) => ({name,value,url: input.url+'/pilot'})));
+    const page = await context.newPage();
+    const exceptions = []; page.on('pageerror', error => exceptions.push(error.message));
+    page.on('response', response => { if (response.url().includes('/activity-journal.css')) check(response.status() === 200, 'journal CSS served '+width); });
+    await page.goto(input.url+'/pilot/activity-journal?q=JOURNAL');
+    await page.getByRole('heading', {name:'Журнал инспекций',exact:true}).waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no overflow list '+width);
+    check(await page.locator('.fm2-journal-filters').evaluate(el => getComputedStyle(el).display === 'grid'), 'filter stylesheet active '+width);
+    check(await page.locator('.fm2-journal-object').count() === 50, '50 object rows '+width);
+    check(await page.locator('a[aria-current="page"][href="/pilot/activity-journal"]').count() === 1, 'current navigation '+width);
+    check(await page.evaluate(() => !window.JOURNAL_XSS && !window.REASON_XSS), 'escaped content '+width);
+    const image = page.locator('.fm2-journal-photo img').first();
+    await image.scrollIntoViewIfNeeded();
+    await image.evaluate(img => img.decode());
+    check(await image.evaluate(img => img.naturalWidth > 0), 'protected preview loaded '+width);
+    const photo = page.locator('.fm2-journal-photo').first();
+    await photo.focus();
+    check(await photo.evaluate(el => document.activeElement === el), 'keyboard photo '+width);
+    await page.evaluate(() => window.scrollTo(0,0));
+    await page.screenshot({path:input.artifacts+'/journal-'+width+'.png'});
+    await page.locator('.fm2-journal-object').first().click();
+    await page.getByRole('heading', {name:'История объекта',exact:true}).waitFor();
+    check(await page.locator('.fm2-journal-history li').count() === 50, 'history pagination '+width);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no overflow history '+width);
+    await page.screenshot({path:input.artifacts+'/journal-history-'+width+'.png'});
+    await page.getByRole('link', {name:'К журналу инспекций'}).click();
+    check(new URL(page.url()).searchParams.get('q') === 'JOURNAL', 'back keeps search '+width);
+    await page.getByRole('combobox', {name:/^Автор /}).click();
+    await page.getByRole('option', {name:'Технические операции / импорт',exact:true}).click();
+    await page.getByRole('button', {name:'Показать',exact:true}).click();
+    check(await page.locator('.fm2-journal-object').count() === 1, 'author filters objects '+width);
+    check(await page.getByText('Импорт из легаси', {exact:true}).count() === 1, 'technical author '+width);
+    await page.getByRole('link', {name:'Сбросить',exact:true}).click();
+    await page.getByLabel('Поиск объекта', {exact:true}).fill('not-found-journal');
+    await page.getByRole('button', {name:'Показать',exact:true}).click();
+    check(await page.getByRole('heading', {name:'Объекты не найдены'}).isVisible(), 'empty state '+width);
+    check(exceptions.length === 0, 'no browser exceptions '+width+': '+exceptions.join(', '));
+    await context.close();
+  }
+  if (failures.length) throw new Error(failures.join('\n'));
+  console.log('PASS journal browser 1440/768/390, keyboard photo, navigation, filters and empty states');
+} finally { await browser.close(); }

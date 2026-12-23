@@ -19,6 +19,7 @@ final class MainNavigation
                 ['objects.read', 'address-register', '/pilot/address-register', 'Адресный перечень', 'bar-chart-square-plus'],
                 ['access.administer', 'completion-register', '/pilot/completion-register', 'ПТО и декларации', 'folder-file-open'],
                 ['construction_control.read', 'construction-control', '/pilot/construction-control', 'Стройконтроль', 'eye'],
+                [null, 'activity-journal', '/pilot/activity-journal', 'Журнал инспекций', 'docs'],
                 [null, 'calendar', '/pilot/calendar', 'Календарь', 'calendar-interface'],
                 ['otiz.manage', 'otiz', '/pilot/otiz', 'ОТиЗ', 'graph'],
                 [null, 'installers', '/pilot/installers', 'Монтажники', 'user-sidebar'],
@@ -38,6 +39,7 @@ final class MainNavigation
             $permitted = array_values(array_filter($links, static fn(array $link): bool =>
                 ($link[0] === null || $access->checkAccess($actorId, $link[0]))
                 && ($link[0] !== 'erp.factory_number.reconcile' || $access->checkAccess($actorId, 'objects.read'))
+                && ($link[1] !== 'activity-journal' || \FMonitor2\InspectionEvidence\ActivityJournalAccess::allows($access, $actorId))
             ));
             if ($permitted === []) {
                 continue;

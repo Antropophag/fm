@@ -38,6 +38,7 @@ try {
     ];
     $labels = [
         '/help/' => 'Инструкция',
+        '/pilot/activity-journal' => 'Журнал инспекций',
         '/pilot/dashboard' => 'Дашборд',
         '/pilot/objects' => 'Объекты монтажа',
         '/pilot/address-register' => 'Адресный перечень',
@@ -104,6 +105,8 @@ try {
     $assertMatrix = static function (array $expectedSections, array $availableRoutes) use ($http, &$cookies, $navigation, $labels, $svgSignature, $sourceSignature): void {
         // Public documentation stays visible regardless of process permissions.
         $expectedSections[] = '/help/';
+        // This matrix has administration but no management.read grant.
+        if (in_array('/pilot/admin/users', $expectedSections, true)) $expectedSections[] = '/pilot/activity-journal';
         $observedOrder = null;
         foreach ($availableRoutes as $route => $current) {
             $response = $http->request('GET', $route, [], $cookies);
@@ -118,7 +121,7 @@ try {
             usort($membership, static fn(array $a, array $b): int => strcmp($a['href'], $b['href']));
             assertSameValue($expected, $membership, 'INTENDED_RED exact permitted MAIN membership and labels on ' . $route);
             $order = array_map(static fn(array $link): string => str_starts_with($link['href'], '/pilot/feedback?') ? '/pilot/feedback' : $link['href'], $links);
-            $expectedOrder = array_values(array_filter(['/pilot/objects', '/pilot/address-register','/pilot/completion-register','/pilot/construction-control','/pilot/calendar','/pilot/otiz','/pilot/installers','/pilot/dashboard','/help/','/pilot/admin/users','/pilot/admin/roles','/pilot/admin/integrations'], static fn(string $href): bool => in_array($href, $expectedSections, true)));
+            $expectedOrder = array_values(array_filter(['/pilot/objects', '/pilot/address-register','/pilot/completion-register','/pilot/construction-control','/pilot/activity-journal','/pilot/calendar','/pilot/otiz','/pilot/installers','/pilot/dashboard','/help/','/pilot/admin/users','/pilot/admin/roles','/pilot/admin/integrations'], static fn(string $href): bool => in_array($href, $expectedSections, true)));
             assertSameValue($expectedOrder, $order, 'INTENDED_RED exact MAIN order on ' . $route);
             assertSameValue(0, $xpath->query('.//a[starts-with(@href,"/pilot/feedback")]', $main)->length, 'INTENDED_RED feedback is not a MAIN navigation item on ' . $route);
             $floatingFeedback = $xpath->query('//a[contains(concat(" ",normalize-space(@class)," ")," fm2-feedback-fab ") and starts-with(@href,"/pilot/feedback")]');
@@ -147,7 +150,7 @@ try {
             }
             $expectedTokens=[];
             foreach ([
-                'Монтаж'=>['/pilot/objects', '/pilot/address-register','/pilot/completion-register','/pilot/construction-control','/pilot/calendar','/pilot/otiz','/pilot/installers','/pilot/dashboard','/help/'],
+                'Монтаж'=>['/pilot/objects', '/pilot/address-register','/pilot/completion-register','/pilot/construction-control','/pilot/activity-journal','/pilot/calendar','/pilot/otiz','/pilot/installers','/pilot/dashboard','/help/'],
                 'Администрирование'=>['/pilot/admin/users','/pilot/admin/roles','/pilot/admin/integrations'],
             ] as $group=>$children) {
                 $present=array_values(array_filter($children,static fn(string $href):bool=>in_array($href,$expectedSections,true)));
@@ -156,7 +159,7 @@ try {
             }
             assertSameValue($expectedTokens,$tokens,'INTENDED_RED exact group-to-child hierarchy on '.$route);
             assertSameValue(count($links), $xpath->query('./a/*[name()="svg" and contains(concat(" ",normalize-space(@class)," ")," fm2-nav-icon ") and contains(concat(" ",normalize-space(@class)," ")," fm2-nav-icon--shlz ") and @aria-hidden="true"]', $main)->length, 'INTENDED_RED every MAIN link uses one shlz icon on ' . $route);
-            $iconByHref=['/help/'=>'docs','/pilot/dashboard'=>'bar-chart-square-plus','/pilot/objects'=>'docs','/pilot/address-register'=>'bar-chart-square-plus','/pilot/completion-register'=>'folder-file-open','/pilot/calendar'=>'calendar-interface','/pilot/construction-control'=>'eye','/pilot/installers'=>'user-sidebar','/pilot/otiz'=>'graph','/pilot/admin/users'=>'user','/pilot/admin/roles'=>'settings','/pilot/admin/integrations'=>'graph'];
+            $iconByHref=['/help/'=>'docs','/pilot/activity-journal'=>'docs','/pilot/dashboard'=>'bar-chart-square-plus','/pilot/objects'=>'docs','/pilot/address-register'=>'bar-chart-square-plus','/pilot/completion-register'=>'folder-file-open','/pilot/calendar'=>'calendar-interface','/pilot/construction-control'=>'eye','/pilot/installers'=>'user-sidebar','/pilot/otiz'=>'graph','/pilot/admin/users'=>'user','/pilot/admin/roles'=>'settings','/pilot/admin/integrations'=>'graph'];
             foreach($links as$link){$name=$iconByHref[$link['href']]??null;assertSameValue(true,is_string($name),'known nav icon '.$link['href']);$svg=$xpath->query('./*[name()="svg" and @data-shlz-icon="'.$name.'"]',$main->getElementsByTagName('a')->item(array_search($link,$links,true)))->item(0);assertSameValue(true,$svg instanceof DOMElement,'exact nav icon '.$name);assertSameValue($sourceSignature($name),$svgSignature($svg),'nav geometry equals pinned shlz '.$name);}
             foreach(['chevron-left-duo','chevron-right-duo']as$name){$svg=$xpath->query('//summary[contains(concat(" ",normalize-space(@class)," ")," fm2-nav-trigger ")]/*[name()="svg" and @data-shlz-icon="'.$name.'"]')->item(0);assertSameValue(true,$svg instanceof DOMElement,'collapse contains '.$name);assertSameValue($sourceSignature($name),$svgSignature($svg),'collapse geometry equals pinned shlz '.$name);}
             $active = array_values(array_column(array_filter($links, static fn(array $link): bool => $link['current'] === 'page'), 'href'));
