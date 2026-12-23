@@ -48,7 +48,9 @@ final class NativeAssignmentOrderDocument
         $anchor=$xp->query('//s:row[@r="'.(8+$offset).'"]')->item(0);
         foreach($input['installers'] as $i=>$worker){
             $n=7+$i;$row=$prototype->cloneNode(true);$row->setAttribute('r',(string)$n);$row->setAttribute('customHeight','1');
-            $values=[(string)($i+1),$worker['position'],$worker['fullName'],str_pad((string)$worker['tabId'],6,'0',STR_PAD_LEFT),$input['organizationType']==='individual'?'Индивидуальная':'Бригадная',$object['address'],$object['entrance'],$object['objectRegistrationNumber'],$this->date($start),(string)$object['normativePeriodDays'],AssignmentOrderDocumentTemplate::finishDate($start,$object['normativePeriodDays']),$engineer['position'],$engineer['fullName']];
+            // The imported job title may end with a department and an internal personnel code.
+            $position=preg_replace('~(?<=\S)\s*/\s*Монтажный участок\s*/\s*[0-9]+\s*$~iu','',$worker['position']);
+            $values=[(string)($i+1),$position,$worker['fullName'],str_pad((string)$worker['tabId'],6,'0',STR_PAD_LEFT),$input['organizationType']==='individual'?'Индивидуальная':'Бригадная',$object['address'],$object['entrance'],$object['objectRegistrationNumber'],$this->date($start),(string)$object['normativePeriodDays'],AssignmentOrderDocumentTemplate::finishDate($start,$object['normativePeriodDays']),$engineer['position'],$engineer['fullName']];
             foreach(iterator_to_array($row->childNodes) as $cell)if($cell instanceof \DOMElement){$col=preg_replace('/\d/','',$cell->getAttribute('r'));$cell->setAttribute('r',$col.$n);$this->cell($doc,$cell,$values[ord($col)-65]);}
             // Preserve the template row minimum; allow longer actual values room to wrap.
             $height=47.25;foreach($values as $k=>$v)$height=max($height,array_sum(array_map(static fn(string $line):float=>max(1,ceil(mb_strwidth($line)/max(1,floor([5,18,21,8,17,20,13,12,18,17,17,17,19][$k]*0.65)))),preg_split('/\R/u',$v)))*16+8);$row->setAttribute('ht',(string)$height);
