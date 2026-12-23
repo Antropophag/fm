@@ -17,7 +17,7 @@ final readonly class SelectionForm
             throw new \LengthException();
         }
         $fields = self::decode($body);
-        foreach (['_csrf', 'requestId', 'mode', 'expectedSelectionRevision', 'expectedControlEngineerAssignmentRevision'] as $key) {
+        foreach (['_csrf', 'requestId', 'mode', 'expectedSelectionRevision', 'controlEngineerUserId'] as $key) {
             if (!isset($fields[$key]) || !is_string($fields[$key])) {
                 throw new \InvalidArgumentException();
             }
@@ -31,6 +31,8 @@ final readonly class SelectionForm
             throw new \InvalidArgumentException();
         }
         if(isset($fields['expectedControlEngineerAssignmentRevision'])&&(!is_string($fields['expectedControlEngineerAssignmentRevision'])||!preg_match('/^(0|[1-9][0-9]{0,9})$/D',$fields['expectedControlEngineerAssignmentRevision'])||(int)$fields['expectedControlEngineerAssignmentRevision']>2147483647))throw new \InvalidArgumentException();
+        if (!preg_match('/^[1-9][0-9]*$/D', $fields['controlEngineerUserId'])
+            || filter_var($fields['controlEngineerUserId'], FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) === false) throw new \InvalidArgumentException();
         foreach ($fields['installerTabIds[]'] ?? [] as $id) {
             if (!preg_match('/^[1-9][0-9]*$/D', $id)
                 || filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {

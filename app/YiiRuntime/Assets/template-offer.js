@@ -22,10 +22,11 @@
   const savedInstallerIds = normalizedIds((selection.dataset.savedInstallerIds || '').split(','));
   const savedOrderId = positiveId(selection.dataset.savedOrderId);
   const savedEngineerId = positiveId(selection.dataset.savedEngineerId);
-  const currentEngineerId = positiveId(selection.dataset.currentEngineerId);
+  const engineerInput = selection.querySelector('[name="controlEngineerUserId"]');
 
   const state = () => {
     const installerIds = normalizedIds([...selection.querySelectorAll('input[name="installerTabIds[]"]')].map(input => input.value));
+    const currentEngineerId = positiveId(engineerInput?.value ?? selection.dataset.currentEngineerId);
     const ready = installerIds.length > 0 && currentEngineerId !== null;
     const exact = ready && savedOrderId !== null && currentEngineerId === savedEngineerId
       && installerIds.length === savedInstallerIds.length
@@ -41,7 +42,7 @@
       saveButton.classList.toggle('shlz-button--primary', dirtyFocus);
       saveButton.classList.toggle('shlz-button--secondary', !dirtyFocus);
     }
-    if (status) status.textContent = exact ? 'Состав сохранён' : (ready ? 'Есть несохранённые изменения' : 'Выберите монтажников');
+    if (status) status.textContent = exact ? 'Состав сохранён' : (ready ? 'Есть несохранённые изменения' : 'Выберите монтажников и инженера');
     if (templateButton) templateButton.disabled = !exact || templateBusy;
     if (exactCopy) exactCopy.hidden = !exact;
     if (saveFirstCopy) saveFirstCopy.hidden = exact;

@@ -24,7 +24,9 @@ $savedInstallerIds = array_values(array_unique(array_filter(
 )));
 sort($savedInstallerIds, SORT_NUMERIC);
 $savedEngineerId = (int) ($latest['engineer']['userId'] ?? 0);
-$currentEngineerId = (int) ($assignment['engineer']['userId'] ?? 0);
+$currentEngineerId = (int) ($latest['engineer']['userId'] ?? $assignment['engineer']['userId'] ?? 0);
+$engineerOptions = ['' => 'Выберите инженера'];
+foreach ($engineers ?? [] as $engineer) $engineerOptions[(int) $engineer['userId']] = $engineer['fullName'];
 $title = $latest === null ? 'Подготовка распоряжения' : 'Распоряжение ФН' . $savedOrderId;
 
 ViewSupport::begin($this, $title, $identity);
@@ -54,9 +56,7 @@ ViewSupport::begin($this, $title, $identity);
         <?= Html::hiddenInput('requestId', ViewSupport::uuid()) ?>
         <?= Html::hiddenInput('mode', $pending ? 'replace_pending' : 'new_order') ?>
         <?= Html::hiddenInput('expectedSelectionRevision', $selectionRevision) ?>
-        <?php if ($assignment['status'] === 'found'): ?>
-            <?= Html::hiddenInput('expectedControlEngineerAssignmentRevision', $assignment['revision']) ?>
-        <?php endif ?>
+
 
         <section class="fm2-order-workflow__section" aria-labelledby="composition-title">
             <div class="fm2-order-workflow__section-head">
@@ -79,17 +79,17 @@ ViewSupport::begin($this, $title, $identity);
             </div>
 
             <div class="fm2-order-workflow__engineer">
-                <span>Инженер строительного контроля</span>
-                <?php if ($assignment['status'] === 'found'): ?>
-                    <strong><?= Html::encode($assignment['engineer']['fullName']) ?></strong>
-                <?php else: ?>
-                    <strong>Не закреплён</strong><small>Закрепите инженера в карточке объекта.</small>
-                <?php endif ?>
+                <div class="shlz-field">
+                    <label class="shlz-field__label" for="order-control-engineer">Инженер строительного контроля</label>
+                    <?= Html::dropDownList('controlEngineerUserId', $currentEngineerId ?: '', $engineerOptions, ['id'=>'order-control-engineer', 'class'=>'shlz-input', 'required'=>true, 'aria-describedby'=>'order-engineer-hint']) ?>
+                </div>
+                <small id="order-engineer-hint">Назначение вступит в силу после загрузки подписанного оригинала.</small>
+                <?php if ($assignment['status'] === 'found'): ?><small>Сейчас закреплён: <?= Html::encode($assignment['engineer']['fullName']) ?></small><?php endif ?>
             </div>
 
             <div class="fm2-order-workflow__actions">
                 <button class="shlz-button shlz-button--secondary" type="button" data-dialog-open><?= $selected ? 'Изменить состав' : 'Выбрать монтажников' ?></button>
-                <button class="shlz-button shlz-button--secondary" type="submit" data-composition-save<?= $assignment['status'] === 'found' ? '' : ' disabled' ?>><?= $pending ? 'Сохранить изменения' : ($latest ? 'Создать новое распоряжение' : 'Сохранить состав') ?></button>
+                <button class="shlz-button shlz-button--secondary" type="submit" data-composition-save><?= $pending ? 'Сохранить изменения' : ($latest ? 'Создать новое распоряжение' : 'Сохранить состав') ?></button>
             </div>
         </section>
 

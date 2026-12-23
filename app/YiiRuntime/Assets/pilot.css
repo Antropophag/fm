@@ -2541,7 +2541,9 @@ body.shlz-scope .fm2-shell [data-otiz-v2-calculation] .shlz-segment__input{inlin
 .fm2-order-workflow__status{flex:none;color:var(--fm2-muted);font-size:13px;line-height:1.35;text-align:end}
 .fm2-order-workflow__crew{min-block-size:38px;gap:8px}
 .fm2-order-workflow .fm2-picker-chip{min-block-size:36px;padding-block:4px}
-.fm2-order-workflow__engineer{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;padding:0}
+.fm2-order-workflow__engineer{display:grid;gap:6px;padding:0;min-inline-size:0}
+.fm2-order-workflow__engineer .shlz-field{inline-size:100%;max-inline-size:32rem;min-inline-size:0}
+.fm2-order-workflow__engineer .shlz-input{box-sizing:border-box;inline-size:100%;min-block-size:44px}
 .fm2-order-workflow__engineer>span,.fm2-order-workflow__engineer>small{color:var(--fm2-muted);font-size:13px}
 .fm2-order-workflow__engineer>strong{font-size:14px}
 .fm2-order-workflow__actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}

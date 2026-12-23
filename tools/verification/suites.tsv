@@ -311,6 +311,7 @@ db	php	tests/Yii2/yii2_construction_control_mobile_list_001_test.php	integration
 db	php	tests/Yii2/yii2_construction_control_preopening_001_test.php	integration
 db	php	tests/Yii2/yii2_construction_control_shipment_indicator_001_test.php	integration
 db	php	tests/Yii2/yii2_control_engineer_assignment_001_test.php	integration
+db	php	tests/Yii2/control_engineer_order_001_test.php	integration
 db	php	tests/Yii2/yii2_control_search_focus_20261029_test.php	e2e
 db	php	tests/Yii2/yii2_current_checklist_stage_001_test.php	integration
 db	php	tests/Yii2/yii2_dashboard_active_change_parity_291_test.php	integration

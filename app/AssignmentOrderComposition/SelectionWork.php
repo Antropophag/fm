@@ -17,16 +17,8 @@ final readonly class SelectionWork implements SelectionTransactionalWork
             if($case->status!==SelectionLookupStatus::FOUND || $case->payload===null || !SelectionEligibility::caseValid($case->payload,$a->intent->objectId) || $case->payload->caseId!==$this->caseId)return self::dependency();
             $blocked=SelectionEligibility::caseReason($case->payload);$refusal=$blocked!==null?$a->rejected($blocked):$this->refusal;
             if($refusal!==null)return $this->terminal($transaction,$refusal);
-            $current=$transaction->currentControlEngineer();
-            if(($current['status']??null)!=='found')return ($current['status']??null)==='missing'
-                ?SelectionTransactionDecision::rollbackResult($a->rejected(AssignmentOrderCompositionReason::CONTROL_ENGINEER_REQUIRED)):self::dependency();
-            if(!is_int($current['revision']??null)||$current['revision']<0||!is_array($current['engineer']??null)
-                ||!is_int($current['engineer']['userId']??null)||$current['engineer']['userId']<1
-                ||!is_string($current['engineer']['fullName']??null)||!SelectionScalar::text($current['engineer']['fullName'],300)
-                ||!is_string($current['engineer']['position']??null)||!SelectionScalar::text($current['engineer']['position'],300))return self::dependency();
-            $shown=$a->command->expectedControlEngineerAssignmentRevision;
-            if($shown!==null&&$shown!==(int)$current['revision'])return SelectionTransactionDecision::rollbackResult($a->conflict(AssignmentOrderCompositionReason::ASSIGNMENT_CHANGED));
-            $snapshot=$current['engineer'];$engineer=new EngineerSnapshot((int)$snapshot['userId'],(string)$snapshot['fullName'],(string)$snapshot['position']);
+            $engineer=$this->engineer;
+            if($engineer===null||$engineer->userId!==$a->command->controlEngineerUserId?->value)return self::dependency();
             $intent=SelectionIntent::build($a->intent->actorUserId,$engineer->userId,$a->intent->expectedRevision,$a->intent->objectId,$a->intent->installers,$a->intent->mode);
             $lookup=$transaction->selectionState();
             if($lookup->status!==SelectionLookupStatus::FOUND || $lookup->payload===null || !SelectionStatePolicy::valid($lookup->payload))return self::dependency();

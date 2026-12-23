@@ -1,6 +1,9 @@
 # YII2-CONTROL-ENGINEER-ASSIGNMENT-001 — самостоятельное закрепление инженера
 
-Status: `ACCEPTED_FOR_GATE_2`
+Status: `SUPERSEDED_FOR_NEW_ASSIGNMENTS`
+
+Новое решение владельца: `openspec/changes/require-control-engineer-assignment-order/`.
+Прямое назначение больше не разрешено; инженер выбирается в составе общего распоряжения и назначается после подписанного оригинала. Ниже сохранён исторический контракт для чтения прежних закреплений, а не разрешение продолжать старый writer. Старые факты не переписываются.
 Owner decision: issue #52, уточнение 2026-09-15
 Actors: active FMonitor user; mutation requires exact permission `control_engineer.assign`
 Public seams: native application command; `POST /pilot/objects/{objectId}/control-engineer-assignment`; `GET|HEAD` карточки и preparation; existing native composition/application flow

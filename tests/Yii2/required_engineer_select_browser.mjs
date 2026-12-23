@@ -2,8 +2,32 @@ import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);let raw='';for await(const part of process.stdin)raw+=part;
 const input=JSON.parse(raw),{chromium}=require(input.playwright),browser=await chromium.launch({headless:true});
 const check=(value,message)=>{if(!value)throw Error(message)};
-try{
+try {
   const cookies=Object.entries(input.cookies).map(([name,value])=>({name,value,url:input.url+'/pilot'}));
-  const nojs=await browser.newContext({javaScriptEnabled:false});await nojs.addCookies(cookies);const fallbackPage=await nojs.newPage();await fallbackPage.goto(input.url+'/pilot/objects/4512');const native=fallbackPage.locator('select[name="engineerUserId"]');check(await native.count()===1&&await native.isVisible()&&await native.getAttribute('required')!==null,'native required fallback');check(await native.locator('option').first().getAttribute('value')===''&&await native.locator('option').first().innerText()==='Выберите инженера','native explicit empty placeholder');await fallbackPage.getByRole('button',{name:'Закрепить'}).click();check(new URL(fallbackPage.url()).pathname==='/pilot/objects/4512'&&await native.evaluate(element=>element.matches(':invalid')),'native empty submission blocked');await nojs.close();
-  const context=await browser.newContext();await context.addCookies(cookies);const page=await context.newPage();await page.goto(input.url+'/pilot/objects/4512');await page.getByRole('tab',{name:'Команда',exact:true}).click();const form=page.locator('form.fm2-engineer-form'),root=form.locator('[data-shlz-select-required]'),trigger=root.locator('[role="combobox"]'),hidden=root.locator('input[type="hidden"][name="engineerUserId"]');check(await trigger.innerText().then(text=>text.includes('Выберите инженера'))&&await hidden.inputValue()==='','enhanced empty placeholder matches submitted value');await form.getByRole('button',{name:'Закрепить'}).click();check(await trigger.getAttribute('aria-invalid')==='true'&&await trigger.evaluate(element=>element===document.activeElement)&&new URL(page.url()).pathname==='/pilot/objects/4512','enhanced empty submission blocked and focused');await trigger.click();const engineer=root.locator('[role="option"][data-value="74"]');check(await engineer.count()===1,'eligible engineer option');await engineer.click();check(await trigger.getAttribute('aria-invalid')===null&&await hidden.inputValue()==='74','selection clears invalid and updates hidden value');await form.getByRole('button',{name:'Закрепить'}).click();await page.waitForURL('**/pilot/objects/4512');await page.getByRole('tab',{name:'Команда',exact:true}).click();check((await page.locator('body').innerText()).includes('Инженер B'),'selected engineer submitted');await context.close();console.log('PASS required engineer SHLZ Select JS/no-JS submission');
-}finally{await browser.close();}
+  const path='/pilot/objects/4512/assignment-order/selection';
+  const nojs=await browser.newContext({javaScriptEnabled:false});await nojs.addCookies(cookies);
+  const fallback=await nojs.newPage();await fallback.goto(input.url+path);
+  const native=fallback.getByLabel('Инженер строительного контроля',{exact:true});
+  check(await native.isVisible()&&await native.getAttribute('required')!==null,'persistent label and native required control: '+await native.evaluate(el=>JSON.stringify({html:el.outerHTML,rect:el.getBoundingClientRect().toJSON(),display:getComputedStyle(el).display,visibility:getComputedStyle(el).visibility})));
+  await native.selectOption('');await fallback.locator('[data-composition-save]').click();
+  check(new URL(fallback.url()).pathname===path&&await native.evaluate(el=>el.matches(':invalid')),'no-JS empty engineer submission blocked');
+  await nojs.close();
+  const context=await browser.newContext({viewport:{width:1280,height:900}});await context.addCookies(cookies);
+  const page=await context.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));await page.goto(input.url+path);
+  const engineer=page.getByLabel('Инженер строительного контроля',{exact:true});const save=page.locator('[data-composition-save]');
+  check(await engineer.inputValue()==='73'&&await save.isDisabled(),'saved composition initially exact');
+  await engineer.selectOption('');check(await save.isDisabled(),'empty engineer disables save');
+  await engineer.focus();await engineer.selectOption('74');check(await save.isEnabled(),'engineer-only change enables save');
+  check(await page.locator('[data-template-action]').isDisabled(),'unsaved engineer blocks PDF');
+  await Promise.all([page.waitForResponse(r=>r.url().endsWith(path)&&r.request().method()==='POST'&&r.status()===303),save.click()]);
+  await page.waitForLoadState('networkidle');check(await engineer.inputValue()==='74','saved pending engineer survives navigation');
+  check((await page.locator('body').innerText()).includes('Сейчас закреплён: Инженер теста'),'current and pending engineers distinguished');
+  check(await page.locator('[data-template-action]').isEnabled(),'saved engineer enables template');
+  await page.screenshot({path:input.artifacts+'/engineer-order-desktop.png',fullPage:true});
+  await page.setViewportSize({width:375,height:812});
+  check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile no horizontal overflow');
+  check(await engineer.isVisible(),'mobile engineer input visible');
+  await page.screenshot({path:input.artifacts+'/engineer-order-mobile.png',fullPage:true});
+  check(errors.length===0,'no browser exceptions: '+errors.join('; '));
+  await context.close();console.log('PASS common order engineer selection JS/no-JS, desktop/mobile; screenshots '+input.artifacts);
+} finally {await browser.close();}
