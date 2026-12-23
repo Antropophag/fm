@@ -13,8 +13,8 @@ $app = new yii\web\Application([
         // This unit oracle renders copy; the browser suite qualifies external UI assets.
         'assetManager' => ['bundles' => [FMonitor2\YiiRuntime\Assets\PreopeningAssetBundle::class => ['class' => yii\web\AssetBundle::class]]],
         'request' => ['cookieValidationKey' => 'fixture', 'scriptFile' => __FILE__, 'scriptUrl' => '/index.php', 'enableCsrfValidation' => false],
-        'canonicalAccess' => new class extends yii\base\Component {
-            public function checkAccess(int $id, string $permission): bool { return false; }
+        'canonicalAccess' => new class extends yii\base\Component implements yii\rbac\CheckAccessInterface {
+            public function checkAccess($id, $permission, $params = []): bool { return false; }
         },
     ],
 ]);
