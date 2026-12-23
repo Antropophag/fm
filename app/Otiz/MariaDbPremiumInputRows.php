@@ -13,6 +13,7 @@ final class MariaDbPremiumInputRows
     public array $norms = [];
     public bool $normsAvailable = true;
     public array $applications = [];
+    public array $assignmentStarts = [];
     public array $completion = [];
     public array $corrections = [];
     public array $templates = [];
@@ -80,6 +81,7 @@ final class MariaDbPremiumInputRows
         $this->norms = self::group($this->batches("SELECT e.id,e.actor_user_id,e.occurred_at,e.payload_json,c.legacy_installation_object_id FROM `{$p}fm2_process_events` e JOIN `{$p}fm2_installation_cases` c ON c.id=e.installation_case_id WHERE c.legacy_installation_object_id IN({ids}) AND BINARY e.event_type='contract_norm_recorded' ORDER BY e.id", $objects), 'legacy_installation_object_id');
         } catch (\Throwable) { $this->normsAvailable = false; }
         $this->applications = self::group($this->batches("SELECT * FROM `{$p}fm2_assignment_order_applications` WHERE installation_case_id IN({ids}) ORDER BY application_sequence DESC", $cases), 'installation_case_id');
+        $this->assignmentStarts = self::group($this->batches("SELECT v.revision_id,v.pdf_sha256 AS original_pdf_sha256,v.byte_size AS original_byte_size,v.document_date AS original_document_date,s.* FROM `{$p}fm2_assignment_order_original_starts` s JOIN `{$p}fm2_assignment_order_original_revisions` v ON v.request_id=s.request_id WHERE s.installation_case_id IN({ids}) ORDER BY v.revision_id", $cases), 'revision_id');
         $this->completion = self::group($this->batches("SELECT * FROM `{$p}fm2_pilot_completion_facts` WHERE installation_case_id IN({ids}) ORDER BY id", $cases), 'installation_case_id');
         $this->corrections = self::group($this->batches("SELECT c.*,f.installation_case_id capture_case_id FROM `{$p}fm2_pilot_completion_fact_corrections`c JOIN `{$p}fm2_pilot_completion_facts`f ON f.id=c.root_fact_id WHERE f.installation_case_id IN({ids}) ORDER BY c.root_fact_id,c.version_no,c.id", $cases), 'capture_case_id', 'capture_case_id');
         $this->templates = self::group($this->batches("SELECT t.*,a.subject_id capture_case_id FROM `{$p}fm2_checklist_template_associations`a JOIN `{$p}fm2_checklist_template_snapshots`t ON t.id=a.template_snapshot_id WHERE a.subject_kind='operational_case' AND a.subject_id IN({ids}) AND a.template_snapshot_version=t.snapshot_version AND a.template_content_sha256=t.content_sha256", array_map('strval',$cases)), 'capture_case_id', 'capture_case_id');

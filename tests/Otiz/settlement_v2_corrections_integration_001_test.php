@@ -62,6 +62,9 @@ function correctionSeedProgress(InspectionFixture $fixture, array $items, int &$
         $operation['accepted_revision'] = $revision + 1;
         $operation['device_time'] = '2026-09-03T10:00:00+03:00';
         $operation['server_received_at'] = '2026-09-03T11:00:00+03:00';
+        $payload = json_decode($operation['payload_json'], true, flags: JSON_THROW_ON_ERROR);
+        $payload['installerTabIds'] = array_map('intval', $onlyTabs ?? array_column($attributionPrototype, 'installer_tab_id'));
+        $operation['payload_json'] = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         $http->insert($prefix.'fm2_checklist_operations', $operation);
         foreach ($attributionPrototype as $attribution) {
             if ($onlyTabs !== null && !in_array((string)$attribution['installer_tab_id'], $onlyTabs, true)) continue;
@@ -150,6 +153,7 @@ try {
     // Canonical correction: retract and re-register the same item without minting a new economic right.
     $prototype = $db->query("SELECT * FROM {$prefix}fm2_checklist_operations WHERE item_id=2 AND operation_type='item_completed' ORDER BY id DESC LIMIT 1")->fetch_assoc();
     $originalOperationId = (string) $prototype['client_operation_id'];
+    $originalOperationPayload = $prototype['payload_json'];
     unset($prototype['id']);
     $prototype['client_operation_id'] = 'dddddddd-dddd-4ddd-8ddd-000000000001';
     $prototype['operation_type'] = 'completion_retracted';
@@ -161,7 +165,7 @@ try {
     $prototype['operation_type'] = 'item_completed';
     $prototype['base_revision'] = $revision;
     $prototype['accepted_revision'] = ++$revision;
-    $prototype['payload_json'] = '{}';
+    $prototype['payload_json'] = $originalOperationPayload;
     $http->insert($prefix.'fm2_checklist_operations', $prototype);
     $installerPrototypes = $db->query("SELECT * FROM {$prefix}fm2_checklist_operation_installers WHERE client_operation_id='".$db->real_escape_string($originalOperationId)."' ORDER BY installer_tab_id")->fetch_all(MYSQLI_ASSOC);
     foreach ($installerPrototypes as $installer) {
@@ -230,7 +234,7 @@ try {
     $canonicalCorrection['operation_type'] = 'item_completed';
     $canonicalCorrection['base_revision'] = $revision;
     $canonicalCorrection['accepted_revision'] = ++$revision;
-    $canonicalCorrection['payload_json'] = '{}';
+    $canonicalCorrection['payload_json'] = json_encode(['installerTabIds'=>[7002]], JSON_THROW_ON_ERROR);
     $http->insert($prefix.'fm2_checklist_operations',$canonicalCorrection);
     foreach($installerPrototypes as$installer){if((string)$installer['installer_tab_id']!=='7002')continue;$installer['client_operation_id']=$canonicalCorrection['client_operation_id'];$http->insert($prefix.'fm2_checklist_operation_installers',$installer);}
     $canonicalRecipientCorrection=$builder->build(73,'2026-09-04');

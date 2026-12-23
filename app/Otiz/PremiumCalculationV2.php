@@ -14,6 +14,19 @@ final class PremiumCalculationV2
     private const MAX_MONEY_CENTS = 1000000000000;
     private const MAX_POOL_CENTS = 2000000000000;
 
+    /** Calculate only the independently proven deadline, without admitting a payment. */
+    public static function deadline(array $operands): array
+    {
+        $deadlineDate = PremiumCalculationV2Evidence::operand($operands, 'deadlineDate', 'date');
+        $reportDate = PremiumCalculationV2Evidence::operand($operands, 'reportDate', 'date');
+        $completionDate = PremiumCalculationV2Evidence::operand($operands, 'completionDate', 'nullableDate');
+        $comparisonDate = $completionDate ?? $reportDate;
+        $deadline = new \DateTimeImmutable($deadlineDate, new \DateTimeZone('UTC'));
+        $comparison = new \DateTimeImmutable($comparisonDate, new \DateTimeZone('UTC'));
+        $daysLate = $comparison > $deadline ? (int) $deadline->diff($comparison)->days : 0;
+        return ['comparisonDate'=>$comparisonDate, 'daysLate'=>$daysLate, 'kssBp'=>max(0, 10000 - 100 * $daysLate)];
+    }
+
     /**
      * @param array<string,array<string,mixed>> $operands
      * @param array{closures:list<array<string,mixed>>,actualPayouts:list<array<string,mixed>>} $paymentEvidence
@@ -25,19 +38,15 @@ final class PremiumCalculationV2
         $premium = PremiumCalculationV2Evidence::operand($operands, 'premiumCents', 'money');
         $shaftBp = PremiumCalculationV2Evidence::operand($operands, 'shaftBp', 'shaftBp');
         $progressBp = PremiumCalculationV2Evidence::operand($operands, 'progressBp', 'basisPoints');
-        $deadlineDate = PremiumCalculationV2Evidence::operand($operands, 'deadlineDate', 'date');
-        $reportDate = PremiumCalculationV2Evidence::operand($operands, 'reportDate', 'date');
-        $completionDate = PremiumCalculationV2Evidence::operand($operands, 'completionDate', 'nullableDate');
+        $timing = self::deadline($operands);
 
         $closedBefore = PremiumCalculationV2Evidence::paymentTotal($paymentEvidence, 'closures', 'closedOn');
         PremiumCalculationV2Evidence::paymentTotal($paymentEvidence, 'actualPayouts', 'paidOn');
         $normalizedExclusions = PremiumCalculationV2Evidence::exclusions($exclusions);
 
-        $comparisonDate = $completionDate ?? $reportDate;
-        $deadline = new \DateTimeImmutable($deadlineDate, new \DateTimeZone('UTC'));
-        $comparison = new \DateTimeImmutable($comparisonDate, new \DateTimeZone('UTC'));
-        $daysLate = $comparison > $deadline ? (int) $deadline->diff($comparison)->days : 0;
-        $kssBp = max(0, 10000 - 100 * $daysLate);
+        $comparisonDate = $timing['comparisonDate'];
+        $daysLate = $timing['daysLate'];
+        $kssBp = $timing['kssBp'];
 
         $fund = self::roundBasisPoints($premium, $shaftBp);
         $progressAmount = self::roundBasisPoints($fund, $progressBp);
