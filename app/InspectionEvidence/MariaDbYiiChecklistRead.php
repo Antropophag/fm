@@ -27,6 +27,7 @@ trait MariaDbYiiChecklistRead
     $permissions=$this->permissions($actorId);
     $role=$this->roleAccess($actorId);
     $read=$role||in_array('checklist.read',$permissions,true)||in_array('inspection.item.complete',$permissions,true);
+    if(!$read)return ['exists'=>true,'active'=>true,'read'=>false];
     $assignment=$this->currentEngineerAssignment($objectId);if($assignment['status']==='unavailable')throw new \RuntimeException();$engineer=$assignment['status']==='found'?$assignment['engineer']:null;
     $card=in_array($case['process_state'],['working','completed'],true)?null:$this->authoritativeCard($actorId,$objectId);
     $ready=($card['status']??null)==='Готов к открытию'&&!($card['hasPtoAct']??false);

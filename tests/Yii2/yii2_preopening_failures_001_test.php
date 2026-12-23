@@ -7,7 +7,7 @@ try {
  $f=new PreopeningFixture(dirname(__DIR__,2));\FMonitor2\Tests\Support\ContractNormFixture::amend($f->db,$f->p,62);$p=$f->p;
  assertSameValue('selected',$f->base->selection->app()->selectAssignmentOrderComposition(FMonitor2\Tests\Support\SelectionNativeFixture::command())->status()->value,'native selected fixture');
  $f->start();$cookies=[];assertSameValue(303,$f->login($cookies)['status'],'FKR login');$page=$f->request('GET','/pilot/objects/4512/execution',[],$cookies);assertSameValue(200,$page['status'],'INTENDED_RED Yii execution route');$f->noLegacy();
- $missingSelection=['_csrf'=>$f->token($cookies),'requestId'=>'11111111-1111-4111-8111-000000000077','mode'=>'new_order','expectedSelectionRevision'=>'0','expectedControlEngineerAssignmentRevision'=>'1','installerTabIds'=>[7001]];
+ $missingSelection=['_csrf'=>$f->token($cookies),'requestId'=>'11111111-1111-4111-8111-000000000077','mode'=>'new_order','expectedSelectionRevision'=>'0','controlEngineerUserId'=>'73','installerTabIds'=>[7001]];
  $selectedBefore=$f->rows('fm2_assignment_order_selections');$casesBefore=$f->rows('fm2_installation_cases');$filesBefore=$f->base->privateFiles();
  assertSameValue(404,$f->form('/pilot/objects/9999/assignment-order/selection',$missingSelection,$cookies)['status'],'INTENDED_RED native missing selection object maps404');
  assertSameValue($selectedBefore,$f->rows('fm2_assignment_order_selections'),'missing object creates no selected facts');assertSameValue($casesBefore,$f->rows('fm2_installation_cases'),'missing object never creates or changes a case');assertSameValue($filesBefore,$f->base->privateFiles(),'missing object preserves private evidence');

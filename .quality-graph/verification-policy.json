@@ -886,18 +886,26 @@
         "app/InstallationProcess/ControlEngineerAssignmentDefinitionSchemaMigration.php",
         "app/InstallationProcess/MariaDbControlEngineerAssignment.php",
         "app/InstallationProcess/MariaDbControlEngineerAssignmentReader.php",
+        "app/InstallationProcess/MariaDbControlEngineerOrderProjection.php",
         "app/InstallationProcess/ProductionControlEngineerAssignmentFactory.php"
       ],
       "verifiers": [
-        "tests/InstallationProcess/control_engineer_assignment_001_test.php"
+        "tests/InstallationProcess/control_engineer_assignment_001_test.php",
+        "tests/Yii2/control_engineer_order_001_test.php"
       ],
       "consumers": [
-        "current-assignment-selection"
+        "current-assignment-selection",
+        "inspection-planning",
+        "address-register"
       ]
     },
     {
       "name": "current-assignment-selection",
-      "patterns": [],
+      "patterns": [
+        "app/AssignmentOrderComposition/SelectionApplication.php",
+        "app/AssignmentOrderComposition/SelectionIntent.php",
+        "app/AssignmentOrderComposition/SelectionWork.php"
+      ],
       "verifiers": [
         "tests/AssignmentOrderComposition/selection_native_authority_001_test.php"
       ],
