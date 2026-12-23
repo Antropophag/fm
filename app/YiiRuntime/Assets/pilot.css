@@ -2532,8 +2532,17 @@ body.shlz-scope .fm2-shell [data-otiz-v2-calculation] .shlz-segment__input{inlin
 .fm2-order-workflow__header{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;margin-block:0 14px}
 .fm2-order-workflow__header h1{margin:0;font-size:22px;line-height:1.25;letter-spacing:-.015em}
 .fm2-order-workflow__header p{min-inline-size:0;max-inline-size:72ch;margin:0;color:var(--fm2-muted);font-size:14px;line-height:1.4}
-.fm2-order-workflow__sheet{overflow:hidden;border:1px solid var(--fm2-border);border-radius:12px;background:var(--fm2-surface,#fff)}
-.fm2-order-workflow__section{display:grid;gap:12px;padding:18px 20px}
+.fm2-order-workflow [data-order-upload][hidden]{display:none}
+.fm2-order-workflow__sheet{border:1px solid var(--fm2-border);border-radius:12px;background:var(--fm2-surface,#fff)}
+.fm2-order-workflow__section{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:20px 24px}
+.fm2-order-workflow__people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
+.fm2-order-workflow__installers,.fm2-order-workflow__engineer{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start}
+.fm2-order-workflow__installers>[data-dialog-open]{justify-self:start}
+.fm2-order-workflow__people .shlz-field__label{margin:0;color:var(--fm2-ink,inherit);font-size:14px;font-weight:500;line-height:20px}
+.fm2-order-workflow__save{display:flex;align-items:center;justify-content:space-between;gap:16px;border-block-start:1px solid var(--fm2-border);padding-block-start:16px}
+.fm2-order-workflow__save button{flex:none}
+.fm2-order-workflow__people .fm2-picker-chip{max-inline-size:100%;box-sizing:border-box}
+.fm2-order-workflow__people .fm2-picker-chip>span,.fm2-order-workflow__hint{overflow-wrap:anywhere}
 .fm2-order-workflow__section+.fm2-order-workflow__section{border-block-start:1px solid var(--fm2-border)}
 .fm2-order-workflow__section-head{display:flex;gap:16px;align-items:start;justify-content:space-between}
 .fm2-order-workflow__section-head h2{margin:0;font-size:16px;line-height:1.3}
@@ -2541,11 +2550,10 @@ body.shlz-scope .fm2-shell [data-otiz-v2-calculation] .shlz-segment__input{inlin
 .fm2-order-workflow__status{flex:none;color:var(--fm2-muted);font-size:13px;line-height:1.35;text-align:end}
 .fm2-order-workflow__crew{min-block-size:38px;gap:8px}
 .fm2-order-workflow .fm2-picker-chip{min-block-size:36px;padding-block:4px}
-.fm2-order-workflow__engineer{display:grid;gap:6px;padding:0;min-inline-size:0}
-.fm2-order-workflow__engineer .shlz-field{inline-size:100%;max-inline-size:32rem;min-inline-size:0}
-.fm2-order-workflow__engineer .shlz-input{box-sizing:border-box;inline-size:100%;min-block-size:44px}
-.fm2-order-workflow__engineer>span,.fm2-order-workflow__engineer>small{color:var(--fm2-muted);font-size:13px}
-.fm2-order-workflow__engineer>strong{font-size:14px}
+.fm2-order-workflow__engineer .shlz-field{inline-size:100%;min-inline-size:0;gap:8px;margin:0}
+.fm2-order-workflow__engineer .shlz-select__trigger{min-block-size:44px;max-inline-size:100%}
+.fm2-order-workflow__engineer .shlz-select__option{white-space:normal;overflow-wrap:anywhere}
+.fm2-order-workflow__engineer .shlz-select__listbox{max-block-size:min(260px,40dvh);overflow-y:auto}
 .fm2-order-workflow__actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .fm2-order-workflow__actions .shlz-button,.fm2-order-workflow__template-row .shlz-button{min-block-size:40px;padding-inline:14px;font-size:14px}
 .fm2-order-workflow__template-row{display:grid;grid-template-columns:minmax(180px,220px) max-content;gap:10px;align-items:end;min-inline-size:0}
@@ -2557,7 +2565,19 @@ body.shlz-scope .fm2-shell [data-otiz-v2-calculation] .shlz-segment__input{inlin
 .fm2-order-workflow__file-link{display:inline-flex;inline-size:fit-content;align-items:center;color:var(--fm2-link,#1261a0);font-size:14px;font-weight:500;text-underline-offset:3px}
 .fm2-order-workflow__footer{padding-block:12px 0;font-size:14px}
 .fm2-order-workflow>.fm2-selection-modal{max-inline-size:100%}
-@media(min-width:1100px){.fm2-main:has(.fm2-order-workflow){padding-block-start:12px}.fm2-main:has(.fm2-order-workflow) .fm2-breadcrumb{margin-block-end:10px}.fm2-order-workflow__sheet{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}.fm2-order-workflow__section:first-of-type{grid-column:1/-1}.fm2-order-workflow__section:nth-of-type(2){border-block-start:1px solid var(--fm2-border)}.fm2-order-workflow__section:nth-of-type(3){border-block-start:1px solid var(--fm2-border);border-inline-start:1px solid var(--fm2-border)}}
+@media(min-width:900px){
+  .fm2-order-workflow__section:not(:first-of-type){grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 24px}
+  .fm2-order-workflow__section:not(:first-of-type)>.fm2-order-workflow__hint,.fm2-order-workflow__file-link{grid-column:2;justify-self:end}
+  .fm2-order-workflow__section:not(:first-of-type)>.fm2-order-workflow__hint:has([data-template-offer-save-first][hidden]){display:none}
+  .fm2-order-workflow__template-row{grid-template-columns:180px max-content}
+}
+@media(max-width:899px){
+  .fm2-order-workflow__people{grid-template-columns:minmax(0,1fr);gap:20px}
+  .fm2-order-workflow__save{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+  .fm2-order-workflow__installers>[data-dialog-open]{justify-self:stretch}
+  .fm2-order-workflow__save button,.fm2-order-workflow__installers button[data-dialog-open]{min-block-size:44px}
+  .fm2-order-workflow{padding-block-end:calc(88px + env(safe-area-inset-bottom))}
+}
 @media(max-width:680px){.fm2-order-workflow__header{display:grid;margin-block-end:12px}.fm2-order-workflow__section{gap:14px;padding:18px}.fm2-order-workflow__section-head{display:grid;gap:6px}.fm2-order-workflow__status{text-align:start}.fm2-order-workflow__engineer{display:grid;gap:4px}.fm2-order-workflow__template-row{grid-template-columns:minmax(0,1fr)}.fm2-order-workflow__template-row .shlz-button,.fm2-order-workflow__actions .shlz-button,.fm2-order-workflow__actions>a.shlz-button{box-sizing:border-box;inline-size:100%;min-block-size:44px;justify-content:center;text-align:center}.fm2-order-workflow__file-link{min-block-size:40px}.fm2-order-workflow__footer{padding-inline:4px}}
 
 .fm2-original-workflow{box-sizing:border-box;display:grid;inline-size:min(100%,960px);margin-inline:auto;padding-block:0 12px}

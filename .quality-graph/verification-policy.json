@@ -886,15 +886,25 @@
         "app/InstallationProcess/ControlEngineerAssignmentDefinitionSchemaMigration.php",
         "app/InstallationProcess/MariaDbControlEngineerAssignment.php",
         "app/InstallationProcess/MariaDbControlEngineerAssignmentReader.php",
-        "app/InstallationProcess/MariaDbControlEngineerOrderProjection.php",
         "app/InstallationProcess/ProductionControlEngineerAssignmentFactory.php"
       ],
       "verifiers": [
-        "tests/InstallationProcess/control_engineer_assignment_001_test.php",
+        "tests/InstallationProcess/control_engineer_assignment_001_test.php"
+      ],
+      "consumers": [
+        "current-assignment-selection"
+      ]
+    },
+    {
+      "name": "signed-order-engineer-projection",
+      "patterns": [
+        "app/InstallationProcess/MariaDbControlEngineerOrderProjection.php"
+      ],
+      "verifiers": [
         "tests/Yii2/control_engineer_order_001_test.php"
       ],
       "consumers": [
-        "current-assignment-selection",
+        "current-assignment-runtime",
         "inspection-planning",
         "address-register"
       ]

@@ -31,18 +31,25 @@
     const exact = ready && savedOrderId !== null && currentEngineerId === savedEngineerId
       && installerIds.length === savedInstallerIds.length
       && installerIds.every((id, index) => id === savedInstallerIds[index]);
-    return {ready, exact};
+    const missing = installerIds.length === 0
+      ? (currentEngineerId ? 'Выберите монтажников' : 'Выберите монтажников и инженера')
+      : 'Выберите инженера';
+    return {ready, exact, missing};
   };
 
   const reconcile = () => {
-    const {ready, exact} = state();
+    const {ready, exact, missing} = state();
     if (saveButton) {
       saveButton.disabled = !ready || (pending && exact);
       const dirtyFocus = !saveButton.disabled && !exact;
       saveButton.classList.toggle('shlz-button--primary', dirtyFocus);
       saveButton.classList.toggle('shlz-button--secondary', !dirtyFocus);
     }
-    if (status) status.textContent = exact ? 'Состав сохранён' : (ready ? 'Есть несохранённые изменения' : 'Выберите монтажников и инженера');
+    if (status) status.textContent = exact ? 'Состав сохранён' : (ready ? 'Есть несохранённые изменения' : missing);
+    const upload = selection.querySelector('[data-order-upload]');
+    if (upload) upload.hidden = !exact;
+    const uploadHint = selection.querySelector('[data-upload-save-first]');
+    if (uploadHint) uploadHint.hidden = exact;
     if (templateButton) templateButton.disabled = !exact || templateBusy;
     if (exactCopy) exactCopy.hidden = !exact;
     if (saveFirstCopy) saveFirstCopy.hidden = exact;
