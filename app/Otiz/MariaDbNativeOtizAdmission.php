@@ -38,8 +38,8 @@ final class MariaDbNativeOtizAdmission
         $template = $templateRows[0];
         if ((string)$template['template_snapshot_version'] !== (string)$template['snapshot_version'] || !hash_equals((string)$template['template_content_sha256'], (string)$template['content_sha256']) || !hash_equals((string)$template['content_sha256'], hash('sha256', (string)$template['payload_json']))) return $this->unknown('NATIVE_TEMPLATE_UNPROVEN');
         $templatePayload=json_decode((string)$template['payload_json'],true,512,JSON_THROW_ON_ERROR);$defined=[];
-        foreach($templatePayload['definitions']??[]as$definition)$defined[(int)$definition['id']]=true;
-        foreach($templatePayload['sections']??[]as$section)foreach($section['items']??[]as$item)$defined[(int)$item['id']]=true;
+        foreach($templatePayload['definitions']??[]as$definition)$defined[(int)$definition['id']]=(int)($definition['share']??0)*100;
+        foreach($templatePayload['sections']??[]as$section)foreach($section['items']??[]as$item)$defined[(int)$item['id']]=(int)($item['weight']??0)*100;
         if($defined===[])return $this->unknown('NATIVE_TEMPLATE_UNPROVEN');
 
         $applications = $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_assignment_order_applications` WHERE installation_case_id=:c AND object_id=:o ORDER BY application_sequence FOR UPDATE", [':c'=>$caseId,':o'=>$objectId])->queryAll();
@@ -62,12 +62,15 @@ final class MariaDbNativeOtizAdmission
         $installerRows = $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_checklist_operation_installers` WHERE client_operation_id IN(".implode(',',$marks).") ORDER BY BINARY client_operation_id,installer_tab_id FOR UPDATE", $params)->queryAll();
         $installers=[];foreach($installerRows as$row)$installers[(string)$row['client_operation_id']][]=$row;
 
+        $paid = in_array('payroll_historical_reconstruction', array_column($installerRows, 'assignment_source'), true)
+            ? $this->paidWork($objectId) : [];
         $active=[];$anomalies=[];$observed=$this->instant((string)$validated[array_key_last($validated)]['row']['applied_at_utc']);
         $previousRevision=0;
         foreach ($operations as $operation) {
             $opId=(string)$operation['client_operation_id'];$observed=max($observed,$this->instant((string)$operation['server_received_at']));
             $acceptedRevision=(int)$operation['accepted_revision'];$sequenceProblem=$acceptedRevision<1||$acceptedRevision<=$previousRevision||$acceptedRevision>(int)$revision['revision_no']?'OPERATION_REVISION_UNPROVEN':null;$previousRevision=$acceptedRevision;
-            $problem=$sequenceProblem??$this->operationProblem($operation,$installers[$opId]??[],$validated,$template,$defined);
+            $completion = $operation['operation_type'] === 'item_completed' ? $opId : ($active[$operation['item_id']]['completion'] ?? null);
+            $problem=$sequenceProblem??$this->operationProblem($operation,$installers[$opId]??[],$validated,$template,$defined,$paid,$completion,$objectId);
             if($problem!==null)$anomalies[]=['id'=>$opId,'revision'=>(int)$operation['accepted_revision'],'problem'=>$problem];
             $type=(string)$operation['operation_type'];$item=(int)$operation['item_id'];
             if($type==='item_completed')$active[$item]=['completion'=>$opId,'attribution'=>$opId,'structural'=>$this->structural($problem),'problem'=>$problem];
@@ -87,15 +90,56 @@ final class MariaDbNativeOtizAdmission
         return $row!==false&&(string)$row['composition_identity']===(string)$application['composition_identity']&&hash_equals((string)$row['composition_sha256'],(string)$application['composition_sha256'])&&(int)$row['revision_number']===(int)$application['original_revision_number'];
     }
 
-    private function operationProblem(array $operation,array $rows,array $applications,array $template,array $defined): ?string
+    /** Only closed rights with a matching frontier and actual, unreversed payments. */
+    private function paidWork(int $objectId): array
+    {
+        $p = $this->prefix;
+        $rows = $this->db->createCommand("SELECT c.source_id,c.source_revision,b.tab_number
+            FROM `{$p}fm2_otiz_entitlement_claims` c
+            JOIN `{$p}fm2_otiz_calculation_revisions` r ON r.id=c.calculation_id AND r.status='accepted'
+            JOIN `{$p}fm2_otiz_entitlement_frontiers` f ON f.right_key=CONCAT(c.object_id,'|checklist|',c.source_id,'|progress') AND f.claimed_cents=c.gross_cents
+            JOIN `{$p}fm2_otiz_recipient_obligations` b ON b.calculation_id=c.calculation_id AND b.object_id=c.object_id
+            JOIN `{$p}fm2_otiz_payment_allocations` a ON a.obligation_id=b.id
+            JOIN `{$p}fm2_otiz_payment_facts` pay ON pay.id=a.payment_id AND pay.calculation_id=c.calculation_id
+            LEFT JOIN `{$p}fm2_otiz_payment_reversals` reversal ON reversal.payment_id=pay.id
+            WHERE c.object_id=:object AND c.active=1 AND c.source_kind='checklist' AND c.entitlement_kind='progress'
+              AND c.gross_cents>0 AND b.amount_cents>0 AND reversal.id IS NULL
+            GROUP BY c.id,c.source_id,c.source_revision,b.id,b.tab_number,b.amount_cents
+            HAVING SUM(a.amount_cents)=b.amount_cents", [':object'=>$objectId])->queryAll();
+        $paid = [];
+        foreach ($rows as $row) $paid[$row['source_id']][$row['source_revision']][$row['tab_number']] = true;
+        return $paid;
+    }
+
+    private function operationProblem(array $operation,array $rows,array $applications,array $template,array $defined,array $paid,?string $completion,int $objectId): ?string
     {
         if((int)$operation['template_snapshot_id']!==(int)$template['template_snapshot_id']||(string)$operation['template_snapshot_version']!==(string)$template['template_snapshot_version']||!hash_equals((string)$operation['template_content_sha256'],(string)$template['template_content_sha256']))return'TEMPLATE_MISMATCH';
         $type=(string)$operation['operation_type'];if(!in_array($type,['item_completed','item_installers_changed'],true))return null;
         if(!isset($defined[(int)$operation['item_id']]))return'CHECKLIST_ITEM_UNPROVEN';
-        $tabs=[];foreach($rows as$row){$source=(string)($row['assignment_source']??'');if(($type==='item_completed'&&$source!=='completion')||($type==='item_installers_changed'&&$source!=='correction'))return'ATTRIBUTION_SOURCE_UNPROVEN';$tabs[]=(string)(int)$row['installer_tab_id'];}
+        $historical = ($rows[0]['assignment_source'] ?? '') === 'payroll_historical_reconstruction';
+        $expectedSource = $historical ? 'payroll_historical_reconstruction' : ($type === 'item_completed' ? 'completion' : 'correction');
+        $tabs=[];
+        foreach ($rows as $row) {
+            if ($row['assignment_source'] !== $expectedSource) return 'ATTRIBUTION_SOURCE_UNPROVEN';
+            $tabs[] = (string)(int)$row['installer_tab_id'];
+        }
         sort($tabs,SORT_STRING);if($tabs===[]||count($tabs)!==count(array_unique($tabs)))return'ATTRIBUTION_MISSING';
         $payload=$this->payload($operation);$declared=$type==='item_installers_changed'?($payload['installerTabIds']??null):($payload['installerTabIds']??null);
         if(!is_array($declared))return'ATTRIBUTION_PAYLOAD_UNPROVEN';$declared=array_map(static fn($v):string=>(string)(int)$v,$declared);sort($declared,SORT_STRING);if($declared!==$tabs)return'ATTRIBUTION_PAYLOAD_MISMATCH';
+        if ($historical) {
+            $case = (int)$operation['installation_case_id'];
+            $item = (int)$operation['item_id'];
+            $source = "case-$case-item-$item";
+            $proof = $payload['payrollAttributionCorrection'] ?? [];
+            if ($completion === null || $defined[$item] <= 0 ||
+                ($proof['classification'] ?? null) !== 'OWNER_AUTHORIZED_PAYROLL_ATTRIBUTION_RECONSTRUCTION' ||
+                ($proof['rightKey'] ?? null) !== "$objectId|checklist|$source|progress") return 'ATTRIBUTION_SOURCE_UNPROVEN';
+            usort($rows, static fn($a,$b) => strcmp((string)$a['installer_tab_id'], (string)$b['installer_tab_id']));
+            $hash = ChecklistWorkRevision::hash($case, $item, $defined[$item], $completion, $operation['client_operation_id'], $rows);
+            if (($proof['sourceRevisionAfter'] ?? null) !== $hash) return 'ATTRIBUTION_SOURCE_UNPROVEN';
+            foreach ($tabs as $tab) if (!isset($paid[$source][$hash][$tab])) return 'ATTRIBUTION_SOURCE_UNPROVEN';
+            return null;
+        }
         $receipt=$this->instant((string)$operation['server_received_at']);$matches=array_values(array_filter($applications,static fn(array$a):bool=>$a['at']<=$receipt));if($matches===[])return'APPLICATION_AT_RECEIPT_UNPROVEN';$roster=$matches[array_key_last($matches)]['roster'];
         foreach($tabs as$tab)if(!in_array($tab,$roster,true))return'OUTSIDE_ROSTER:'.$tab;
         return null;

@@ -755,6 +755,7 @@
       "patterns": [
         "app/Otiz/OtizSettlementV2.php",
         "app/Otiz/OtizSettlementV2Math.php",
+        "app/Otiz/ChecklistWorkRevision.php",
         "app/Otiz/OtizSettlementV2DraftBuilder.php",
         "app/Otiz/OtizSettlementV2Admission.php",
         "app/Otiz/OtizPortfolioEconomy.php",
@@ -782,6 +783,7 @@
       ],
       "verifiers": [
         "tests/Otiz/native_admission_001_test.php",
+        "tests/Otiz/settlement_v2_rights_flow_001_test.php",
         "tests/Otiz/monthly_totals_20261029_test.php",
         "tests/Otiz/report_filters_20261029_test.php",
         "tests/Otiz/settlement_v2_001_test.php",
