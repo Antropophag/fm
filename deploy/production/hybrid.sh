@@ -9,7 +9,7 @@ hybrid_policy(){
 }
 
 hybrid_mode(){
-  if [[ $1 == compatible && $2 == unchanged ]] && hybrid_policy "$3" "$4"; then
+  if [[ ( $1 == compatible || $1 == automatic ) && $2 == unchanged ]] && hybrid_policy "$3" "$4"; then
     MODE=fast
   else
     MODE=maintenance
@@ -193,8 +193,9 @@ hybrid_choose(){
   local compatibility=unknown config=changed
   [[ $(sha256sum "$HD/installed.env" | awk '{print $1}') == "$3" ]] || fail installation
   if [[ $3 == "$4" ]] || [[ $(hybrid_config_hash "$HD/installed.env") == "$(hybrid_config_hash "$ENV_FILE")" ]]; then config=unchanged; fi
-  if hybrid_compatible "$1" "$2"; then compatibility=compatible; fi
+  if hybrid_compatible "$1" "$2"; then compatibility=$COMPATIBILITY; fi
   hybrid_mode "$compatibility" "$config" "$1" "$2"
+  note "Deployment mode=$MODE compatibility=$compatibility config=$config"
   hybrid_audit "mode=$MODE,compatibility=$compatibility,config=$config,target=$2"
 }
 
@@ -208,17 +209,33 @@ hybrid_schema(){
       sort -z | xargs -0 sha256sum' | sha256sum | awk '{print $1}'
 }
 
+hybrid_fingerprint(){
+  local platform digest
+  platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{json .Config.User}} {{json .Config.WorkingDir}} {{json .Config.Entrypoint}} {{json .Config.Env}}' "$1" | sha256sum | awk '{print $1}') || return 1
+  digest=$(docker run --rm --network none --read-only -i --entrypoint php "$1" -n <"$ROOT/deploy/production/compatibility.php") || return 1
+  [[ $digest =~ ^[0-9a-f]{64}$ && $platform =~ ^[0-9a-f]{64}$ ]] || return 1
+  printf '%s:%s\n' "$platform" "$digest"
+}
+
 hybrid_compatible(){
-  local left right schema pairs
+  local left right schema pairs previous candidate
+  COMPATIBILITY=unknown
   [[ $1 =~ ^sha256:[0-9a-f]{64}$ && $2 =~ ^sha256:[0-9a-f]{64}$ && $1 != "$2" ]] || return 1
   pairs=$HD/compatible-sources
-  regular_private "$pairs" && [[ -O $pairs ]] || return 1
   left=$(docker image inspect "$1" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') || return 1
   right=$(docker image inspect "$2" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') || return 1
   [[ $left =~ ^[0-9a-f]{40}$ && $right =~ ^[0-9a-f]{40}$ && $left != "$right" ]] || return 1
-  grep -Fxq -e "$left $right" -e "$right $left" "$pairs" || return 1
   schema=$(hybrid_schema "$1") || return 1
-  [[ $schema =~ ^[0-9a-f]{64}$ && $(hybrid_schema "$2") == "$schema" ]]
+  [[ $schema =~ ^[0-9a-f]{64}$ && $(hybrid_schema "$2") == "$schema" ]] || return 1
+  if previous=$(hybrid_fingerprint "$1") && candidate=$(hybrid_fingerprint "$2") &&
+      [[ -n $previous && $previous == "$candidate" ]]; then
+    COMPATIBILITY=automatic
+    return 0
+  fi
+  # The existing explicit review path remains available for non-cosmetic changes.
+  regular_private "$pairs" && [[ -O $pairs ]] || return 1
+  grep -Fxq -e "$left $right" -e "$right $left" "$pairs" || return 1
+  COMPATIBILITY=compatible
 }
 
 hybrid_no_oneoffs(){
@@ -289,6 +306,20 @@ hybrid_promote(){
   hybrid_audit promoted
 }
 
+hybrid_candidate_ready(){
+  if [[ $1 != "$2" ]]; then hybrid_attest "$NEXT"; return; fi
+  # CI-only revisions may have identical runtime bytes. Publishing again would
+  # first invalidate the serving slot's marker. Verify it without writing.
+  [[ $COMPATIBILITY == automatic ]] || return 1
+  dc run --rm --no-deps -T --entrypoint php "${NEXT}php" -r '
+    require "app/autoload.php";
+    use FMonitor2\Runtime\{RuntimeConfiguration, RuntimeStorage, RuntimeStartupAttestation, MariaDbRuntimeReadiness};
+    $config = RuntimeConfiguration::fromEnvironment(getenv());
+    if ($config->value("FMONITOR_READINESS_SCOPE") !== "build") exit(1);
+    RuntimeStorage::assertReady($config);
+    RuntimeStartupAttestation::assertApplicable($config, MariaDbRuntimeReadiness::assertDeepReady($config));'
+}
+
 hybrid_switch(){
   local hash
   hybrid_snapshot
@@ -304,8 +335,8 @@ hybrid_switch(){
   local build_file=/usr/local/share/fmonitor2/runtime-build-id running_build candidate_build
   running_build=$(dc exec -T "${PREFIX}php" head -n 1 "$build_file") || fail build
   candidate_build=$(docker run --rm --network none --entrypoint head "$CANDIDATE" -n 1 "$build_file") || fail build
-  if [[ ! $running_build =~ ^[0-9a-f]{64}$ || ! $candidate_build =~ ^[0-9a-f]{64}$ || $candidate_build == "$running_build" ]] ||
-     ! hybrid_attest "$NEXT" || ! dc up -d --wait "${NEXT}php" "${NEXT}web" || ! hybrid_probe "$NEXT" "$CANDIDATE"; then
+  if [[ ! $running_build =~ ^[0-9a-f]{64}$ || ! $candidate_build =~ ^[0-9a-f]{64}$ ]] ||
+     ! hybrid_candidate_ready "$running_build" "$candidate_build" || ! dc up -d --wait "${NEXT}php" "${NEXT}web" || ! hybrid_probe "$NEXT" "$CANDIDATE"; then
     hybrid_audit candidate-failed; hybrid_save stable; return 1
   fi
   if ! nightly_still_fresh; then
