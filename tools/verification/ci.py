@@ -12,9 +12,9 @@ import importlib.util
 
 ROOT = Path(__file__).resolve().parents[2]
 CATEGORIES = ['unit', 'integration', 'e2e', 'governance']
-INTEGRATION_TIMINGS = ROOT / 'tools/verification/integration-timings.tsv'
+SHARD_COUNTS = {'integration': (2, 4), 'e2e': (2,)}
 # Missing or unusable historical data must remain schedulable with positive weight.
-INTEGRATION_FALLBACK_WEIGHT = 1.0
+FALLBACK_WEIGHT = 1.0
 HARNESS_CORE = [
     'tools/delivery/*', 'tests/Verification/delivery_harness*_test.py',
     'tests/Verification/change_verification_001_test.py',
@@ -36,13 +36,14 @@ def expected_job_conclusions(mode):
         raise ValueError('unsupported admission mode')
     expected = {'plan': 'SUCCESS', 'fast': 'SKIPPED' if mode == 'harness' else 'SUCCESS',
                 'harness': 'SUCCESS' if mode == 'harness' else 'SKIPPED'}
-    expected.update(dict.fromkeys(('unit', 'e2e', 'governance'),
+    expected.update(dict.fromkeys(('unit', 'governance'),
                                   'SUCCESS' if mode == 'full' else 'SKIPPED'))
-    if mode == 'full':
-        expected['Integration (1/2)'] = 'SUCCESS'
-        expected['Integration (2/2)'] = 'SUCCESS'
-    else:
-        expected['Integration (${{ matrix.shard }}/2)'] = 'SKIPPED'
+    for title, count in [('Integration', 4), ('E2E', 2)]:
+        if mode == 'full':
+            for index in range(1, count + 1):
+                expected[f'{title} ({index}/{count})'] = 'SUCCESS'
+        else:
+            expected[title + ' (${{ matrix.shard }}/' + str(count) + ')'] = 'SKIPPED'
     expected['verify'] = 'SUCCESS'
     return expected
 
@@ -105,53 +106,53 @@ def inventory():
             for entry in inventory_module().load(ROOT)]
 
 
-def integration_weights(paths):
+def timing_weights(category, paths):
     """Return advisory weights for canonical paths; timing rows never add membership."""
     weights = {}
     invalid = set()
     try:
-        lines = INTEGRATION_TIMINGS.read_text().splitlines()
+        lines = (ROOT / 'tools/verification' / f'{category}-timings.tsv').read_text().splitlines()
     except OSError as error:
-        print(f'INTEGRATION_TIMING_FALLBACK: {error}', file=sys.stderr)
-        return dict.fromkeys(paths, INTEGRATION_FALLBACK_WEIGHT)
+        print(f'{category.upper()}_TIMING_FALLBACK: {error}', file=sys.stderr)
+        return dict.fromkeys(paths, FALLBACK_WEIGHT)
     for number, line in enumerate(lines, 1):
         if not line or line.startswith('#'):
             continue
         fields = line.split('\t')
         if len(fields) != 2 or not fields[0]:
-            print(f'INTEGRATION_TIMING_FALLBACK: invalid row {number}', file=sys.stderr)
+            print(f'{category.upper()}_TIMING_FALLBACK: invalid row {number}', file=sys.stderr)
             continue
         path, raw_weight = fields
         if path in weights or path in invalid:
             weights.pop(path, None)
             invalid.add(path)
-            print(f'INTEGRATION_TIMING_FALLBACK: duplicate path {path}', file=sys.stderr)
+            print(f'{category.upper()}_TIMING_FALLBACK: duplicate path {path}', file=sys.stderr)
             continue
         try:
             weight = float(raw_weight)
         except ValueError:
             invalid.add(path)
-            print(f'INTEGRATION_TIMING_FALLBACK: invalid weight for {path}', file=sys.stderr)
+            print(f'{category.upper()}_TIMING_FALLBACK: invalid weight for {path}', file=sys.stderr)
             continue
         if not math.isfinite(weight) or weight <= 0:
             invalid.add(path)
-            print(f'INTEGRATION_TIMING_FALLBACK: invalid weight for {path}', file=sys.stderr)
+            print(f'{category.upper()}_TIMING_FALLBACK: invalid weight for {path}', file=sys.stderr)
             continue
         weights[path] = weight
     for path in sorted(paths):
         if path not in weights and path not in invalid:
-            print(f'INTEGRATION_TIMING_FALLBACK: missing weight for {path}', file=sys.stderr)
-    return {path: weights.get(path, INTEGRATION_FALLBACK_WEIGHT) for path in paths}
+            print(f'{category.upper()}_TIMING_FALLBACK: missing weight for {path}', file=sys.stderr)
+    return {path: weights.get(path, FALLBACK_WEIGHT) for path in paths}
 
 
-def integration_shards(items):
-    """Allocate canonical integration items to exactly two deterministic LPT bins."""
+def category_shards(category, items, count):
+    """Allocate canonical items by longest processing time, breaking ties by index."""
     item_by_path = {path: (runtime, path) for runtime, path in items}
-    weights = integration_weights(item_by_path)
-    shards = [[], []]
-    loads = [0.0, 0.0]
+    weights = timing_weights(category, item_by_path)
+    shards = [[] for _ in range(count)]
+    loads = [0.0] * count
     for path in sorted(item_by_path, key=lambda value: (-weights[value], value)):
-        index = 0 if loads[0] <= loads[1] else 1
+        index = min(range(count), key=loads.__getitem__)
         shards[index].append(item_by_path[path])
         loads[index] += weights[path]
     return [sorted(shard, key=lambda item: item[1]) for shard in shards]
@@ -254,12 +255,13 @@ def plan(base, event, verification_plan=None):
 
 
 def category_items(category, shard=None):
-    if shard is not None and (category != 'integration' or shard not in ['1/2', '2/2']):
-        raise ValueError('shard must be 1/2 or 2/2 and is only supported for integration')
     items = [(runtime, path) for group, runtime, path in inventory() if group == category]
     if shard is not None:
-        offset = 0 if shard == '1/2' else 1
-        items = integration_shards(items)[offset]
+        for count in SHARD_COUNTS.get(category, ()):
+            for index in range(count):
+                if shard == f'{index + 1}/{count}':
+                    return category_shards(category, items, count)[index]
+        raise ValueError(f'unsupported shard for {category}: {shard}')
     return items
 
 
@@ -422,7 +424,7 @@ def main():
     for name in ['list', 'run']:
         category = commands.add_parser(name)
         category.add_argument('category', choices=CATEGORIES)
-        category.add_argument('--shard', choices=['1/2', '2/2'])
+        category.add_argument('--shard', metavar='INDEX/TOTAL')
     fast = commands.add_parser('run-fast')
     fast.add_argument('--base', required=True)
     fast_node = commands.add_parser('run-fast-node')

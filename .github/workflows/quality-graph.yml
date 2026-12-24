@@ -84,11 +84,11 @@ jobs:
     - name: Run unit category once
       run: make test CATEGORY=unit
   integration:
-    name: Integration (${{ matrix.shard }}/2)
+    name: Integration (${{ matrix.shard }}/4)
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     needs: plan
     if: needs.plan.outputs.full == 'true'
     runs-on: ubuntu-latest
@@ -107,11 +107,16 @@ jobs:
     - name: Prepare isolated test database
       run: make test-db-reset migrate
     - name: Run integration category once
-      run: make test CATEGORY=integration SHARD=${{ matrix.shard }}/2
+      run: make test CATEGORY=integration SHARD=${{ matrix.shard }}/4
     - name: Tear down isolated test database
       if: always()
       run: make test-env-down
   e2e:
+    name: E2E (${{ matrix.shard }}/2)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     needs: plan
     if: needs.plan.outputs.full == 'true'
     runs-on: ubuntu-latest
@@ -128,7 +133,7 @@ jobs:
     - name: Prepare isolated test database
       run: make test-db-reset migrate
     - name: Run e2e category once
-      run: make test CATEGORY=e2e
+      run: make test CATEGORY=e2e SHARD=${{ matrix.shard }}/2
     - name: Tear down isolated test database
       if: always()
       run: make test-env-down

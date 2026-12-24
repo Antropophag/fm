@@ -244,10 +244,9 @@ class VerificationCI(unittest.TestCase):
                  ('php', 'tests/m.php'), ('php', 'tests/b.php')]
         weights = {'tests/z.php': 8.0, 'tests/a.mjs': 8.0,
                    'tests/m.php': 3.0, 'tests/b.php': 1.0}
-        with mock.patch.object(module, 'integration_weights',
-                               side_effect=lambda paths: {path: weights[path] for path in paths}):
-            expected = module.integration_shards(items)
-            self.assertEqual(expected, module.integration_shards(list(reversed(items))))
+        with mock.patch.object(module, 'timing_weights', return_value=weights):
+            expected = module.category_shards('integration', items, 2)
+            self.assertEqual(expected, module.category_shards('integration', list(reversed(items)), 2))
             self.assertEqual(('node', 'tests/a.mjs'), expected[0][0],
                              'path tie is assigned first to lower shard index')
             self.assertEqual(('php', 'tests/z.php'), expected[1][-1])
@@ -320,6 +319,20 @@ class VerificationCI(unittest.TestCase):
         self.assertEqual(len(combined), len(set(combined)))
         self.assertEqual(set(expected), set(combined))
 
+    def test_parallel_categories_cover_real_inventory_once(self):
+        for category, count in [('integration', 4), ('e2e', 2)]:
+            with self.subTest(category=category):
+                full = self.cli('list', category, root=ROOT)
+                self.assertEqual(0, full.returncode, full.stderr)
+                combined = []
+                for index in range(1, count + 1):
+                    result = self.cli('list', category, '--shard', f'{index}/{count}', root=ROOT)
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertTrue(result.stdout.strip())
+                    combined.extend(result.stdout.splitlines())
+                self.assertCountEqual(full.stdout.splitlines(), combined)
+                self.assertEqual(len(combined), len(set(combined)))
+
     def test_sharded_run_attempts_every_assigned_file_and_reports_failure(self):
         self.add_integration_inventory()
         selected = self.cli('list', 'integration', '--shard', '1/2')
@@ -339,6 +352,8 @@ class VerificationCI(unittest.TestCase):
                      ('list', 'integration', '--shard', '2/1'),
                      ('run', 'integration', '--shard', '1/3'),
                      ('run', 'integration', '--shard', 'first'),
+                     ('run', 'integration', '--shard', '5/4'),
+                     ('run', 'e2e', '--shard', '1/4'),
                      ('run', 'unit', '--shard', '1/2')]:
             result = self.cli(*args)
             self.assertNotEqual(0, result.returncode, args)
@@ -434,17 +449,20 @@ class VerificationCI(unittest.TestCase):
         self.assertEqual([f'{self.runtimes[path]}\t{path}' for path in expected_paths],
                          self.trace.read_text().splitlines())
 
-    def test_workflow_runs_two_isolated_integration_shards_and_aggregates_them(self):
+    def test_workflow_runs_isolated_shards_and_aggregates_them(self):
         workflow = (ROOT / '.github/workflows/quality-graph.yml').read_text()
-        integration = workflow.split('\n  integration:\n', 1)[1].split('\n  e2e:\n', 1)[0]
-        self.assertIn('name: Integration (${{ matrix.shard }}/2)', integration)
-        self.assertIn('fail-fast: false', integration)
-        self.assertIn('shard: [1, 2]', integration)
-        self.assertIn('runs-on: ubuntu-latest', integration)
-        self.assertIn('run: make test-db-reset migrate', integration)
-        self.assertIn('make test CATEGORY=integration SHARD=${{ matrix.shard }}/2', integration)
-        self.assertIn('if: always()\n      run: make test-env-down', integration)
-        self.assertIn('"integration":"${{ needs.integration.result }}"', workflow)
+        for title, count, following in [('Integration', 4, 'e2e'), ('E2E', 2, 'governance')]:
+            category = title.lower()
+            job = workflow.split(f'\n  {category}:\n', 1)[1].split(f'\n  {following}:\n', 1)[0]
+            selector = '${{ matrix.shard }}/' + str(count)
+            self.assertIn(f'name: {title} ({selector})', job)
+            self.assertIn('fail-fast: false', job)
+            self.assertIn(f'shard: {list(range(1, count + 1))}', job)
+            self.assertIn('runs-on: ubuntu-latest', job)
+            self.assertIn('run: make test-db-reset migrate', job)
+            self.assertIn(f'make test CATEGORY={category} SHARD={selector}', job)
+            self.assertIn('if: always()\n      run: make test-env-down', job)
+            self.assertIn('"' + category + '":"${{ needs.' + category + '.result }}"', workflow)
 
     def test_fast_validates_inventory_without_running_governance_contract(self):
         spec = importlib.util.spec_from_file_location('verification_ci_contract', ROOT / 'tools/verification/ci.py')

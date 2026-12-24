@@ -204,10 +204,25 @@ class PublicCiTriage(unittest.TestCase):
                 mutate(neighbor)
                 self.assert_unknown(neighbor)
 
+    def current_matrix(self, attempt=1):
+        observation = self.observation(attempt=attempt)
+        ci = observation['ci']
+        ci['jobs'] = [job for job in ci['jobs'] if job['name'] not in
+                      {'Integration (1/2)', 'Integration (2/2)', 'e2e'}]
+        for index, name in enumerate(['Integration (1/4)', 'Integration (2/4)',
+                                      'Integration (3/4)', 'Integration (4/4)',
+                                      'E2E (1/2)', 'E2E (2/2)']):
+            ci['jobs'].append(dict(id=8000 + index, name=name, check=name, status='COMPLETED',
+                                   conclusion='SUCCESS', binding=copy.deepcopy(observation['binding'])))
+        ci['failure_inventory'] = []
+        ci['diagnostics'] = []
+        return observation
+
     def test_d_exact_setup_precondition(self):
-        for job_name in ('Integration (2/2)', 'e2e'):
+        for job_name in ('Integration (2/2)', 'e2e', 'Integration (4/4)', 'E2E (2/2)'):
             with self.subTest(job=job_name):
-                observation = self.observation()
+                observation = (self.current_matrix() if job_name in ('Integration (4/4)', 'E2E (2/2)')
+                               else self.observation())
                 target = next(job for job in observation['ci']['jobs']
                               if job['name'] == job_name)
                 for job in observation['ci']['jobs']:
@@ -251,7 +266,7 @@ class PublicCiTriage(unittest.TestCase):
         self.assert_unknown(candidate_drift)
 
     def test_j_k_history_survives_successful_same_source_retry(self):
-        observation = self.observation(attempt=2)
+        observation = self.current_matrix(attempt=2)
         for job in observation['ci']['jobs']:
             if job['name'] == 'harness':
                 job['conclusion'] = 'SKIPPED'
@@ -279,8 +294,11 @@ class PublicCiTriage(unittest.TestCase):
         observation = self.observation()
         observation['ci']['diagnostics'][0]['outcome'] = 'GREEN'
         _, value, triage = self.evaluate(observation)
-        self.assertEqual('FAILURE', value['ci']['status'])
+        self.assertEqual('UNKNOWN', value['ci']['status'])  # archived matrix
         self.assertEqual('DIAGNOSTIC', triage['matched_evidence']['evidence_role'])
+        current = self.current_matrix()
+        current['ci']['diagnostics'] = observation['ci']['diagnostics']
+        self.assertEqual('FAILURE', self.evaluate(current)[1]['ci']['status'])
         mismatch = self.observation()
         mismatch['ci']['jobs'][-1]['binding']['run_id'] = 9
         self.assert_unknown(mismatch)

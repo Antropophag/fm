@@ -195,6 +195,13 @@ def _triage_unknown(exact, history=None, failed_jobs=None, regressions=None):
     }
 
 
+# Keep archived job names for diagnostics only, never for admission.
+_DATABASE_JOBS = {'Integration (1/2)', 'Integration (2/2)', 'e2e'} | {
+    f'{title} ({index}/{count})' for title, count in [('Integration', 4), ('E2E', 2)]
+    for index in range(1, count + 1)
+}
+
+
 def _ci_triage(observation):
     """Pure, closed classification of the two repository-owned CI signatures."""
     binding = observation.get("binding") if isinstance(observation, dict) else None
@@ -209,8 +216,7 @@ def _ci_triage(observation):
                          "conclusion": "FAILURE"} for job in failed]
     diagnostics = ci.get("diagnostics") if isinstance(ci.get("diagnostics"), list) else []
     diagnostic = diagnostics[0] if len(diagnostics) == 1 and isinstance(diagnostics[0], dict) else None
-    setup_jobs = {"Integration (1/2)", "Integration (2/2)", "e2e"}
-    applicable = [job for job in failed if job.get("name") in setup_jobs
+    applicable = [job for job in failed if job.get("name") in _DATABASE_JOBS
                   and job.get("check", job.get("name")) == job.get("name")]
     matching = [job for job in applicable if diagnostic is not None
                 and diagnostic.get("job_id") == job.get("id")
@@ -396,8 +402,7 @@ def _native_github_observation(helpers):
                         "head": item.get("head_sha") or binding["head"]})
     failure_inventory = []
     diagnostics = []
-    diagnostic_categories = {"Integration (1/2)", "Integration (2/2)", "e2e"}
-    candidates = [item for item in failed_jobs if item.get("job") in diagnostic_categories
+    candidates = [item for item in failed_jobs if item.get("job") in _DATABASE_JOBS
                   and isinstance(item.get("job_id"), int) and item["job_id"] > 0]
     if len(candidates) == 1:
         candidate = candidates[0]
