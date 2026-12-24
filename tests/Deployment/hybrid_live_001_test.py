@@ -139,7 +139,33 @@ def drill(home, images):
         assert (nightly/'runtime'/'state.tar').is_file()
         print('nightly verified', flush=True)
         command('start', jobs)
-        private('', 'touch worker.pending scheduler.pending')
+        # Reproduce an external proxy still targeting the address now held by
+        # the worker. Only the transport and the disposable site's address differ.
+        def address(service):
+            return run('docker', 'inspect', '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}',
+                       project+'-'+service+'-1').stdout.strip()
+
+        upstream = address('jobs-worker')
+        assert upstream and upstream != address('router')
+        route_fixture = jobs + '''
+          public_route_config(){ export FMONITOR_ROUTER_IPV4="$TEST_UPSTREAM"; }
+          dc(){ docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" -f "$COMPOSE_FILE" \
+            -f "$ROOT/deploy/production/hybrid.yaml" -f "$ROOT/tests/Deployment/hybrid-jobs.yaml" \
+            -f "$ROOT/deploy/production/router-ip.yaml" "$@"; }
+          curl(){
+            if [[ $1 != -q ]]; then command curl "$@"; return; fi
+            dc exec -T php curl -s --max-time 3 -i -w '\\n%{http_code}' -H "Host: $FMONITOR_TRUSTED_REQUEST_HOST" \
+              "http://$TEST_UPSTREAM:8080/health/ready" || printf '\\n502'
+          }
+        '''
+        command('public-check', route_fixture, TEST_UPSTREAM=upstream)
+        assert address('router') == upstream and address('jobs-worker') != upstream
+        assert not (state/'public-route.attempt').exists()
+        assert 'public-recovered' in (state/'history').read_text()
+        command('public-check', route_fixture, TEST_UPSTREAM=upstream)
+        assert (state/'history').read_text().count('public-recovered') == 1
+        print('public route recovered from worker conflict', flush=True)
+        private('', 'test ! -e overlap; touch worker.pending scheduler.pending')
         stop = threading.Event()
         samples, errors = [], []
 
@@ -171,7 +197,7 @@ def drill(home, images):
         assert set(samples) == {'web','green-web'} and not errors
         run(*compose, '--profile','jobs','stop','jobs-scheduler','jobs-worker', **config)
         assert sorted(private('', 'test ! -e overlap; cat consumed').splitlines()) == ['scheduler', 'worker']
-        assert sorted(private('', 'cat starts').splitlines()) == ['scheduler']*3 + ['worker']*3
+        assert sorted(private('', 'cat starts').splitlines()) == ['scheduler']*3 + ['worker']*4
         private('', 'rm starts consumed scheduler.taken worker.taken; echo retained > artifacts/hybrid-test')
         sql('CREATE TABLE hybrid_test (seq INT PRIMARY KEY); INSERT INTO hybrid_test VALUES (1)')
         assert command('rollback', ':', ok=False, EXPECTED_SOURCE=revisions[0], EXPECTED_GENERATION='1').returncode

@@ -137,6 +137,10 @@ hybrid_attest(){
 
 hybrid_start(){
   if ! hybrid_health 2>/dev/null; then hybrid_attest "$PREFIX" || return 1; fi
+  # Reserve the upstream address before starting dynamically addressed services.
+  if [[ -n ${FMONITOR_ROUTER_IPV4:-} ]]; then
+    dc up -d --no-deps --wait router || return 1
+  fi
   dc up -d --wait "${PREFIX}php" "${PREFIX}web" router || return 1
   hybrid_health && hybrid_jobs
 }

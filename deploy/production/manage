@@ -346,8 +346,12 @@ export_config(){
 HYBRID=false
 source "$ROOT/deploy/production/hybrid.sh"
 source "$ROOT/deploy/production/nightly.sh"
+source "$ROOT/deploy/production/public-route.sh"
 dc(){
-  if [[ $HYBRID == true ]]; then set -- -f "$ROOT/deploy/production/hybrid.yaml" "$@"; fi
+  if [[ $HYBRID == true ]]; then
+    if [[ -n ${FMONITOR_ROUTER_IPV4:-} ]]; then set -- -f "$ROOT/deploy/production/router-ip.yaml" "$@"; fi
+    set -- -f "$ROOT/deploy/production/hybrid.yaml" "$@"
+  fi
   docker compose --env-file /dev/null -p "${COMPOSE_PROJECT_NAME}" -f "$COMPOSE_FILE" "$@"
 }
 writers(){ local a=(php web); [[ ${FMONITOR_JOBS_ENABLED} == true ]] && a+=(jobs-worker jobs-scheduler); printf '%s\n' "${a[@]}"; }
@@ -606,7 +610,9 @@ main(){
   [[ $VERB == check-config ]] && return
   [[ $VERB != deploy ]] || prepare_managed_paths
   export_config
+  public_route_config
   case $VERB in
+    public-check) public_check;;
     hybrid-enable) hybrid_enable;; rollback) hybrid_rollback;; nightly-backup) nightly_backup;;
     deploy) deploy;; status) status_cmd;; logs) hybrid_load; installed; installed_image; dc logs --follow;; stop) stop_cmd;; start) start_cmd;; backup) do_backup;; update) update_cmd;; resume-update) resume_update_cmd;; restore) restore_cmd;; release) release_cmd;; *) fail verb;;
   esac

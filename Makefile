@@ -90,8 +90,8 @@ logs:
 env-init:
 	@bash deploy/production/manage env-init --env-file "$(or $(ENV_FILE),.env)"
 
-.PHONY: hybrid-enable rollback nightly-backup
-deploy status stop start resume-update hybrid-enable rollback nightly-backup:
+.PHONY: hybrid-enable rollback nightly-backup public-check
+deploy status stop start resume-update hybrid-enable rollback nightly-backup public-check:
 	@bash deploy/production/manage $@ --env-file "$(or $(ENV_FILE),.env)"
 
 backup:
