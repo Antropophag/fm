@@ -55,6 +55,7 @@ SQL;
             $after = "AND id>$last";
             $changed = true;
         }
+        $changed = OtizFundInputsSchemaMigration::apply($db,$prefix) || $changed;
         self::assertCompatible($db, $prefix);
         return ['applied'=>$changed,'schemaVersion'=>48];
     }
@@ -62,6 +63,7 @@ SQL;
     public static function assertCompatible(\mysqli $db, string $prefix=''): void
     {
         $table = self::table($prefix);
+        OtizFundInputsSchemaMigration::assertCompatible($db,$prefix);
         if (self::columns($db, $table) !== self::COLUMNS
             || !self::trigger($db, $table, $prefix.'otiz_display_UPDATE', 'UPDATE')
             || !self::trigger($db, $table, $prefix.'otiz_display_INSERT', 'INSERT')

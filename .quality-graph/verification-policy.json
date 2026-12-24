@@ -742,6 +742,7 @@
         "app/InstallationProcess/OtizPaymentDecisionObjectScopeSchemaMigration.php",
         "app/InstallationProcess/OtizPaymentControlSchemaMigration.php",
         "app/InstallationProcess/OtizDisplayProjectionSchemaMigration.php",
+        "app/InstallationProcess/OtizFundInputsSchemaMigration.php",
         "app/RuntimeRestore/RuntimeRecoverySchemaV48.php"
       ],
       "verifiers": [

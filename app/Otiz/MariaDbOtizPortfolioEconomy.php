@@ -15,13 +15,14 @@ class MariaDbOtizPortfolioEconomy
   $cte=$this->effectiveCte();
   if($needle!==''){$candidateRows=$this->db->createCommand("{$cte} SELECT object_id,address,entrance,regnumber FROM effective ORDER BY object_id")->queryAll();$ids=\FMonitor2\AddressRegister\Search::ids(array_map(static fn(array$r):array=>['id'=>(int)$r['object_id'],'address'=>(string)$r['address'],'entrance'=>(string)$r['entrance'],'extra'=>[(string)$r['regnumber']]],$candidateRows),$needle);$conditions[]='object_id IN('.($ids===[]?'0':implode(',',array_map('intval',$ids))).')';}
   $where=$conditions?' WHERE '.implode(' AND ',$conditions):'';
-  // The financial summary needs all matching IDs. Reuse that selection for paging
-  // while keeping the register's collation and tie-break in MariaDB.
+  // Membership does not depend on effective edits once the search has resolved IDs.
+  // Only sort the page window; the summary needs IDs, not sorted display fields.
   $direction=($q['sort']??'')==='regnumber_desc'?'DESC':'ASC';
-  $allIds=array_map('intval',$this->db->createCommand("{$cte} SELECT object_id FROM effective{$where} ORDER BY regnumber {$direction},object_id {$direction}",$params)->queryColumn());
+  $allIds=array_map('intval',$this->db->createCommand("SELECT object_id FROM (SELECT id object_id,plan_finish_date FROM `{$this->legacyPrefix}fm_maintable`) catalogue{$where}",$params)->queryColumn());
   $total=count($allIds);
   if($page>max(1,(int)ceil($total/$size)))throw new \DomainException('REGISTER_PAGE_NOT_FOUND');
-  $pageIds=array_slice($allIds,($page-1)*$size,$size);
+  $offset=($page-1)*$size;
+  $pageIds=array_map('intval',$this->db->createCommand("{$cte} SELECT object_id FROM effective{$where} ORDER BY regnumber {$direction},object_id {$direction} LIMIT {$size} OFFSET {$offset}",$params)->queryColumn());
   $rows=$this->hydrate($pageIds);$payables=$this->payables($pageIds);$reserves=$this->reserves($allIds);$caseByObject=[];if($pageIds!==[]){$in=implode(',',$pageIds);foreach($this->db->createCommand("SELECT id,legacy_installation_object_id FROM `{$this->prefix}fm2_installation_cases` WHERE legacy_installation_object_id IN({$in})")->queryAll()as$case)$caseByObject[(int)$case['legacy_installation_object_id']]=(int)$case['id'];}$installerCounts=(new MariaDbYiiObjectQueueProjection($this->db,$this->prefix))->installerCounts(array_values($caseByObject));$out=[];
   foreach($rows as$r){$id=(int)$r['object_id'];$details=$this->overlay($this->decode((string)($r['payload_json']??'')),$this->decode((string)($r['values_json']??'')));$fund=$this->fund($details);$objectPayables=$payables[$id]??[];$payable=array_sum(array_column($objectPayables,'remainingCents'));$approved=array_sum(array_column($objectPayables,'approvedContributionCents'));$paid=array_sum(array_column($objectPayables,'paidContributionCents'));$reserve=$reserves[$id]??['savedReservedCents'=>0,'reservedCents'=>0];$legacy=(int)$r['legacy_cents'];$caseId=$caseByObject[$id]??null;$out[]=['objectId'=>$id,'regnumber'=>(string)$r['regnumber'],'address'=>(string)$r['address'],'year'=>$r['plan_finish_date']?substr((string)$r['plan_finish_date'],0,4):'Без года','installerCount'=>$caseId===null?0:($installerCounts[$caseId]??0),'fundCents'=>$fund,'approvedCents'=>$approved,'paidCents'=>$paid,'payableCents'=>$payable,'savedReservedCents'=>$reserve['savedReservedCents'],'reservedCents'=>$reserve['reservedCents'],'payableCalculations'=>array_values(array_filter($objectPayables,static fn($x)=>$x['remainingCents']>0)),'unlinkedLegacyCents'=>$legacy,'diagnostic'=>$legacy>0&&$payable===0?'Не найдено основание задолженности':null];}
   $years=$this->db->createCommand("SELECT DISTINCT COALESCE(CAST(YEAR(plan_finish_date) AS CHAR),'Без года') FROM `{$this->legacyPrefix}fm_maintable` ORDER BY 1")->queryColumn();return['rows'=>$out,'total'=>$total,'page'=>$page,'pageSize'=>$size,'facets'=>['years'=>$years],'summary'=>$this->summary($allIds,$reserves),'globalPayableCents'=>$this->globalPayable()];
@@ -63,8 +64,38 @@ class MariaDbOtizPortfolioEconomy
   $out=[];foreach($sources as$source){$object=$source['objectId'];$out[$object]??=['savedReservedCents'=>0,'reservedCents'=>0];$out[$object]['savedReservedCents']+=$source['saved'];$out[$object]['reservedCents']+=max(0,$source['saved']-($consumed[$source['key']]??0));}
   return$out;
  }
- private function summary(array$ids,?array$reserves=null):array{if($ids===[])return['fundCents'=>0,'fundIncomplete'=>false,'approvedCents'=>0,'paidCents'=>0,'payableCents'=>0,'savedReservedCents'=>0,'reservedCents'=>0];$in=implode(',',array_map('intval',$ids));$rows=$this->db->createCommand("SELECT d.payload_json,e.values_json FROM `{$this->prefix}fm2_pilot_object_details` d LEFT JOIN `{$this->prefix}fm2_object_detail_edits` e ON e.object_id=d.object_id WHERE d.object_id IN({$in}) ORDER BY d.object_id")->queryAll();$fund=0;$incomplete=count($rows)!==count($ids);foreach($rows as$r){$value=$this->fund($this->overlay($this->decode((string)$r['payload_json']),$this->decode((string)($r['values_json']??''))));if($value===null)$incomplete=true;else$fund+=$value;}$approved=(int)$this->db->createCommand("SELECT COALESCE(SUM(o.amount_cents),0) FROM `{$this->prefix}fm2_otiz_recipient_obligations` o JOIN `{$this->prefix}fm2_otiz_calculation_revisions` c ON c.id=o.calculation_id WHERE c.status='accepted' AND o.object_id IN({$in})")->queryScalar();$paid=(int)$this->db->createCommand("SELECT COALESCE(SUM(a.amount_cents),0) FROM `{$this->prefix}fm2_otiz_payment_allocations` a JOIN `{$this->prefix}fm2_otiz_recipient_obligations` o ON o.id=a.obligation_id JOIN `{$this->prefix}fm2_otiz_payment_facts` p ON p.id=a.payment_id WHERE o.object_id IN({$in}) AND NOT EXISTS(SELECT 1 FROM `{$this->prefix}fm2_otiz_payment_reversals` r WHERE r.payment_id=p.id)")->queryScalar();$reserves??=$this->reserves($ids);return['fundCents'=>$fund,'fundIncomplete'=>$incomplete,'approvedCents'=>$approved,'paidCents'=>$paid,'payableCents'=>max(0,$approved-$paid),'savedReservedCents'=>array_sum(array_column($reserves,'savedReservedCents')),'reservedCents'=>array_sum(array_column($reserves,'reservedCents'))];}
+ private function summary(array$ids,?array$reserves=null):array{if($ids===[])return['fundCents'=>0,'fundIncomplete'=>false,'approvedCents'=>0,'paidCents'=>0,'payableCents'=>0,'savedReservedCents'=>0,'reservedCents'=>0];$in=implode(',',array_map('intval',$ids));[$fund,$incomplete]=$this->fundSummary($in,count($ids),$reserves!==null);$approved=(int)$this->db->createCommand("SELECT COALESCE(SUM(o.amount_cents),0) FROM `{$this->prefix}fm2_otiz_recipient_obligations` o JOIN `{$this->prefix}fm2_otiz_calculation_revisions` c ON c.id=o.calculation_id WHERE c.status='accepted' AND o.object_id IN({$in})")->queryScalar();$paid=(int)$this->db->createCommand("SELECT COALESCE(SUM(a.amount_cents),0) FROM `{$this->prefix}fm2_otiz_payment_allocations` a JOIN `{$this->prefix}fm2_otiz_recipient_obligations` o ON o.id=a.obligation_id JOIN `{$this->prefix}fm2_otiz_payment_facts` p ON p.id=a.payment_id WHERE o.object_id IN({$in}) AND NOT EXISTS(SELECT 1 FROM `{$this->prefix}fm2_otiz_payment_reversals` r WHERE r.payment_id=p.id)")->queryScalar();$reserves??=$this->reserves($ids);return['fundCents'=>$fund,'fundIncomplete'=>$incomplete,'approvedCents'=>$approved,'paidCents'=>$paid,'payableCents'=>max(0,$approved-$paid),'savedReservedCents'=>array_sum(array_column($reserves,'savedReservedCents')),'reservedCents'=>array_sum(array_column($reserves,'reservedCents'))];}
  private function globalPayable():int{$approved=(int)$this->db->createCommand("SELECT COALESCE(SUM(o.amount_cents),0) FROM `{$this->prefix}fm2_otiz_recipient_obligations` o JOIN `{$this->prefix}fm2_otiz_calculation_revisions` c ON c.id=o.calculation_id WHERE c.status='accepted'")->queryScalar();$paid=(int)$this->db->createCommand("SELECT COALESCE(SUM(p.amount_cents),0) FROM `{$this->prefix}fm2_otiz_payment_facts` p WHERE NOT EXISTS(SELECT 1 FROM `{$this->prefix}fm2_otiz_payment_reversals` r WHERE r.payment_id=p.id)")->queryScalar();return max(0,$approved-$paid);}
+ private function fundSummary(string $in,int $expected,bool $display):array
+ {
+    // Fingerprints retain the original card read. Lists need just four inputs;
+    // live edits are applied after reading the snapshot in either path.
+    $select=$display?'f.inputs_json':'d.payload_json';
+    $join=$display?" JOIN `{$this->prefix}fm2_otiz_fund_inputs` f ON f.object_id=d.object_id":'';
+    $rows=$this->db->createCommand("SELECT $select AS details,e.values_json
+        FROM `{$this->prefix}fm2_pilot_object_details` d $join
+        LEFT JOIN `{$this->prefix}fm2_object_detail_edits` e ON e.object_id=d.object_id
+        WHERE d.object_id IN ($in)")->queryAll();
+    $fund=0;$incomplete=count($rows)!==$expected;$known=[];
+    foreach($rows as $row){
+        $raw=(string)$row['details'];
+        if($display && $row['values_json']===null && array_key_exists($raw,$known)){
+            $value=$known[$raw];
+        }else{
+            $details=$this->decode($raw);
+            if($display){
+                $details=['fields'=>[
+                    'stops'=>['raw'=>$details['stops']??null], 'weight'=>['raw'=>$details['weight']??null],
+                    'lift_type'=>['display'=>$details['lift_type']??null], 'pitmaterial'=>['display'=>$details['pitmaterial']??null],
+                ]];
+            }
+            $value=$this->fund($this->overlay($details,$this->decode((string)$row['values_json'])));
+            if($display && $row['values_json']===null)$known[$raw]=$value;
+        }
+        if($value===null)$incomplete=true;else $fund+=$value;
+    }
+    return [$fund,$incomplete];
+ }
  private function overlay(array$d,array$values):array{foreach(['floors','stops','weight','lift_type','pitmaterial']as$key)if(array_key_exists($key,$values)){$value=$values[$key];$display=$value;if(in_array($key,['lift_type','pitmaterial'],true)&&$value!==null){try{$display=\FMonitor2\InstallationProcess\ObjectDetailsReferenceCatalogue::display($key,(string)$value);}catch(\InvalidArgumentException){$display=$value;}}$d['fields'][$key]=['raw'=>$value,'display'=>$display];}return$d;}
  private function fund(array$details):?int{$fields=$details['fields']??[];$stops=filter_var($fields['stops']['raw']??null,FILTER_VALIDATE_INT);$capacity=filter_var($fields['weight']['raw']??null,FILTER_VALIDATE_INT);$typeText=mb_strtolower((string)($fields['lift_type']['display']??''),'UTF-8');$material=(string)($fields['pitmaterial']['display']??'');if($stops===false||$capacity===false)return null;$type=str_contains($typeText,'груз')||$typeText==='cargo'?'cargo':(str_contains($typeText,'пассаж')||$typeText==='passenger'?'passenger':null);if($type===null&&trim($typeText)!=='')return null;$norms=new NativePremiumNorms();$premium=$norms->premiumCents($type,(int)$stops,(int)$capacity);$shaft=$norms->shaftBasisPoints($material);return$premium===null||$shaft===null?null:intdiv($premium*$shaft,10000);}
  private function decode(string$json):array{if($json===''||!json_validate($json))return[];return json_decode($json,true,flags:JSON_THROW_ON_ERROR);}
