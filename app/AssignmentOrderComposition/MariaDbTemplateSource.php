@@ -26,7 +26,9 @@ final readonly class MariaDbTemplateSource
         if(count($h)!==1||$s->rows('SELECT id FROM '.$s->table('fm2_assignment_orders').' WHERE id=?',[$order])!==[])throw new \RuntimeException();$header=$h[0];
         if(MariaDbSelectionSql::number($header['assignment_order_id'])!==$order||MariaDbSelectionSql::number($header['installation_case_id'])!==$case||MariaDbSelectionSql::number($header['order_version'],1,65535)!==$version)throw new \RuntimeException();
         $members=$s->rows('SELECT * FROM '.$s->table('fm2_assignment_order_selection_members').' WHERE assignment_order_id=? ORDER BY installer_tab_id',[$order]);
-        O\AssignmentOrderRegisteredSelectionComposition::read($registry,$header,$members,$case,$order,$version);
+        O\MariaDbRegisteredCompositionQuery::readSelection(
+            new O\AssignmentOrderOriginalSql($s->db, $s->prefix), $registry, $header, $members, $case, $order, $version
+        );
         return ['objectId'=>MariaDbSelectionSql::number($cases[0]['legacy_installation_object_id']),'header'=>$header,'members'=>$members,'version'=>$version];
     }
     public function input(array $source,string $date):array
