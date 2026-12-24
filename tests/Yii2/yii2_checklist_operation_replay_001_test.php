@@ -18,6 +18,10 @@ function corSnapshot(PreopeningFixture $h):array{return[$h->facts(),corFiles($h-
 function corUnrelatedFacts(array $snapshot,string $prefix):array
 {
     foreach(['fm2_checklist_operations','fm2_checklist_revisions','fm2_checklist_photos']as$table)unset($snapshot[0][$prefix.$table]);
+    // Only the winning case's generation may change. Keep the epoch, DDL and all other rows.
+    foreach ($snapshot[0][$prefix.'fm2_otiz_history_markers'][1] as &$marker) {
+        if ((int)$marker['case_id'] === 6101) unset($marker['generation']);
+    }
     return$snapshot[0];
 }
 
@@ -54,6 +58,8 @@ function corRace(InspectionFixture $f,array $left,array $right,string $csrf,?str
 {
     $h=$f->http;$trigger=$h->p.'checklist_replay_race';
     $h->db->query("CREATE TRIGGER `$trigger` BEFORE INSERT ON `{$h->p}fm2_checklist_photos` FOR EACH ROW DO SLEEP(0.5)");
+    $generation = static fn() => array_column($h->rows('fm2_otiz_history_markers'), 'generation', 'case_id')[6101];
+    $beforeGeneration = $generation();
     $barrier=$h->artifacts.'/race-go-'.bin2hex(random_bytes(4));$results=[];$children=[];$env=$h->environment();
     $cookie=implode('; ',array_map(static fn($key,$value)=>$key.'='.$value,array_keys($f->cookies),$f->cookies));
     $config=$h->artifacts.'/race-config.json';file_put_contents($config,json_encode(['port'=>$h->server['port'],'cookie'=>$cookie,'csrf'=>$csrf],JSON_THROW_ON_ERROR));
@@ -65,6 +71,9 @@ function corRace(InspectionFixture $f,array $left,array $right,string $csrf,?str
         touch($barrier);
         foreach($children as[$process,$pipes,$path]){$stdout=stream_get_contents($pipes[1]);$stderr=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);$exit=proc_close($process);$decoded=json_decode((string)file_get_contents($path),true,flags:JSON_THROW_ON_ERROR);if($exit!==0||!($decoded['ok']??false))throw new TestFailure('race worker: '.($decoded['error']??trim($stderr.$stdout)));$results[]=$decoded;}
     }finally{$h->db->query("DROP TRIGGER IF EXISTS `$trigger`");}
+    $afterGeneration = $generation();
+    assertSameValue(true, strlen($afterGeneration) === 16 && $beforeGeneration !== $afterGeneration,
+        'accepted photo advances the winning case history');
     return$results;
 }
 
