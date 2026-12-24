@@ -119,6 +119,16 @@ def drill(home, images):
         command('hybrid-enable')
         command('status')
         print('enabled', flush=True)
+        # Same-build releases must not invalidate even briefly the live marker.
+        command('status', '''
+          status_cmd(){
+            hybrid_load; COMPATIBILITY=automatic; NEXT=$PREFIX
+            before=$(dc exec -T php sh -ec 'stat -c "%i:%Y" "$FMONITOR_SESSION_STATE_ROOT"/runtime-startup-readiness-*.json')
+            hybrid_candidate_ready same same
+            after=$(dc exec -T php sh -ec 'stat -c "%i:%Y" "$FMONITOR_SESSION_STATE_ROOT"/runtime-startup-readiness-*.json')
+            test "$before" = "$after"; hybrid_health
+          }
+        ''')
         browser = login(config)
         url = base+'/pilot/admin/users'
         assert browser.open(url, timeout=10).url == url
@@ -130,9 +140,7 @@ def drill(home, images):
         route.write_text('set $backend green-web;\n')
         assert command('update', ok=False).returncode == 64
         route.write_bytes(correct)
-        pairs = state/'compatible-sources'
-        pairs.write_text(' '.join(revisions)+'\n')
-        pairs.chmod(0o600)
+        assert not (state/'compatible-sources').exists()
         run('make', '--no-print-directory', 'nightly-backup', 'ENV_FILE='+str(cfg))
         proof = state/'nightly'
         nightly = backups/proof.read_text().split()[1]
@@ -195,6 +203,7 @@ def drill(home, images):
             stop.set(); thread.join()
         print('elapsed', round(time.monotonic()-start, 2), 'requests', len(samples), 'errors', len(errors), flush=True)
         assert set(samples) == {'web','green-web'} and not errors
+        assert (state/'history').read_text().count('mode=fast,compatibility=automatic') == 2
         run(*compose, '--profile','jobs','stop','jobs-scheduler','jobs-worker', **config)
         assert sorted(private('', 'test ! -e overlap; cat consumed').splitlines()) == ['scheduler', 'worker']
         assert sorted(private('', 'cat starts').splitlines()) == ['scheduler']*3 + ['worker']*4
@@ -281,11 +290,31 @@ def drill(home, images):
         assert failure.returncode and 'state=failed' in (state/'installed').read_text()
         command('resume-update')
         command('status')
-        assert 'mode=maintenance' in (state/'history').read_text()
+        assert 'mode=maintenance,compatibility=automatic' in (state/'history').read_text()
         assert config['FMONITOR_DB_PASSWORD'] not in (state/'history').read_text()
         print('maintenance recovery passed', flush=True)
     finally:
         run(*compose,'--profile','jobs','down','--remove-orphans','-v', **config)
+
+
+def check_fingerprints(images):
+    reader = (ROOT/'deploy/production/compatibility.php').read_bytes()
+
+    def fingerprint(image, change=':'):
+        result = subprocess.run(['docker','run','--rm','--network','none','--user','0:0','-i',
+                                 '--entrypoint','sh',image,'-ec',change+'; exec php -n'],
+                                input=reader, capture_output=True, timeout=60, check=True)
+        assert re.fullmatch(rb'[0-9a-f]{64}\n', result.stdout), result.stderr[-250:]
+        return result.stdout
+
+    base = fingerprint(images[0])
+    assert base == fingerprint(images[1]), 'presentation-only update should be automatic'
+    for change in ['rm public/help/guide.css', 'echo change >> public/help/guide.js',
+                   'echo change >> app/Jobs/JobWorkerProcess.php', 'echo change >> composer.lock',
+                   'echo change >> app/RuntimeRestore/RuntimeRecovery.php',
+                   'echo change >> app/InstallationProcess/ProductionPilotMigrationCatalogue.php',
+                   'sed -i s/password/email/g app/YiiRuntime/Views/forgot-password.php']:
+        assert base != fingerprint(images[0], change), change
 
 
 def current_source_drill(home):
@@ -297,6 +326,7 @@ def current_source_drill(home):
             '--build-arg', 'FMONITOR_SOURCE_REVISION='+source, '.', timeout=900)
         run('docker', 'build', '--network', 'none', '-t', images[1], '-f', 'tests/Deployment/hybrid-fixture.Dockerfile',
             '--build-arg', 'BASE='+images[0], '--build-arg', 'FIXTURE_REVISION='+secrets.token_hex(20), '.')
+        check_fingerprints(images)
         drill(home, images)
     finally:
         run('docker', 'image', 'rm', *reversed(images), ok=False)

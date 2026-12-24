@@ -94,12 +94,22 @@ a=$(printf '%040d' 1); b=$(printf '%040d' 2)
 regular_private(){ [[ -f $1 && ! -L $1 ]]; }
 docker(){ if [[ $3 == "$left_id" ]]; then echo "$a"; else echo "$b"; fi; }
 hybrid_schema(){ echo "${1#sha256:}"; }
+hybrid_fingerprint(){ echo same; }
 if hybrid_compatible "$left_id" "$right_id"; then exit 1; fi
 echo "$a $b" > "$pairs"
 # Approval cannot override a schema change.
 if hybrid_compatible "$left_id" "$right_id"; then exit 1; fi
 hybrid_schema(){ printf '%064d' 1; }
+rm "$pairs"
 hybrid_compatible "$right_id" "$left_id"
+test "$COMPATIBILITY" = automatic
+hybrid_fingerprint(){ echo "$1"; }
+if hybrid_compatible "$left_id" "$right_id"; then exit 1; fi
+hybrid_fingerprint(){ return 1; }
+if hybrid_compatible "$left_id" "$right_id"; then exit 1; fi
+echo "$a $b" > "$pairs"
+hybrid_compatible "$right_id" "$left_id"
+test "$COMPATIBILITY" = compatible
 ''') == []
 
 # Interrupted transitions must reconcile the serving version, not toggle blindly.
