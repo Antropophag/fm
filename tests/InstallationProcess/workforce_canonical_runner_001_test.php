@@ -381,6 +381,7 @@ try {
                 'fm2_otiz_deductions',
                 'fm2_otiz_entitlement_claims',
                 'fm2_otiz_entitlement_frontiers',
+                'fm2_otiz_fund_inputs',
                 'fm2_otiz_object_payment_hold_events',
                 'fm2_otiz_payment_allocations',
                 'fm2_otiz_payment_decisions',
@@ -432,7 +433,7 @@ try {
             ]),
         ],
         ['result' => $cleanResult, 'tables' => $cleanTables],
-        'A clean exact 25-byte composed prefix must reach ordered canonical v46 and create the full literal catalogue.',
+        'A clean exact 25-byte composed prefix must reach ordered canonical v48 and create the full literal catalogue.',
     );
     wcrAssertExactV5($connection, $prefix25);
     wcrAssertFreshV5Rows($connection, $prefix25);
