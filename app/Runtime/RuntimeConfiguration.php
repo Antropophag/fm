@@ -33,6 +33,10 @@ final class RuntimeConfiguration
         }
         $values['FMONITOR_RUNTIME_BUILD_ID_FILE'] = isset($environment['FMONITOR_RUNTIME_BUILD_ID_FILE']) && is_string($environment['FMONITOR_RUNTIME_BUILD_ID_FILE'])
             ? $environment['FMONITOR_RUNTIME_BUILD_ID_FILE'] : '';
+        $scope = $environment['FMONITOR_READINESS_SCOPE'] ?? 'installation';
+        if (!in_array($scope, ['installation', 'build'], true)
+            || ($scope === 'build' && $values['FMONITOR_RUNTIME_BUILD_ID_FILE'] === '')) self::fail();
+        $values['FMONITOR_READINESS_SCOPE'] = $scope;
         $patterns = [
             'FMONITOR_DB_HOST' => '/^[A-Za-z0-9.\x3a\x5b\x5d_-]{1,255}$/D',
             'FMONITOR_DB_NAME' => '/^[A-Za-z0-9_]{1,64}$/D',

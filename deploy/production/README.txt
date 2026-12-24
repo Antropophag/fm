@@ -58,8 +58,14 @@ Jobs выключены по умолчанию. Для общего worker/sche
   make logs                   журналы выбранного project
   make stop / make start      lifecycle без удаления volumes
   make backup                 private согласованная копия DB и state
+  make nightly-backup         согласованная копия с проверкой и допуском на 24 ч
   make update                 backup, forward migrations, проверка кандидата
+  make resume-update          сверка и возобновление прерванного перехода
   make restore BACKUP=/abs/... restore только в новый пустой project
+
+Гибридная топология подключается отдельно, не при штатном обновлении.
+Перед включением прочитайте deploy/production/HYBRID.md. Нужны отдельное
+расписание GitLab, проверенная копия и подтверждение совместимости ревизий.
 
 Для другого config path добавляйте ENV_FILE=/absolute/private/runtime.env.
 `.env` и backup содержат секреты: не помещайте их в Git, release или общие логи.

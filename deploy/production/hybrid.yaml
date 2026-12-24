@@ -1,0 +1,36 @@
+services:
+  web:
+    ports: !reset []
+    image: ${BLUE_IMAGE}
+    stop_signal: SIGQUIT
+    stop_grace_period: 65s
+  php:
+    image: ${BLUE_IMAGE}
+    environment: {FMONITOR_READINESS_SCOPE: build}
+  green-php:
+    extends: {file: compose.yaml, service: php}
+    image: ${GREEN_IMAGE}
+    environment: {FMONITOR_READINESS_SCOPE: build}
+  green-web:
+    image: ${GREEN_IMAGE}
+    labels:
+      io.portainer.accesscontrol.users: dev_3d-dev
+    environment: {FMONITOR_TRUSTED_REQUEST_HOST: "${FMONITOR_TRUSTED_REQUEST_HOST}"}
+    command: [sh, -ec, 'sed "s/fastcgi_pass php:9000;/fastcgi_pass green-php:9000;/g" deploy/runtime/nginx.conf >/tmp/green.conf; grep -q "fastcgi_pass green-php:9000;" /tmp/green.conf; exec nginx -c /tmp/green.conf -g "daemon off;"']
+    depends_on: {green-php: {condition: service_healthy}}
+    healthcheck: {test: [CMD-SHELL, 'curl -fsS -H "Host: $${FMONITOR_TRUSTED_REQUEST_HOST}" http://127.0.0.1:8080/health/ready >/dev/null'], interval: 5s, timeout: 5s, retries: 24}
+    stop_signal: SIGQUIT
+    stop_grace_period: 65s
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "5"}}
+  router:
+    image: ${ROUTER_IMAGE}
+    labels:
+      io.portainer.accesscontrol.users: dev_3d-dev
+    command: [nginx, -c, /route/nginx.conf, -g, 'daemon off;']
+    volumes: ["${FMONITOR_DEPLOY_STATE_DIR}/route:/route:ro"]
+    ports: ["127.0.0.1:${FMONITOR_HTTP_PORT}:8080"]
+    restart: unless-stopped
+    stop_signal: SIGQUIT
+    stop_grace_period: 65s
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "5"}}

@@ -4,30 +4,32 @@
 recovery_running_writers(){
   local service inventory
   inventory=$(dc ps --status running --services) || return 1
-  for service in jobs-scheduler jobs-worker web php; do
+  for service in jobs-scheduler jobs-worker web green-web php green-php; do
     if grep -qx "$service" <<<"$inventory"; then printf '%s\n' "$service" || return 1; fi
   done
 }
 
 recovery_stop_writers(){
   local running_name=$1 service inventory final_inventory
+  if [[ ${HYBRID:-false} == true ]]; then hybrid_no_oneoffs || return 1; fi
   inventory=$(recovery_running_writers) || return 1
   eval "$running_name=()"
-  for service in jobs-scheduler jobs-worker web php; do
+  for service in jobs-scheduler jobs-worker web green-web php green-php; do
     if grep -qx "$service" <<<"$inventory"; then
       eval "$running_name+=(\"$service\")"
       dc stop "$service" || return 1
     fi
   done
   final_inventory=$(dc ps --status running --services) || return 1
-  for service in jobs-scheduler jobs-worker web php; do
-    if grep -qx "$service" <<<"$inventory" && grep -qx "$service" <<<"$final_inventory"; then
-      note "Writer failed to stop: $service" >&2; return 1
-    fi
-  done
+  while IFS= read -r service; do
+    case $service in db|router|'') continue;; esac
+    note 'Writer still running after stop.' >&2; return 1
+  done <<<"$final_inventory"
+  if [[ ${HYBRID:-false} == true ]]; then hybrid_quiet || return 1; fi
 }
 
 recovery_resume_writers(){
+  if [[ ${HYBRID:-false} == true ]]; then hybrid_resume_services "$@"; return; fi
   (($# == 0)) || dc up -d --wait "$@"
 }
 
@@ -167,14 +169,22 @@ update_cmd(){
   old_config_hash=$(sed -n 's/^config_hash=//p' "$receipt_file"); current_config_hash=$(sha256sum "$ENV_FILE" | awk '{print $1}')
   [[ $old_source != "$FMONITOR_SOURCE_REVISION" || $old_image != "$FMONITOR_RUNTIME_IMAGE" || $old_config_hash != "$current_config_hash" ]] || { installed_image; start_services; return; }
   installed_database_image
+  if [[ ${HYBRID:-false} == true ]]; then hybrid_check_active; hybrid_preflight "${PREFIX}php"; fi
   if [[ $old_source == "$FMONITOR_SOURCE_REVISION" && $old_image == "$FMONITOR_RUNTIME_IMAGE" ]]; then image verify; else image; fi
   local new_image_id=$IMAGE_ID backup_path="${FMONITOR_BACKUP_ROOT}/update-$old_source-$(date -u +%Y%m%dT%H%M%SZ)-$$"
   local stored_old_source
   stored_old_source=$(docker image inspect "$old_image_id" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') || fail update
   [[ $stored_old_source == "$old_source" ]] || fail update
+  if [[ ${HYBRID:-false} == true ]]; then
+    hybrid_choose "$old_image_id" "$new_image_id" "$old_config_hash" "$current_config_hash"
+    if [[ $MODE == fast ]]; then hybrid_switch; return; fi
+  fi
   if ! backup_core "$backup_path" true "$old_image_id" "$old_source" "$old_image_id" "$old_image"; then return 1; fi
   [[ $(docker image inspect "$old_image_id" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == "$old_source" ]] || { note 'Old installed image identity changed during backup.' >&2; return 1; }
+  # A migration may make even a recent snapshot unsuitable for the next pair.
+  if [[ ${HYBRID:-false} == true ]]; then rm -f "$HD/nightly"; fi
   IMAGE_ID=$new_image_id; receipt updating
+  if [[ ${HYBRID:-false} == true ]]; then hybrid_maintenance; fi
   if ! provision || ! start_services || ! receipt installed; then
     stop_all_writers || true
     receipt failed || note 'Failed update receipt remains unresolved.' >&2
@@ -189,6 +199,7 @@ resume_update_cmd(){
   lock; prereq
   local f="${FMONITOR_DEPLOY_STATE_DIR}/installed" expected actual
   [[ -f $f && ! -L $f ]] || fail installation
+  if [[ ${HYBRID:-false} == true && $PHASE != stable ]]; then hybrid_resume; return; fi
   if grep -qx 'state=installed' "$f"; then installed; installed_image; return; fi
   grep -qx 'state=failed' "$f" || fail update
   ensure_unowned_or_owned || return 1
@@ -210,12 +221,13 @@ resume_update_cmd(){
 }
 
 recovery_verify_bundle(){
-  local canonical=$1 config=$2 source=$3 image_ref=$4 image_id=$5 source_project=$6
+  local canonical=$1 config=$2 source=$3 image_ref=$4 image_id=$5 source_project=$6 target_file
+  target_file=$(realpath "$ENV_FILE") || return 1
   docker run --rm --network none --user 0:0 \
     --mount "type=bind,source=$canonical,target=/bundle,readonly" \
     --mount "type=bind,source=$(dirname "$config"),target=/private,readonly" \
-    --mount "type=bind,source=$ENV_FILE,target=/target.env,readonly" \
-    "$image_ref" php deploy/production/recovery-manifest.php verify /bundle "$source" "$image_ref" "$image_id" /private/restore.env /target.env "$source_project"
+    --mount "type=bind,source=$target_file,target=/target.env,readonly" \
+    "${7:-$image_ref}" php deploy/production/recovery-manifest.php verify /bundle "$source" "$image_ref" "$image_id" /private/restore.env /target.env "$source_project"
 }
 
 restore_cmd(){
@@ -232,8 +244,12 @@ restore_cmd(){
   ensure_unowned_or_owned; [[ ! -e "${FMONITOR_DEPLOY_STATE_DIR}/installed" ]] || fail installation
   ! docker network inspect "${COMPOSE_PROJECT_NAME}_default" >/dev/null 2>&1 || fail installation
   recovery_verify_bundle "$canonical" "$config" "$source" "$source_image" "$source_image_id" "$source_project" || fail BACKUP
-  local password_dir="${FMONITOR_DEPLOY_STATE_DIR}/restore-private.$$.$RANDOM" password_file
-  password_file="$password_dir/database-password"
+  recovery_verify_runtime "$canonical" "$source" "$source_image" "$source_image_id" || fail BACKUP
+  restore_verified_target "$canonical" "$source" "$source_image" "$source_image_id"
+}
+
+recovery_verify_runtime(){
+  local canonical=$1 source=$2 source_image=$3 source_image_id=$4
   if ! ( export FMONITOR_DB_HOST=db FMONITOR_DB_PORT=3306; docker run --rm --network none --user 0:0 --entrypoint sh \
       -e FMONITOR_DB_HOST -e FMONITOR_DB_PORT -e FMONITOR_DB_NAME -e FMONITOR_DB_USER -e FMONITOR_DB_PASSWORD \
       -e FMONITOR_PROCESS_TABLE_PREFIX -e FMONITOR_LEGACY_TABLE_PREFIX -e FMONITOR_SESSION_INSTANCE \
@@ -244,10 +260,16 @@ restore_cmd(){
       -e FMONITOR_ORIGINAL_DB_PASSWORD_FILE=/private/database-password \
       -e FMONITOR_ORIGINAL_SAFE_LOG_FILE=/home/fmonitor/.local/state/fmonitor2/log/original-safe.jsonl \
       --mount "type=bind,source=$canonical,target=/source-bundle,readonly" \
-      "$FMONITOR_RUNTIME_IMAGE" -c 'set -eu; install -d -m 0700 -o 10001 -g 10001 /trusted/bundle; cp -p /source-bundle/database.sql /source-bundle/manifest.json /source-bundle/state.tar /trusted/bundle/; chown 10001:10001 /trusted/bundle/*; exec setpriv --reuid=10001 --regid=10001 --clear-groups php bin/fmonitor2-runtime-recovery.php "$@"' -- \
+      "$source_image_id" -c 'set -eu; install -d -m 0700 -o 10001 -g 10001 /trusted/bundle; cp -p /source-bundle/database.sql /source-bundle/manifest.json /source-bundle/state.tar /trusted/bundle/; chown 10001:10001 /trusted/bundle/*; exec setpriv --reuid=10001 --regid=10001 --clear-groups php bin/fmonitor2-runtime-recovery.php "$@"' -- \
       verify --bundle /trusted/bundle --source-commit "$source" --image-reference "$source_image" --image-id "$source_image_id" ); then
-    fail BACKUP
+    return 1
   fi
+}
+
+restore_verified_target(){
+  local canonical=$1 source=$2 source_image=$3 source_image_id=$4
+  local password_dir="${FMONITOR_DEPLOY_STATE_DIR}/restore-private.$$.$RANDOM"
+  local password_file="$password_dir/database-password"
   dc up -d --wait db
   dc --profile deployment run --rm -e FMONITOR_MIGRATION_DB_USER -e FMONITOR_MIGRATION_DB_PASSWORD --entrypoint php prepare bin/yii local-runtime/provision-database --interactive=0
   docker run --rm --network none --user 0:0 --entrypoint sh \
