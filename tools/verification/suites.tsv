@@ -680,6 +680,7 @@ unit	python3	tests/Verification/change_verification_placement_181_test.py	govern
 unit	python3	tests/Verification/change_verification_semantic_closure_153_test.py	governance
 unit	python3	tests/Verification/change_verification_sensitive_offline_132_test.py	governance
 unit	python3	tests/Verification/change_verification_server_rendered_fast_160_test.py	governance
+unit	python3	tests/Verification/composer_audit_001_test.py	unit
 unit	python3	tests/Verification/container_composer_visibility_123_a_test.py	governance
 unit	python3	tests/Verification/delivery_execution_107_i1_test.py	unit
 unit	python3	tests/Verification/delivery_harness_001_test.py	unit
