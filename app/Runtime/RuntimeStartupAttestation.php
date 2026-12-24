@@ -5,7 +5,12 @@ namespace FMonitor2\Runtime;
 final class RuntimeStartupAttestation
 {
     private const FORMAT='fmonitor-runtime-startup-readiness-v1';
-    public static function path(RuntimeConfiguration $config):string{return$config->value('FMONITOR_SESSION_STATE_ROOT').'/runtime-startup-readiness.json';}
+    public static function path(RuntimeConfiguration $config): string
+    {
+        $suffix = $config->value('FMONITOR_READINESS_SCOPE') === 'build'
+            ? '-' . RuntimeBuildIdentity::read($config) : '';
+        return $config->value('FMONITOR_SESSION_STATE_ROOT') . '/runtime-startup-readiness' . $suffix . '.json';
+    }
     public static function invalidate(RuntimeConfiguration $config):void{$path=self::path($config);if(is_link($path)||is_file($path))@unlink($path);}
     public static function publish(RuntimeConfiguration $config,array $marker):void
     {

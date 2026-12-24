@@ -5,8 +5,8 @@ deploy_fm2_production:
   stage: deploy
   tags:
     - web-03
-  only:
-    - main
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE != "schedule"'
   resource_group: web-03-fm2
   interruptible: false
   script:
@@ -17,4 +17,36 @@ deploy_fm2_production:
     - make resume-update
     - make status
     - make update
+    - make status
+
+nightly_fm2_backup:
+  stage: deploy
+  tags: [web-03]
+  resource_group: web-03-fm2
+  interruptible: false
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true" && $FM2_NIGHTLY_BACKUP == "1"'
+  script:
+    - cd /opt/fm2
+    - test "$(git branch --show-current)" = main
+    - make nightly-backup
+    - make status
+
+rollback_fm2_production:
+  stage: deploy
+  tags: [web-03]
+  resource_group: web-03-fm2
+  interruptible: false
+  environment:
+    name: production
+  rules:
+    - if: '$CI_PIPELINE_SOURCE != "schedule" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: true
+  script:
+    - cd /opt/fm2
+    - test "$(git branch --show-current)" = main
+    - test "$(git rev-parse HEAD)" = "$CI_COMMIT_SHA"
+    - test -n "${EXPECTED_GENERATION:-}"
+    - EXPECTED_SOURCE="$CI_COMMIT_SHA" make rollback
     - make status

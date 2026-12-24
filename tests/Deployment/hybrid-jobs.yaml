@@ -1,0 +1,26 @@
+# Synthetic consumers on the disposable project only. An overlapping pair leaves
+# a permanent failure marker; a single queue item must be consumed exactly once.
+x-consumer: &consumer
+  entrypoint: [sh, -ec]
+  command:
+    - |
+      cd /home/fmonitor/.local/state/fmonitor2
+      if ! mkdir "$$ROLE.lock"; then touch overlap; exit 1; fi
+      trap 'rmdir "$$ROLE.lock"; exit 0' TERM QUIT
+      echo "$$ROLE" >> starts
+      while :; do
+        if mv "$$ROLE.pending" "$$ROLE.taken" 2>/dev/null; then echo "$$ROLE" >> consumed; fi
+        sleep 0.2
+      done
+  restart: 'no'
+  healthcheck:
+    test: [CMD-SHELL, 'test -d /home/fmonitor/.local/state/fmonitor2/$$ROLE.lock']
+    interval: 1s
+    start_period: 1s
+services:
+  jobs-worker:
+    <<: *consumer
+    environment: {ROLE: worker}
+  jobs-scheduler:
+    <<: *consumer
+    environment: {ROLE: scheduler}

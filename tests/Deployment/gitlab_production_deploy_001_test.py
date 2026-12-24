@@ -17,12 +17,12 @@ class ProductionRunner(unittest.TestCase):
         path = ROOT / '.gitlab-ci.yml'
         self.assertTrue(path.is_file(), 'INTENDED_RED: corporate GitLab deployment job is missing')
         value = yaml.safe_load(path.read_text())
-        self.assertEqual({'stages', 'deploy_fm2_production'}, set(value))
+        self.assertEqual({'stages', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup'}, set(value))
         self.assertEqual(['deploy'], value['stages'])
         job = value['deploy_fm2_production']
         self.assertEqual('deploy', job['stage'])
         self.assertEqual(['web-03'], job['tags'])
-        self.assertEqual(['main'], job['only'])
+        self.assertEqual([{'if': '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE != "schedule"'}], job['rules'])
         self.assertEqual('web-03-fm2', job['resource_group'])
         self.assertIs(False, job['interruptible'])
         self.assertFalse(job.get('allow_failure', False))
@@ -32,6 +32,30 @@ class ProductionRunner(unittest.TestCase):
         policy = json.loads((ROOT / '.quality-graph/verification-policy.json').read_text())
         self.assertIn('.gitlab-ci.yml', next(b for b in policy['boundaries'] if b['name'] == 'delivery-policy')['patterns'])
         return job
+
+    def test_schedule_only_backs_up_the_installed_version(self):
+        deployment = self.config()
+        job = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())['nightly_fm2_backup']
+        for key in ('stage', 'resource_group', 'tags', 'interruptible'):
+            self.assertEqual(deployment[key], job[key])
+        self.assertEqual([{'if': '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "main" && '
+                                '$CI_COMMIT_REF_PROTECTED == "true" && $FM2_NIGHTLY_BACKUP == "1"'}], job['rules'])
+        self.assertEqual(['cd /opt/fm2', 'test "$(git branch --show-current)" = main',
+                          'make nightly-backup', 'make status'], job['script'])
+        self.assertFalse(job.get('allow_failure', False))
+
+    def test_rollback_is_manual_serialized_and_pinned(self):
+        deployment = self.config()
+        job = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())['rollback_fm2_production']
+        for key in ('stage', 'resource_group', 'tags', 'interruptible'):
+            self.assertEqual(deployment[key], job[key])
+        self.assertEqual({'name': 'production'}, job['environment'])
+        self.assertEqual([{'if': '$CI_PIPELINE_SOURCE != "schedule" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"',
+                           'when': 'manual', 'allow_failure': True}], job['rules'])
+        self.assertEqual(['cd /opt/fm2', 'test "$(git branch --show-current)" = main',
+                          'test "$(git rev-parse HEAD)" = "$CI_COMMIT_SHA"',
+                          'test -n "${EXPECTED_GENERATION:-}"',
+                          'EXPECTED_SOURCE="$CI_COMMIT_SHA" make rollback', 'make status'], job['script'])
 
     def run_job(self, mode='success'):
         job = self.config()

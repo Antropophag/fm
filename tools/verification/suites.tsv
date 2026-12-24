@@ -396,6 +396,7 @@ db	php	tests/Yii2/yii2_workforce_sync_db_001_test.php	integration
 e2e	python3	tests/Architecture/yii2_stand_backup_boundary_001_test.py	e2e
 e2e	python3	tests/Architecture/yii2_stand_restore_boundary_001_test.py	e2e
 e2e	python3	tests/Architecture/yii2_stand_restore_reconcile_boundary_001_test.py	e2e
+e2e	python3	tests/Deployment/hybrid_live_001_test.py	e2e
 e2e	python3	tests/Deployment/local_integration_cross_platform_185_test.py	integration
 e2e	python3	tests/Deployment/local_integration_interruption_185_test.py	integration
 e2e	python3	tests/Deployment/local_integration_make_e2e_185_test.py	integration
@@ -494,6 +495,7 @@ unit	python3	tests/Deployment/bitrix_order_document_links_runtime_001_test.py	un
 unit	php	tests/Deployment/bitrix_startup_config_001_test.php	governance
 unit	python3	tests/Deployment/erp_equipment_facts_runtime_001_test.py	unit
 unit	python3	tests/Deployment/gitlab_production_deploy_001_test.py	unit
+unit	python3	tests/Deployment/hybrid_deployment_001_test.py	unit
 unit	python3	tests/Deployment/local_integration_env_001_test.py	unit
 unit	python3	tests/Deployment/local_integration_env_security_001_test.py	unit
 unit	python3	tests/Deployment/password_recovery_configuration_001_test.py	governance
