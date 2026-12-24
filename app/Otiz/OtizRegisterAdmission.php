@@ -8,7 +8,7 @@ final class OtizRegisterAdmission
     {
         $memo = [];
         foreach ($rows as &$row) {
-            try {$projection = json_decode((string) ($row['projection_json'] ?? ''), true, 512, JSON_THROW_ON_ERROR);}
+            try {$projection = $row['projection'] ?? json_decode((string) ($row['projection_json'] ?? ''), true, 512, JSON_THROW_ON_ERROR);}
             catch (\Throwable) {$projection = null;}
             $objects=is_array($projection)&&array_keys($projection)!==[]&&isset($projection['objects'])&&is_array($projection['objects'])?$projection['objects']:null;
             if($objects===null||$objects===[]||!array_is_list($objects)){$row['blocking_reason']='Основание выплаты не подтверждено';continue;}
