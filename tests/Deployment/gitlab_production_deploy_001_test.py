@@ -17,7 +17,7 @@ class ProductionRunner(unittest.TestCase):
         path = ROOT / '.gitlab-ci.yml'
         self.assertTrue(path.is_file(), 'INTENDED_RED: corporate GitLab deployment job is missing')
         value = yaml.safe_load(path.read_text())
-        self.assertEqual({'stages', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid', 'monitor_fm2_public'}, set(value))
+        self.assertEqual({'stages', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid', 'monitor_fm2_public', 'monitor_fm2_midpoint'}, set(value))
         self.assertEqual(['deploy'], value['stages'])
         job = value['deploy_fm2_production']
         self.assertEqual('deploy', job['stage'])
@@ -66,7 +66,10 @@ class ProductionRunner(unittest.TestCase):
 
     def test_public_monitor_is_an_isolated_schedule(self):
         deployment = self.config()
-        job = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())['monitor_fm2_public']
+        config = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())
+        job = config['monitor_fm2_public']
+        delayed = dict(job, rules=[dict(job['rules'][0], when='delayed', start_in='5 minutes')])
+        self.assertEqual(delayed, config['monitor_fm2_midpoint'])
         for key in ('stage', 'resource_group', 'tags', 'interruptible'):
             self.assertEqual(deployment[key], job[key])
         self.assertEqual([{'if': '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "main" && '
