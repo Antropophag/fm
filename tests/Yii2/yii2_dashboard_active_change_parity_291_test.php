@@ -30,6 +30,17 @@ try {
     assertSameValue(3, $dashboard['active'], 'INTENDED_RED: registered change case is excluded from active installation and closeout');
     assertSameValue($counts['installation'] + $counts['document_closeout'], $dashboard['active'], 'dashboard and canonical queue have exact active parity');
     assertSameValue($before, $f->facts(), 'stage and dashboard reads create no facts');
+    $f->checklist(6103, 41, 42, 'completion_retracted');
+    $f->checklist(6103, 42, 43);
+    $changed = $owner->read(9101, '2026-09-20');
+    assertSameValue(0, array_column($changed['charts']['stages'], 'value', 'key')['document_closeout'], 'retraction immediately reopens installation; item 42 cannot replace it');
+    $f->checklist(6103, 41, 44);
+    $logger = Yii::getLogger();
+    $logger->flush(true);
+    assertSameValue($dashboard, $owner->read(9101, '2026-09-20'), 're-completion restores all metrics and charts');
+    $historyReads = array_filter($logger->messages, static fn(array $m): bool =>
+        $m[1] === yii\log\Logger::LEVEL_INFO && str_contains((string)$m[0], 'fm2_checklist_operations'));
+    assertSameValue(1, count($historyReads), 'metrics, stages and risks share one checklist query');
     echo "PASS: dashboard active excludes registered assignment-change cases\n";
 } finally {
     $f->close();
