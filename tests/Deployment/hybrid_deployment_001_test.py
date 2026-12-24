@@ -34,6 +34,39 @@ dc(){ if [[ $1 == ps ]]; then if [[ ! -e $1.flag ]]; then printf '%s\\n' web php
 cd "$1"; recovery_stop_writers running; printf '%s\\n' "${running[@]}"
 ''') == ['jobs-scheduler','jobs-worker','web','php']
 
+public = fixture + '''
+source deploy/production/public-route.sh
+HD=$1; HYBRID=true; PHASE=stable; PREFIX=; LIVE=active; ROUTER_IMAGE=image
+COMPOSE_PROJECT_NAME=fm2-prod-fm; FMONITOR_TRUSTED_REQUEST_HOST=fm.shlz.ru
+FMONITOR_TRUSTED_REQUEST_SCHEME=https; FMONITOR_HTTP_PORT=8093; FMONITOR_JOBS_ENABLED=true
+public_route_config; test "$FMONITOR_ROUTER_IPV4" = 192.168.0.6
+installed_image(){ :; }; health(){ :; }; sleep(){ :; }; note(){ :; }
+fail(){ echo "$1"; exit 64; }; hybrid_audit(){ :; }; service_healthy(){ :; }
+hybrid_no_oneoffs(){ :; }; hybrid_probe(){ :; }; hybrid_public(){ :; }
+public_service_id(){ echo "$1"; }; public_owner(){ echo "$owner"; }
+docker(){ if [[ $4 == router ]]; then echo "$router_state"; else echo "$fixture_allocation"; fi; }
+public_move_router(){ echo repair; return 1; }
+router_state=running; owner=jobs-worker
+'''
+assert shell(public + '''
+curl(){ printf 'HTTP/1.1 200 OK\\r\\nX-FM-Slot: %s\\r\\n\\r\\n%s\\n200' "$slot" "$payload"; }
+slot=web; payload='{"ok":true}'; public_check
+slot=green-web; (public_check) || test $? = 64
+slot=web; payload='{"ok":false}'; (public_check) || test $? = 64
+curl(){ return 60; }; (public_check) || test $? = 64
+curl(){ printf 'gateway\\n503'; }; (public_check) || test $? = 64
+COMPOSE_PROJECT_NAME=other; public_route_config; (public_check) || test $? = 64
+''') == ['public-response'] * 4 + ['public-target']
+assert shell(public + '''
+public_probe(){ echo 502; }
+for owner in db php web green-web foreign router ''; do (public_check) || test $? = 64; done
+owner=jobs-worker; fixture_allocation=1:192.168.0.6; (public_check) || test $? = 64
+fixture_allocation=1:; (public_check) || test $? = 64
+(public_check) || test $? = 64
+public_probe(){ echo 200; }; public_check; test ! -e "$HD/public-route.attempt"
+owner=''; router_state=exited; public_probe(){ echo 502; }; (public_check) || test $? = 64
+''') == ['public-502-unconfirmed'] * 8 + ['repair','public-repair','public-repair-already-attempted','repair','public-repair']
+
 policy = 'source deploy/production/hybrid.sh\nsource deploy/production/nightly.sh\n'
 assert shell(policy + '''
 export HYBRID_TEST=1 FMONITOR_FAST=true

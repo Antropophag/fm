@@ -17,7 +17,7 @@ class ProductionRunner(unittest.TestCase):
         path = ROOT / '.gitlab-ci.yml'
         self.assertTrue(path.is_file(), 'INTENDED_RED: corporate GitLab deployment job is missing')
         value = yaml.safe_load(path.read_text())
-        self.assertEqual({'stages', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid'}, set(value))
+        self.assertEqual({'stages', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid', 'monitor_fm2_public'}, set(value))
         self.assertEqual(['deploy'], value['stages'])
         job = value['deploy_fm2_production']
         self.assertEqual('deploy', job['stage'])
@@ -56,7 +56,7 @@ class ProductionRunner(unittest.TestCase):
         docker(){ test "$1" = inspect && echo "$LIVE"; }
         make(){ echo "$1"; }
         ''' + '\n'.join(job['script'][1:])
-        for remote, live, dirty, calls in [('new','new','',['status','hybrid-enable','status']),
+        for remote, live, dirty, calls in [('new','new','',['status','hybrid-enable','public-check','status']),
                                             ('old','new','',[]), ('new','new','changed',[]),
                                             ('new','old','',['status'])]:
             result = subprocess.run(['bash','-eu','-c',script], capture_output=True, text=True,
@@ -64,15 +64,25 @@ class ProductionRunner(unittest.TestCase):
             self.assertEqual('hybrid-enable' in calls, result.returncode == 0, result.stderr)
             self.assertEqual(calls, result.stdout.splitlines())
 
+    def test_public_monitor_is_an_isolated_schedule(self):
+        deployment = self.config()
+        job = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())['monitor_fm2_public']
+        for key in ('stage', 'resource_group', 'tags', 'interruptible'):
+            self.assertEqual(deployment[key], job[key])
+        self.assertEqual([{'if': '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "main" && '
+                                '$CI_COMMIT_REF_PROTECTED == "true" && $FM2_PUBLIC_MONITOR == "1" && $FM2_NIGHTLY_BACKUP != "1"'}], job['rules'])
+        self.assertEqual(['cd /opt/fm2', 'test "$(git branch --show-current)" = main', 'make public-check'], job['script'])
+        self.assertFalse(job.get('allow_failure', False))
+
     def test_schedule_only_backs_up_the_installed_version(self):
         deployment = self.config()
         job = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())['nightly_fm2_backup']
         for key in ('stage', 'resource_group', 'tags', 'interruptible'):
             self.assertEqual(deployment[key], job[key])
         self.assertEqual([{'if': '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "main" && '
-                                '$CI_COMMIT_REF_PROTECTED == "true" && $FM2_NIGHTLY_BACKUP == "1"'}], job['rules'])
+                                '$CI_COMMIT_REF_PROTECTED == "true" && $FM2_NIGHTLY_BACKUP == "1" && $FM2_PUBLIC_MONITOR != "1"'}], job['rules'])
         self.assertEqual(['cd /opt/fm2', 'test "$(git branch --show-current)" = main',
-                          'make nightly-backup', 'make status'], job['script'])
+                          'make nightly-backup', 'make public-check', 'make status'], job['script'])
         self.assertFalse(job.get('allow_failure', False))
 
     def test_rollback_is_manual_serialized_and_pinned(self):
@@ -86,7 +96,7 @@ class ProductionRunner(unittest.TestCase):
         self.assertEqual(['cd /opt/fm2', 'test "$(git branch --show-current)" = main',
                           'test "$(git rev-parse HEAD)" = "$CI_COMMIT_SHA"',
                           'test -n "${EXPECTED_GENERATION:-}"',
-                          'EXPECTED_SOURCE="$CI_COMMIT_SHA" make rollback', 'make status'], job['script'])
+                          'EXPECTED_SOURCE="$CI_COMMIT_SHA" make rollback', 'make public-check', 'make status'], job['script'])
 
     def run_job(self, mode='success'):
         job = self.config()
@@ -111,6 +121,7 @@ if name=='git':
 elif args==['status']:
  count=sum(x==['make','status'] for x in prior)
  sys.exit(12 if (mode=='preflight' and count==0) or (mode=='postflight' and count==1) else 0)
+elif args==['public-check']:sys.exit(16 if mode=='bad_gateway' else 0)
 elif args==['resume-update']:sys.exit(15 if mode=='resume' else 0)
 elif args==['update']:sys.exit(14 if mode=='update' else 0)
 else:sys.exit(92)
@@ -138,7 +149,12 @@ else:sys.exit(92)
         self.assertEqual([['git', 'branch', '--show-current'],
                           ['git', 'pull', '--ff-only'], ['git', 'rev-parse', 'HEAD'],
                           ['make', 'resume-update'], ['make', 'status'],
-                          ['make', 'update'], ['make', 'status']], calls)
+                          ['make', 'update'], ['make', 'public-check'], ['make', 'status']], calls)
+
+    def test_bad_gateway_fails_an_internally_healthy_deploy(self):
+        code, calls = self.run_job('bad_gateway')
+        self.assertNotEqual(0, code)
+        self.assertEqual(['make', 'public-check'], calls[-1])
 
     def test_wrong_branch_stops_before_preflight_and_pull(self):
         code, calls = self.run_job('branch')

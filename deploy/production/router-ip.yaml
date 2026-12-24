@@ -1,0 +1,6 @@
+# Keep the existing Compose network and its recorded identity. No new subnet.
+services:
+  router:
+    networks:
+      default:
+        ipv4_address: ${FMONITOR_ROUTER_IPV4:?missing router address}
