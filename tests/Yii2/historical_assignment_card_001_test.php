@@ -15,6 +15,12 @@ try {
  $q=$d->prepare("UPDATE {$p}fm2_assignment_order_selection_members SET employment_status_snapshot='dismissed',employed_from_snapshot=NULL,employment_proof_kind='historical_order',full_snapshot_json=? WHERE assignment_order_id=81");$q->execute([json_encode($proof,JSON_THROW_ON_ERROR)]);$d->query("UPDATE {$p}fm2_workforce_catalog SET employment_status='dismissed' WHERE installer_tab_id=7001");
  $db=new yii\db\Connection(['dsn'=>'mysql:host='.(getenv('FMONITOR_TEST_DB_HOST')?:'127.0.0.1').';port='.(getenv('FMONITOR_TEST_DB_PORT')?:23306).';dbname='.$f->database,'username'=>$f->dmlUser,'password'=>$f->dmlPassword,'charset'=>'utf8mb4']);
  $reader=InstallationProcessFactory::card($db,$p,$p);$card=$reader->read(18,4512);assertSameValue('dismissed',$card['order']['installers'][0]['status'],'confirmed historical participant status remains truthful');assertSameValue(false,$card['opened'],'card read does not open work');assertSameValue(null,$card['actualStartDate'],'unknown actual date remains unknown');assertSameValue('confirmed',$card['order']['status'],'original-backed historical roster visible');
+ $f->start();$cookies=[];$f->login($cookies);
+ $path='/pilot/objects/4512/assignment-order/selection';
+ $before=$f->facts();
+ assertSameValue(200,$f->request('GET',$path,[],$cookies)['status'],'selection reads signed historical roster');
+ assertSameValue($before,$f->facts(),'selection GET preserves historical facts');
  $bad=$proof;$bad['originalSha256']=str_repeat('f',64);$q->execute([json_encode($bad,JSON_THROW_ON_ERROR)]);$rejected=false;try{$reader->read(18,4512);}catch(Throwable){$rejected=true;}assertSameValue(true,$rejected,'card fails closed for tampered historical evidence');
+ assertSameValue(503,$f->request('GET',$path,[],$cookies)['status'],'selection rejects mismatched historical PDF hash');
  $db->close();echo"historical_assignment_card_001_test: PASS\n";
 }finally{$f->close();}
