@@ -183,7 +183,7 @@ require(len(steps)==1 and "buildx" not in steps[0].get("with",{}),"E2E must not 
 require(e2e.get("timeout-minutes")==30 and e2e.get("if")=="needs.plan.outputs.full == 'true'","E2E timeout/full-mode admission changed")
 require("continue-on-error" not in e2e,"E2E job must remain blocking")
 run_steps=[step for step in e2e["steps"] if step.get("name")=="Run e2e category once"]
-require(len(run_steps)==1 and run_steps[0].get("run")=="make test CATEGORY=e2e" and "continue-on-error" not in run_steps[0],"E2E command or failure semantics changed")
+require(len(run_steps)==1 and run_steps[0].get("run")=="make test CATEGORY=e2e SHARD=${{ matrix.shard }}/2" and "continue-on-error" not in run_steps[0],"E2E command or failure semantics changed")
 for expected in ('gc = true', 'reservedSpace = "10GB"', 'maxUsedSpace = "30GB"', 'minFreeSpace = "80GB"'):
     require(expected in BUILDKIT.read_text(), f"BuildKit GC config misses {expected}")
 

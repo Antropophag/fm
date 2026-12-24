@@ -109,7 +109,7 @@ if [[ "${1:-}" == stability ]]; then
 fi
 
 if [[ "${1:-}" == category ]]; then
-  [[ "$#" -eq 2 || "$#" -eq 4 ]] || fail SETUP_FAILURE "usage: run.sh category CATEGORY [--shard 1/2|2/2]"
+  [[ "$#" -eq 2 || "$#" -eq 4 ]] || fail SETUP_FAILURE "usage: run.sh category CATEGORY [--shard INDEX/TOTAL]"
   shift
   exec python3 tools/verification/ci.py run "$@"
 fi

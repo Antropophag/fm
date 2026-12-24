@@ -275,7 +275,7 @@ class Placement(MODULE.SemanticClosure):
         spec = importlib.util.spec_from_file_location("ci", ROOT / "tools/verification/ci.py")
         ci = importlib.util.module_from_spec(spec); spec.loader.exec_module(ci)
         expected = {name: value.casefold() for name, value in ci.expected_job_conclusions("full").items()}
-        # The workflow exposes the two shards to the aggregate as one integration conclusion.
+        # Each matrix exposes one category conclusion to the aggregate.
         good = {"plan": "success", "fast": "success", "unit": "success",
                 "integration": "success", "e2e": "success", "governance": "success"}
         ci.aggregate("true", json.dumps(good))
@@ -285,8 +285,9 @@ class Placement(MODULE.SemanticClosure):
             else: broken["integration"] = state
             with self.assertRaises(ValueError):
                 ci.aggregate("true", json.dumps(broken))
-        self.assertEqual("SUCCESS", ci.expected_job_conclusions("full")["Integration (1/2)"])
-        self.assertEqual("SUCCESS", ci.expected_job_conclusions("full")["Integration (2/2)"])
+        for title, count in [('Integration', 4), ('E2E', 2)]:
+            for index in range(1, count + 1):
+                self.assertEqual('SUCCESS', ci.expected_job_conclusions('full')[f'{title} ({index}/{count})'])
 
     def test_shipped_187_before_after_contract_is_pinned_without_running_it(self):
         delivered = json.loads((ROOT / "tests/fixtures/delivery/issue-49-delivery.json").read_text())

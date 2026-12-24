@@ -15,8 +15,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-JOBS = ['plan', 'fast', 'harness', 'unit', 'Integration (1/2)',
-        'Integration (2/2)', 'e2e', 'governance', 'verify']
+JOBS = ['plan', 'fast', 'harness', 'unit', 'Integration (1/4)', 'Integration (2/4)',
+        'Integration (3/4)', 'Integration (4/4)', 'E2E (1/2)', 'E2E (2/2)', 'governance', 'verify']
 NATIVE_JOBS = json.loads((ROOT / 'tests/Verification/fixtures/delivery107-ci-jobs.json').read_text())
 
 
@@ -37,8 +37,8 @@ class Admission107(unittest.TestCase):
         selected = ({'plan', 'harness', 'verify'} if mode == 'harness' else
                     {'plan', 'fast', 'verify'} if mode == 'docs' else set(JOBS) - {'harness'})
         names = (JOBS if mode == 'full' else
-                 [name for name in JOBS if not name.startswith('Integration (')] +
-                 ['Integration (${{ matrix.shard }}/2)'])
+                 [name for name in JOBS if not name.startswith(('Integration (', 'E2E ('))] +
+                 ['Integration (${{ matrix.shard }}/4)', 'E2E (${{ matrix.shard }}/2)'])
         return dict(binding=binding, current=dict(head=binding['head'], base=binding['base']),
                     ci=dict(binding=copy.deepcopy(binding), jobs=[
                         dict(name=name, status='COMPLETED', conclusion=(
@@ -122,7 +122,7 @@ class Admission107(unittest.TestCase):
         value['ci']['jobs'] = [job for job in value['ci']['jobs'] if job['name'] != 'verify']
         self.assertFalse(self.evaluate(value)[1]['merge_ready'])
 
-    def test_real_github_job_payloads_preserve_selected_matrix_shape(self):
+    def test_archived_github_job_payloads_cannot_satisfy_new_matrix(self):
         # Public primary evidence: PR103 full and PR106 harness native job inventories.
         for mode, corpus in NATIVE_JOBS.items():
             with self.subTest(mode=mode):
@@ -131,10 +131,7 @@ class Admission107(unittest.TestCase):
                                            conclusion=job['conclusion'].upper(),
                                            binding=copy.deepcopy(value['binding'])) for job in corpus['jobs']]
                 result = self.evaluate(value)[1]
-                self.assertTrue(result['merge_ready'],
-                                'INTENDED_RED healthy native GitHub skipped matrix shape rejected')
-                value['ci']['jobs'] = [job for job in value['ci']['jobs'] if job['name'] != 'verify']
-                self.assertFalse(self.evaluate(value)[1]['merge_ready'])
+                self.assertFalse(result['merge_ready'], 'old matrix lacks required shards')
 
     def test_unrecognized_enforcement_does_not_authorize_autonomous_action(self):
         value = self.observation()
@@ -440,8 +437,8 @@ class Admission107(unittest.TestCase):
         # Runs before production exists: reach every observation shape without a fake evaluator.
         for mode in ('full', 'harness', 'docs'):
             value = self.observation(mode)
-            self.assertEqual(9 if mode == 'full' else 8, len({x['name'] for x in value['ci']['jobs']}))
-            expected = 8 if mode == 'full' else 3
+            self.assertEqual(12 if mode == 'full' else 8, len({x['name'] for x in value['ci']['jobs']}))
+            expected = 11 if mode == 'full' else 3
             self.assertEqual(expected, sum(x['conclusion'] == 'SUCCESS' for x in value['ci']['jobs']))
             damaged = copy.deepcopy(value)
             damaged['ci']['jobs'][0]['binding']['head'] = 'wrong'
