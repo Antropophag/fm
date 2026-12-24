@@ -7,14 +7,17 @@ permissions:
 concurrency:
   group: stability-${{ github.event.pull_request.number }}
   cancel-in-progress: true
+env:
+  BASE: ${{ github.event.pull_request.base.sha }}
 jobs:
-  stability:
+  select-files:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      BASE: ${{ github.event.pull_request.base.sha }}
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - &checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
@@ -22,18 +25,35 @@ jobs:
       - name: Select added and modified registered test files
         id: plan
         run: python3 tools/verification/flaky.py --plan "$BASE"
+  probe:
+    needs: select-files
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select-files.outputs.matrix) }}
+    steps:
+      - *checkout
       - uses: ./.github/actions/setup-runtime
-        if: steps.plan.outputs.count != '0'
+        if: matrix.count > 0
         with:
           buildx: 'true'
       - name: Prepare isolated integration and browser environment
-        if: steps.plan.outputs.db == 'true'
+        if: matrix.db
         run: |
           make ci-setup
           make test-db-reset migrate
       - name: Repeat each file in fresh processes
-        if: steps.plan.outputs.count != '0'
-        run: bash tools/verification/run.sh stability "$BASE"
+        if: matrix.count > 0
+        run: bash tools/verification/run.sh stability "$BASE" --shard "${{ matrix.index }}"
       - name: Tear down isolated database
-        if: always() && steps.plan.outputs.db == 'true'
+        if: always() && matrix.db
         run: make test-env-down
+  stability:
+    if: always()
+    needs: [select-files, probe]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every stability probe
+        run: test '${{ needs.select-files.result }}' = success && test '${{ needs.probe.result }}' = success
