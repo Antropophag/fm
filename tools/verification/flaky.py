@@ -1,4 +1,4 @@
-"""Probe new test files in separate harness processes, never retry to green."""
+"""Probe added and modified test files in separate harness processes, never retry to green."""
 import argparse
 import os
 from pathlib import Path
@@ -11,11 +11,11 @@ import ci
 
 def select(base, rows, root):
     paths = subprocess.check_output([
-        'git', 'diff', '--name-only', '-z', '--diff-filter=A', '--no-renames',
+        'git', 'diff', '--name-only', '-z', '--diff-filter=AM', '--no-renames',
         '--end-of-options', f'{base}...HEAD', '--',
     ], cwd=root)
-    added = set(os.fsdecode(paths).split('\0'))
-    return [row for row in rows if row[2] in added]
+    changed = set(os.fsdecode(paths).split('\0'))
+    return [row for row in rows if row[2] in changed]
 
 
 def attempts(category, path):
@@ -45,7 +45,7 @@ def main():
     parser.add_argument('--plan', action='store_true')
     args = parser.parse_args()
     rows = select(args.base, ci.inventory(), ci.ROOT)
-    print(f'New registered test files: {len(rows)}')
+    print(f'Added or modified registered test files: {len(rows)}')
     if args.plan:
         db = any(category in ('integration', 'e2e') for category, _, _ in rows)
         with open(os.environ['GITHUB_OUTPUT'], 'a') as out:

@@ -19,7 +19,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Select new registered test files
+      - name: Select added and modified registered test files
         id: plan
         run: python3 tools/verification/flaky.py --plan "$BASE"
       - uses: ./.github/actions/setup-runtime

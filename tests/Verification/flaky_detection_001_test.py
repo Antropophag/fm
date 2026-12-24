@@ -10,7 +10,7 @@ import flaky
 
 
 class StabilityTest(unittest.TestCase):
-    def test_only_new_registered_files_since_branch_point(self):
+    def test_added_and_modified_registered_files_since_branch_point(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             def git(*args):
@@ -19,17 +19,19 @@ class StabilityTest(unittest.TestCase):
                 git('add', '.')
                 git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'fixture')
             git('init', '-q')
-            (root / 'old').write_text('before')
+            for name in ['old', 'unchanged', 'deleted']:
+                (root / name).write_text('before')
             commit()
             git('switch', '-qc', 'base')
-            (root / 'old').unlink()
+            (root / 'unchanged').unlink()
             commit()
             git('switch', '-q', '--detach', 'HEAD~1')
+            (root / 'deleted').unlink()
             for name in ['old', 'new', 'helper']:
                 (root / name).write_text('after')
             commit()
-            rows = [('unit', 'python3', name) for name in ['old', 'new']]
-            self.assertEqual([rows[1]], flaky.select('base', rows, root))
+            rows = [('unit', 'python3', name) for name in ['old', 'new', 'unchanged', 'deleted']]
+            self.assertEqual(rows[:2], flaky.select('base', rows, root))
 
     def test_counts(self):
         for group, count in [('unit', 5), ('integration', 3), ('e2e', 3), ('governance', 3)]:
