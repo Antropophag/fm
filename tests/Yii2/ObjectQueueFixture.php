@@ -64,7 +64,7 @@ final class ObjectQueueFixture
         foreach($tables as[$table]){
             if(str_ends_with($table,'fm2_pilot_auth_attempts'))continue;
             $rows=$this->db->query('SELECT * FROM `'.$table.'`')->fetch_all(MYSQLI_ASSOC);
-            usort($rows,static fn($a,$b)=>strcmp(serialize($a),serialize($b)));
+            usort($rows,static fn($a,$b)=>strcmp(json_encode($a),json_encode($b)));
             $ddl=$this->db->query('SHOW CREATE TABLE `'.$table.'`')->fetch_row()[1];
             $out[$table]=[preg_replace('/ AUTO_INCREMENT=\d+/','',$ddl),$rows];
         }ksort($out);return$out;
