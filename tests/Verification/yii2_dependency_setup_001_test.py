@@ -21,7 +21,7 @@ class Yii2DependencySetup(unittest.TestCase):
         requirements = manifest.get("require", {})
         self.assertEqual("2.0.56", requirements.get("yiisoft/yii2"),
                          "INTENDED_RED YII2-DEPENDENCY-001 Yii2 exact requirement")
-        self.assertEqual("6.11.4", requirements.get("tecnickcom/tcpdf"),
+        self.assertEqual("7.1.2", requirements.get("tecnickcom/tcpdf"),
                          "INTENDED_RED YII2-DEPENDENCY-001 TCPDF exact requirement")
         self.assertEqual("8.4.0", manifest.get("config", {}).get("platform", {}).get("php"),
                          "INTENDED_RED YII2-DEPENDENCY-001 PHP platform contract")
@@ -30,7 +30,7 @@ class Yii2DependencySetup(unittest.TestCase):
         packages = {package["name"]: package for package in lock.get("packages", [])}
         self.assertEqual("2.0.56", packages.get("yiisoft/yii2", {}).get("version"),
                          "INTENDED_RED YII2-DEPENDENCY-001 locked Yii2")
-        self.assertEqual("6.11.4", packages.get("tecnickcom/tcpdf", {}).get("version"),
+        self.assertEqual("7.1.2", packages.get("tecnickcom/tcpdf", {}).get("version"),
                          "INTENDED_RED YII2-DEPENDENCY-001 locked TCPDF")
 
     def test_setup_uses_verified_composer_and_real_locked_install(self):

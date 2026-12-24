@@ -20,7 +20,7 @@ done < tools/delivery/dependencies.env
 [[ "$composer_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'invalid Composer version pin'
 [[ "$composer_sha256" =~ ^[0-9a-f]{64}$ ]] || fail 'invalid Composer digest pin'
 
-php -r '$j=json_decode(file_get_contents("composer.json"),true,32,JSON_THROW_ON_ERROR);$l=json_decode(file_get_contents("composer.lock"),true,32,JSON_THROW_ON_ERROR);$p=[];foreach($l["packages"]??[]as$x)$p[$x["name"]]=$x["version"];exit(($j["require"]["yiisoft/yii2"]??null)==="2.0.56"&&($j["require"]["tecnickcom/tcpdf"]??null)==="6.11.4"&&($j["config"]["platform"]["php"]??null)==="8.4.0"&&($p["yiisoft/yii2"]??null)==="2.0.56"&&($p["tecnickcom/tcpdf"]??null)==="6.11.4"?0:1);' \
+php -r '$j=json_decode(file_get_contents("composer.json"),true,32,JSON_THROW_ON_ERROR);$l=json_decode(file_get_contents("composer.lock"),true,32,JSON_THROW_ON_ERROR);$p=[];foreach($l["packages"]??[]as$x)$p[$x["name"]]=$x["version"];exit(($j["require"]["yiisoft/yii2"]??null)==="2.0.56"&&($j["require"]["tecnickcom/tcpdf"]??null)==="7.1.2"&&($j["config"]["platform"]["php"]??null)==="8.4.0"&&($p["yiisoft/yii2"]??null)==="2.0.56"&&($p["tecnickcom/tcpdf"]??null)==="7.1.2"?0:1);' \
     || fail 'Composer manifest and lock are inconsistent with dependency contract'
 php -r '$sets=[json_decode(file_get_contents("composer.json"),true,32,JSON_THROW_ON_ERROR)["require"]??[]];$l=json_decode(file_get_contents("composer.lock"),true,32,JSON_THROW_ON_ERROR);foreach($l["packages"]??[]as$p)$sets[]=$p["require"]??[];$missing=[];foreach($sets as$r)foreach($r as$n=>$v)if(str_starts_with($n,"ext-")&&!extension_loaded(substr($n,4)))$missing[$n]=true;if($missing){fwrite(STDERR,"missing locked PHP extensions: ".implode(",",array_keys($missing))."\n");exit(1);}' \
     || fail 'locked Composer platform requirements are unavailable'
@@ -37,7 +37,7 @@ verify_vendor() {
     local candidate="${1:-vendor}"
     [[ ! -L "$candidate" && ! -L "$candidate/autoload.php" && -f "$candidate/autoload.php" ]] \
         || fail 'existing vendor is incomplete or unsafe; preserved'
-    php -r '$v=$argv[1];require $v."/autoload.php";if(!class_exists("Yii",false))require $v."/yiisoft/yii2/Yii.php";exit(Yii::getVersion()==="2.0.56"&&class_exists("TCPDF_STATIC")&&TCPDF_STATIC::getTCPDFVersion()==="6.11.4"?0:1);' "$candidate" \
+    php -r '$v=$argv[1];require $v."/autoload.php";if(!class_exists("Yii",false))require $v."/yiisoft/yii2/Yii.php";exit(Yii::getVersion()==="2.0.56"&&class_exists("TCPDF")&&trim(file_get_contents($v."/tecnickcom/tcpdf/VERSION"))==="7.1.2"?0:1);' "$candidate" \
         || fail 'existing vendor does not load locked Yii2 and TCPDF; preserved'
     php -r '$v=$argv[1];require $v."/autoload.php";$l=json_decode(file_get_contents("composer.lock"),true,32,JSON_THROW_ON_ERROR);foreach($l["packages"]??[]as$p){$n=$p["name"]??"";$expected=$p["version"]??null;if(!is_string($n)||!is_string($expected)||!Composer\InstalledVersions::isInstalled($n)||Composer\InstalledVersions::getPrettyVersion($n)!==$expected)exit(1);$reference=$p["dist"]["reference"]??$p["source"]["reference"]??null;if(is_string($reference)&&Composer\InstalledVersions::getReference($n)!==$reference)exit(1);$type=$p["type"]??"";$path=Composer\InstalledVersions::getInstallPath($n);if($type!=="metapackage"&&(!is_string($path)||!is_dir($path)))exit(1);}exit(0);' "$candidate" \
         || fail 'existing vendor differs from the locked Composer graph; preserved'

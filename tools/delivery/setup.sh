@@ -58,4 +58,4 @@ fi
 make test-tools
 docker build --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" -t fmonitor2-pilot:latest .
 printf 'SETUP_OK source=%s php=%s node=%s python=%s tcpdf=%s shlz-ui=%s\n' \
-    "$(git rev-parse HEAD)" "$(php -r 'echo PHP_VERSION;')" "$NODE_VERSION" "$PYTHON_VERSION" "6.11.4" "$SHLZ_UI_REVISION"
+    "$(git rev-parse HEAD)" "$(php -r 'echo PHP_VERSION;')" "$NODE_VERSION" "$PYTHON_VERSION" "$TCPDF_VERSION" "$SHLZ_UI_REVISION"
