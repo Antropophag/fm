@@ -24,14 +24,10 @@ final class MariaDbOtizDisplayEvidence
             $this->revisions[$row['installation_case_id']] = $row;
         }
         $subjects = "'" . str_replace(',', "','", $ids) . "'";
-        $payloads = [];
         foreach ($db->createCommand("SELECT a.subject_id,a.template_snapshot_id,a.template_snapshot_version,
             a.template_content_sha256,a.effective_at,t.snapshot_version,t.content_sha256,t.payload_json
             FROM `{$prefix}fm2_checklist_template_associations` a JOIN `{$prefix}fm2_checklist_template_snapshots` t ON t.id=a.template_snapshot_id
             WHERE a.subject_kind='operational_case' AND a.subject_id IN ($subjects)")->queryAll() as $row) {
-            $payload = (string)$row['payload_json'];
-            unset($row['payload_json']);
-            $row['template'] = $payloads[$payload] ??= new OtizAdmissionTemplate($payload);
             $this->templates[$row['subject_id']][] = $row;
         }
         foreach ($db->createCommand("SELECT * FROM `{$prefix}fm2_assignment_order_applications`
