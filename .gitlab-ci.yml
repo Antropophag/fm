@@ -45,17 +45,26 @@ enable_fm2_hybrid:
     - make public-check
     - make status
 
-monitor_fm2_public:
+monitor_fm2_public: &public_monitor
   stage: deploy
   tags: [web-03]
   resource_group: web-03-fm2
   interruptible: false
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true" && $FM2_PUBLIC_MONITOR == "1" && $FM2_NIGHTLY_BACKUP != "1"'
+    - if: &monitor_schedule '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true" && $FM2_PUBLIC_MONITOR == "1" && $FM2_NIGHTLY_BACKUP != "1"'
   script:
     - cd /opt/fm2
     - test "$(git branch --show-current)" = main
     - make public-check
+
+# The corporate scheduler ticks every ten minutes. Do not hold the runner or
+# resource group while waiting for the midpoint check.
+monitor_fm2_midpoint:
+  <<: *public_monitor
+  rules:
+    - if: *monitor_schedule
+      when: delayed
+      start_in: 5 minutes
 
 nightly_fm2_backup:
   stage: deploy
