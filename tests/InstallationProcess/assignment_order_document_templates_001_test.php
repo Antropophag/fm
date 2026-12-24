@@ -31,10 +31,34 @@ function assertHtmlLeafHeadings(string$html,array$oracle):void
  assertSameValue(documentWords('Данные о закрепленном за объектом и монтажниками производителе работ'),documentWords($grid[0][11]??''),'last position/FIO headers are explicitly grouped as producer');
 }
 $oracle=json_decode(file_get_contents(dirname(__DIR__,2).'/specs/fixtures/assignment-order-templates-20261216.json'),true,flags:JSON_THROW_ON_ERROR);
+// TCPDF 7 ships no compiled fonts. Use the same local Fira Sans as the document templates.
+require_once dirname(__DIR__,2).'/vendor/autoload.php';
+$fontDir=sys_get_temp_dir().'/fm-tcpdf-'.bin2hex(random_bytes(12)).'/';
+mkdir($fontDir,0700);
+try {
+    $font=new Com\Tecnick\Pdf\Font\Import(dirname(__DIR__,2).'/deploy/dependencies/fonts/FiraSans-Regular.ttf',$fontDir);
+    define('K_TCPDF_EXTERNAL_CONFIG',true);
+    define('K_PATH_FONTS',$fontDir);
+    define('PDF_FONT_NAME_MAIN',$font->getFontName());
+    $probe=new class extends TCPDF {
+        public function allowsResource(string $url):bool { return $this->engine()->file->isAllowedUrl($url); }
+    };
+    foreach(['http','https'] as $scheme) {
+        assertSameValue(false,$probe->allowsResource($scheme.'://example.org/logo.png'),'remote images denied before any redirect');
+    }
+    $probe->setPrintHeader(false);
+    $probe->setPrintFooter(false);
+    $probe->AddPage();
+    $probe->SetFont($font->getFontName(),'',10);
+    $probe->Write(5,'Проверка кириллицы');
+    $probeBytes=$probe->Output('','S');
+    assertSameValue(true,str_contains(N::pdfText($probeBytes),'Проверка кириллицы'),'independent PDF text observation works');
+    assertSameValue(true,str_contains(N::pdfPages($probeBytes)[0]['text'],'Проверка кириллицы'),'page-scoped content observer works');
+} finally {
+    foreach(glob($fontDir.'*') as $file)unlink($file);
+    rmdir($fontDir);
+}
 if(getenv('FMONITOR_FIXTURE_REACHABILITY')==='document-forms-fixture'){
- require_once dirname(__DIR__,2).'/vendor/autoload.php';
- assertSameValue(true,class_exists(TCPDF::class),'PDF dependency');
- $probe=new TCPDF();$probe->setPrintHeader(false);$probe->setPrintFooter(false);$probe->AddPage();$probe->SetFont('dejavusans','',10);$probe->Write(5,'FixtureText');$probeBytes=$probe->Output('','S');assertSameValue(true,str_contains(N::pdfText($probeBytes),'FixtureText'),'independent PDF text observation works');assertSameValue(true,str_contains(N::pdfPages($probeBytes)[0]['text'],'FixtureText'),'page-scoped content observer works');
  assertSameValue(true,is_file(dirname(__DIR__,2).'/app/InstallationProcess/assets/shlz-logo.jpg.base64'),'logo fixture');
  assertSameValue(13,count($oracle['columns']),'XLSX header oracle');
  assertSameValue(true,count($oracle['clauses']['initial'])>20&&count($oracle['clauses']['change'])>20,'full two-source clause oracle');
