@@ -1,0 +1,81 @@
+# Nightly working tree only. PR commits use the unmodified built-in rules.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['^app/demo/PilotDemoDatabase\.php$']
+regexTarget = "match"
+regexes = ['''^fm2_pilot_auth_credentials'[,] '\Qfm2_pilot_completion_facts'\E$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['^app/YiiRuntime/Assets/otiz\.js$']
+regexTarget = "match"
+regexes = ['''^pendingKey[=]'\Qfm2.otiz.financial.pending'\E$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['^docs/operations/assignment-order-original-upload-gate2-constructibility-gap-2026-09-02\.md$']
+regexTarget = "match"
+regexes = ['''^API[,] \Qcollision/exhaustion/failure \E$''']
+
+# SHA-256 of tests/InstallationProcess/pilot_http_auth_001_test.php at 3f33f027.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['^docs/operations/pilot-work-navigation-removal-red-evidence-v2\.md$']
+regexTarget = "match"
+regexes = ['''^auth test[:] `\Q9de51a02c3a3900112c853a5f4dfb55c6195f93a7f4dc127d0e7b86268ba716b`\E$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['^openspec/changes/canonicalize-identity-access-schema/proposal\.md$']
+regexTarget = "match"
+regexes = ['''^keys[,] \Qenum/default/collation \E$''']
+
+# SHA-256 of tests/InstallationProcess/identity_access_schema_001_test.php at 71d57875.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['^openspec/changes/standalone-control-engineer-assignment/verification-plan\.json$']
+regexTarget = "match"
+regexes = ['''^identity_access_schema_001_test\.php"[:]"\Q8124499bc8e87c110dc0e1bd0500db85ab9983392c0f03cb546fc286d8bb8333"\E$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['^reviews/tests/ARTIFACT-STORE-001\.md$']
+regexTarget = "match"
+regexes = ['''^auth-first hidden blob[,] \Qinvalid/traversal/unavailable/corrupt \E$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['^specs/CHANGE-VERIFICATION-001\.md$']
+regexTarget = "match"
+regexes = ['''^keys[,] \Qabsolute/escaping \E$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['^reviews/tests/YII2-JOBS-CONSOLE-001\.md$']
+regexTarget = "match"
+regexes = ['''^secret access and cleanup[,] \Qhealthy/missing \E$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['^specs/CHARACTERIZE-INSPECTION-SCHEDULE-DUPLICATE-001\.md$']
+regexTarget = "match"
+regexes = ['''^Authenticated CSRF token[:] `\Qschedule-characterization-csrf-001`\E$''']
+
+# Repeated test pattern written to the private fixture ownership marker.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['^tests/InstallationProcess/assignment_order_original_orphan_fixture_001_test\.php$']
+regexTarget = "match"
+regexes = ['''^token[=]'\Q0123456789abcdef0123456789abcdef'\E$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['^tests/Jobs/workforce_scheduler_001_test\.php$', '^tests/Jobs/workforce_scheduler_concurrency_001_test\.php$']
+regexTarget = "match"
+regexes = ['''^idempotency_key[=]'\Qd7f57de3-20d1-441b-94f6-f2ddc79625a2'\E$''']
