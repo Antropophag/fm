@@ -5,11 +5,23 @@ require dirname(__DIR__).'/Yii2/InspectionFixture.php';
 use FMonitor2\Otiz\{OtizSettlementV2,OtizSettlementV2DraftBuilder,MariaDbOtizSettlementV2Access};
 final class AdmissionDisplayCommand extends yii\db\Command
 {
-    public static int $reads = 0;
+    public static int $reads = 0, $historyReads = 0;
+    public static ?Closure $beforeHistory = null;
+    public static int $snapshotRows = 0;
     protected function queryInternal($method, $fetchMode = null)
     {
         ++self::$reads;
-        return parent::queryInternal($method, $fetchMode);
+        if (str_contains($this->getSql(), 'fm2_checklist_operations`')) {
+            ++self::$historyReads;
+            $hook = self::$beforeHistory;
+            self::$beforeHistory = null;
+            if ($hook) $hook();
+        }
+        $result = parent::queryInternal($method, $fetchMode);
+        if (str_contains($this->getSql(), 'fm2_checklist_template_snapshots`') && is_array($result)) {
+            self::$snapshotRows += count($result);
+        }
+        return $result;
     }
 }
 $fixture=null;$yii=null;
@@ -58,14 +70,37 @@ try {
     assertSameValue($emptyBefore,(int)$db->query("SELECT COUNT(*) FROM {$p}fm2_otiz_calculation_revisions")->fetch_column(),'no empty financial document created');
     $application=$db->query("SELECT * FROM {$p}fm2_assignment_order_applications WHERE object_id=4512 ORDER BY application_sequence DESC LIMIT 1")->fetch_assoc();
     $appId=(int)$application['application_id'];$caseId=(int)$application['installation_case_id'];
+    // A changed case or revision must not reuse a decision made for the old evidence.
+    $db->query("UPDATE {$p}fm2_installation_cases SET legacy_installation_object_id=999999 WHERE id=$caseId");
+    $compareDisplay();
+    assertSameValue('NATIVE_CASE_UNPROVEN', $access->displayAdmissions([4512])[4512]['reasonCode'], 'old object no longer owns the case');
+    $db->query("UPDATE {$p}fm2_installation_cases SET legacy_installation_object_id=4512,process_state='completed' WHERE id=$caseId");
+    $compareDisplay();
+    $db->query("UPDATE {$p}fm2_installation_cases SET process_state='working' WHERE id=$caseId");
+    $db->query("UPDATE {$p}fm2_checklist_revisions SET revision_no=1 WHERE installation_case_id=$caseId");
+    $compareDisplay();
+    assertSameValue('unknown', $access->displayAdmissions([4512])[4512]['decision'], 'revision behind operations fails closed');
+    $db->query("UPDATE {$p}fm2_checklist_revisions SET revision_no=$revision WHERE installation_case_id=$caseId");
     $snapshot=$yii->beginTransaction();$yii->createCommand("SELECT COUNT(*) FROM `{$p}fm2_assignment_order_applications`")->queryScalar();
     $db->query("UPDATE {$p}fm2_assignment_order_applications SET original_revision_id='missing-original-proof' WHERE application_id={$appId}");
     assertSameValue('unknown',$access->admission(4512)['decision'],'applied row without accepted original proof is not allow');
     $snapshot->rollBack();
+    AdmissionDisplayCommand::$historyReads = 0;
+    assertSameValue($access->admission(4512), $access->displayAdmissions([4512])[4512], 'missing original in a new snapshot');
+    assertSameValue(0, AdmissionDisplayCommand::$historyReads, 'missing original rejects before operations on both paths');
     $db->prepare("UPDATE {$p}fm2_assignment_order_applications SET original_revision_id=? WHERE application_id=?")->execute([$application['original_revision_id'],$appId]);
     $template=$db->query("SELECT t.* FROM {$p}fm2_checklist_template_snapshots t JOIN {$p}fm2_checklist_template_associations a ON a.template_snapshot_id=t.id WHERE a.subject_kind='operational_case' AND a.subject_id='{$caseId}'")->fetch_assoc();
     $compareDisplay();
-    $db->prepare("UPDATE {$p}fm2_checklist_template_snapshots SET payload_json=? WHERE id=?")->execute([$template['payload_json'].' ',$template['id']]);
+    $beforeChange = $access->admission(4512);
+    AdmissionDisplayCommand::$beforeHistory = static function () use ($db, $p, $template): void {
+        $db->prepare("UPDATE {$p}fm2_checklist_template_snapshots SET payload_json=? WHERE id=?")->execute([$template['payload_json'].' ',$template['id']]);
+    };
+    assertSameValue($beforeChange, $access->displayAdmissions([4512])[4512], 'one committed snapshot across evidence and history');
+    assertSameValue(null, AdmissionDisplayCommand::$beforeHistory, 'concurrent commit ran before history');
+    AdmissionDisplayCommand::$historyReads = 0;
+    $displayAfterChange = $access->displayAdmissions([4512])[4512];
+    assertSameValue('NATIVE_TEMPLATE_UNPROVEN', $displayAfterChange['reasonCode'], 'new snapshot rechecks changed bytes');
+    assertSameValue(0, AdmissionDisplayCommand::$historyReads, 'invalid template does not fetch any history');
     $compareDisplay();
     assertSameValue('unknown',$access->admission(4512)['decision'],'invalid template digest never becomes permission');
     $db->prepare("UPDATE {$p}fm2_checklist_template_snapshots SET payload_json=? WHERE id=?")->execute([$template['payload_json'],$template['id']]);
@@ -93,6 +128,10 @@ try {
     };
     $postAdmission('blocked',403);assertSameValue(0,(int)$db->query("SELECT COUNT(*) FROM {$p}fm2_otiz_admission_events")->fetch_column(),'ungranted actor cannot publish admission');
     $db->query("INSERT INTO {$p}fm2_pilot_role_permissions(role_id,permission)VALUES(7,'composition_mismatch.produce')");
+    $db->query("INSERT INTO {$p}fm2_otiz_admission_inputs(object_id,source_revision,decision,reason_code,observed_at,incident_id)
+        VALUES(4512,'external-input','allow',NULL,'2026-09-10T00:00:00+03:00',NULL)");
+    $compareDisplay();
+    assertSameValue('external-input', $access->displayAdmissions([4512])[4512]['sourceRevision'], 'input precedes native proof');
     $postAdmission('blocked');$compareDisplay();assertSameValue('blocked',$access->admission(4512)['decision'],'external incident overrides valid native proof');$denied('COMPOSITION_MISMATCH',fn()=>$owner->markPaid(73,$replacement['calculationId'],$replacement['revision'],'2026-09-10',$uuid()));
     $postAdmission('allow');$denied('SNAPSHOT_REPLACEMENT_REQUIRED',fn()=>$owner->assertPaymentExportAllowed(73,$replacement['calculationId']));
     $final=$owner->createReplacementDraft(73,$replacement['calculationId'],$replacement['revision'],$builder->buildReplacement(73,'2026-09-10',$replacement['calculationId']),'Урегулировано внешнее несоответствие',$uuid());$final=$owner->accept(73,$final['calculationId'],$final['revision'],$uuid());
@@ -113,6 +152,11 @@ try {
     $db->prepare("UPDATE {$p}fm2_otiz_entitlement_claims SET source_revision=? WHERE active=1 AND source_id=?")->execute([$hash,$source]);
     assertSameValue('allow',$proof->read(4512)['decision'],'paid reconstructed item does not block the rest of the object');
     assertSameValue($proof->read(4512),$proof->display([4512])[4512],'batch proof preserves exact installer hash and paid rights');
+    $db->prepare("UPDATE {$p}fm2_otiz_entitlement_claims SET active=0 WHERE source_id=?")->execute([$source]);
+    assertSameValue('unknown', $proof->display([4512])[4512]['decision'], 'inactive claim no longer proves reconstruction');
+    assertSameValue($proof->read(4512), $proof->display([4512])[4512], 'inactive claim is checked on both paths');
+    $db->prepare("UPDATE {$p}fm2_otiz_entitlement_claims SET active=1 WHERE source_id=? AND source_revision=?")->execute([$source,$hash]);
+    assertSameValue('allow', $proof->display([4512])[4512]['decision'], 'restored claim is visible');
     $db->query("UPDATE {$p}fm2_otiz_payment_allocations SET amount_cents=amount_cents-1");
     assertSameValue($proof->read(4512),$proof->display([4512])[4512],'batch proof sees incomplete payment');
     assertSameValue('unknown',$proof->read(4512)['decision'],'incomplete payment cannot prove the reconstructed attribution');
@@ -130,7 +174,9 @@ try {
     foreach ([4512, 4513, 4514] as $object) $expected[$object] = $proof->read($object);
     assertSameValue('NATIVE_COMPOSITION_UNPROVEN', $expected[4513]['reasonCode'], 'second case reached composition check');
     $loadTemplates = static fn() => (new \FMonitor2\Otiz\MariaDbOtizDisplayEvidence($yii, $p, array_keys($expected)))->templates;
+    AdmissionDisplayCommand::$snapshotRows = 0;
     $templates = $loadTemplates();
+    assertSameValue(1, AdmissionDisplayCommand::$snapshotRows, 'three associations transfer only one shared snapshot');
     $shared = $templates[$caseId][0]['template'];
     foreach ([6102, 6103] as $otherCase) {
         assertSameValue(true, $shared === $templates[$otherCase][0]['template'], 'one template instance per identical payload');

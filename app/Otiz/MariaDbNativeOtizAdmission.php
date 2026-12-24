@@ -16,7 +16,8 @@ final class MariaDbNativeOtizAdmission
         $owned = $this->db->getTransaction() === null;
         $tx = $owned ? $this->db->beginTransaction() : null;
         try {
-            $result = $this->evaluate($objectId);
+            $proof = $this->prepare($objectId);
+            $result = isset($proof['decision']) ? $proof : $this->evaluate($objectId, $proof);
             if ($tx !== null) $tx->commit();
             return $result;
         } catch (\Throwable) {
@@ -29,18 +30,25 @@ final class MariaDbNativeOtizAdmission
     public function display(array $objectIds): array
     {
         $batch = new MariaDbOtizDisplayEvidence($this->db, $this->prefix, $objectIds);
-        $historical = [];
-        foreach ($batch->cases as $id=>$cases) {
-            foreach ($cases as $case) {
-                $rows = $batch->installers[$case['id']] ?? [];
-                if (in_array('payroll_historical_reconstruction', array_column($rows, 'assignment_source'), true)) $historical[] = $id;
-            }
-        }
-        $paid = $historical ? $this->paidWork($historical) : [];
-        $results = [];
+        $results = $pending = [];
         foreach ($objectIds as $id) {
             try {
-                $results[$id] = $this->evaluate($id, $batch, $paid[$id] ?? []);
+                $proof = $this->prepare($id, $batch);
+                $results[$id] = $proof;
+                if (!isset($proof['decision'])) $pending[$id] = $proof['caseId'];
+            } catch (\Throwable) {
+                $results[$id] = $this->unknown('NATIVE_EVIDENCE_UNPROVEN');
+            }
+        }
+        $batch->loadHistory($pending);
+        $historical = [];
+        foreach ($pending as $id => $caseId) {
+            if (isset($batch->historicalCases[$caseId])) $historical[] = $id;
+        }
+        $paid = $historical ? $this->paidWork($historical) : [];
+        foreach ($pending as $id => $caseId) {
+            try {
+                $results[$id] = $this->evaluate($id, $results[$id], $batch, $paid[$id] ?? []);
             } catch (\Throwable) {
                 $results[$id] = $this->unknown('NATIVE_EVIDENCE_UNPROVEN');
             }
@@ -48,7 +56,8 @@ final class MariaDbNativeOtizAdmission
         return $results;
     }
 
-    private function evaluate(int $objectId, ?MariaDbOtizDisplayEvidence $batch = null, array $paid = []): array
+    /** Returns either a final unknown decision or the validated inputs for the history pass. */
+    private function prepare(int $objectId, ?MariaDbOtizDisplayEvidence $batch = null): array
     {
         $cases = $batch ? ($batch->cases[$objectId] ?? []) : $this->db->createCommand("SELECT id,process_state FROM `{$this->prefix}fm2_installation_cases` WHERE legacy_installation_object_id=:o AND process_state IN('working','completed') FOR UPDATE", [':o'=>$objectId])->queryAll();
         if (count($cases) !== 1) return $this->unknown('NATIVE_CASE_UNPROVEN');
@@ -80,21 +89,27 @@ final class MariaDbNativeOtizAdmission
             $validated[] = ['at'=>$this->instant((string)$application['applied_at_utc']), 'row'=>$application, 'roster'=>$roster];
         }
 
+        return compact('caseId', 'revision', 'template', 'defined', 'validated');
+    }
+
+    private function evaluate(int $objectId, array $proof, ?MariaDbOtizDisplayEvidence $batch = null, array $paid = []): array
+    {
+        ['caseId'=>$caseId, 'revision'=>$revision, 'template'=>$template, 'defined'=>$defined, 'validated'=>$validated] = $proof;
         $operations = $batch ? ($batch->operations[$caseId] ?? []) : $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_checklist_operations` WHERE installation_case_id=:c AND NOT (actor_user_id=0 AND device_installation_id=:importDevice) AND operation_type IN('item_completed','item_installers_changed','completion_retracted') ORDER BY accepted_revision,id FOR UPDATE", [':c'=>$caseId, ':importDevice'=>\FMonitor2\InspectionEvidence\MariaDbLegacyChecklistSync::DEVICE_ID])->queryAll();
         if ($operations === []) return $this->unknown('NATIVE_WORK_UNPROVEN');
         if ($batch) {
-            $installerRows = $batch->installers[$caseId] ?? [];
+            $installers = $batch->installers[$caseId] ?? [];
         } else {
             $ids = array_column($operations, 'client_operation_id');
             $params=[];$marks=[];foreach($ids as$i=>$id){$key=':i'.$i;$marks[]=$key;$params[$key]=$id;}
             $installerRows = $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_checklist_operation_installers` WHERE client_operation_id IN(".implode(',',$marks).") ORDER BY BINARY client_operation_id,installer_tab_id FOR UPDATE", $params)->queryAll();
+            $installers = [];
+            foreach ($installerRows as $row) $installers[$row['client_operation_id']][] = $row;
+            if (in_array('payroll_historical_reconstruction', array_column($installerRows, 'assignment_source'), true)) {
+                $paid = $this->paidWork([$objectId])[$objectId] ?? [];
+            }
         }
-        $installers=[];foreach($installerRows as$row)$installers[(string)$row['client_operation_id']][]=$row;
-
-        if (!$batch && in_array('payroll_historical_reconstruction', array_column($installerRows, 'assignment_source'), true)) {
-            $paid = $this->paidWork([$objectId])[$objectId] ?? [];
-        }
-        $active=[];$anomalies=[];$observed=$this->instant((string)$validated[array_key_last($validated)]['row']['applied_at_utc']);
+        $active=[];$anomalies=[];$observed=$validated[array_key_last($validated)]['at'];
         $previousRevision=0;
         $receipts=[];
         foreach ($operations as $operation) {
@@ -153,14 +168,22 @@ final class MariaDbNativeOtizAdmission
         if(!isset($defined[(int)$operation['item_id']]))return'CHECKLIST_ITEM_UNPROVEN';
         $historical = ($rows[0]['assignment_source'] ?? '') === 'payroll_historical_reconstruction';
         $expectedSource = $historical ? 'payroll_historical_reconstruction' : ($type === 'item_completed' ? 'completion' : 'correction');
+        if (!$rows) return 'ATTRIBUTION_MISSING';
         $tabs=[];
         foreach ($rows as $row) {
             if ($row['assignment_source'] !== $expectedSource) return 'ATTRIBUTION_SOURCE_UNPROVEN';
             $tabs[] = (string)(int)$row['installer_tab_id'];
         }
-        sort($tabs,SORT_STRING);if($tabs===[]||count($tabs)!==count(array_unique($tabs)))return'ATTRIBUTION_MISSING';
-        $payload=$this->payload($operation);$declared=$type==='item_installers_changed'?($payload['installerTabIds']??null):($payload['installerTabIds']??null);
-        if(!is_array($declared))return'ATTRIBUTION_PAYLOAD_UNPROVEN';$declared=array_map(static fn($v):string=>(string)(int)$v,$declared);sort($declared,SORT_STRING);if($declared!==$tabs)return'ATTRIBUTION_PAYLOAD_MISMATCH';
+        if (count($tabs) > 1) {
+            sort($tabs, SORT_STRING);
+            if (count($tabs) !== count(array_unique($tabs))) return 'ATTRIBUTION_MISSING';
+        }
+        $payload=$this->payload($operation);$declared=$payload['installerTabIds']??null;
+        if (!is_array($declared)) return 'ATTRIBUTION_PAYLOAD_UNPROVEN';
+        $declaredTabs = [];
+        foreach ($declared as $tab) $declaredTabs[] = (string)(int)$tab;
+        if (count($declaredTabs) > 1) sort($declaredTabs, SORT_STRING);
+        if ($declaredTabs !== $tabs) return 'ATTRIBUTION_PAYLOAD_MISMATCH';
         if ($historical) {
             $case = (int)$operation['installation_case_id'];
             $item = (int)$operation['item_id'];
@@ -175,9 +198,15 @@ final class MariaDbNativeOtizAdmission
             foreach ($tabs as $tab) if (!isset($paid[$source][$hash][$tab])) return 'ATTRIBUTION_SOURCE_UNPROVEN';
             return null;
         }
-        $matches=array_values(array_filter($applications,static fn(array$a):bool=>$a['at']<=$receipt));if($matches===[])return'APPLICATION_AT_RECEIPT_UNPROVEN';$roster=$matches[array_key_last($matches)]['roster'];
-        foreach($tabs as$tab)if(!in_array($tab,$roster,true))return'OUTSIDE_ROSTER:'.$tab;
-        return null;
+        // Last eligible application by sequence, not by timestamp.
+        for ($i = count($applications) - 1; $i >= 0; --$i) {
+            if ($applications[$i]['at'] > $receipt) continue;
+            foreach ($tabs as $tab) {
+                if (!in_array($tab, $applications[$i]['roster'], true)) return 'OUTSIDE_ROSTER:'.$tab;
+            }
+            return null;
+        }
+        return 'APPLICATION_AT_RECEIPT_UNPROVEN';
     }
 
     private function payload(array $operation): array { try{$v=json_decode((string)$operation['payload_json'],true,512,JSON_THROW_ON_ERROR);return is_array($v)?$v:[];}catch(\Throwable){return[];} }
