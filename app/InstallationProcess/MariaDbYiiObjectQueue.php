@@ -84,7 +84,7 @@ final readonly class MariaDbYiiObjectQueue
     {
         $p = $this->prefix;
         $l = $this->legacyPrefix;
-        $count = self::currentChecklistCompletionCount($p);
+        $count = self::RANKED_COUNT;
         $pto = "EXISTS(SELECT 1 FROM `{$p}fm2_pilot_completion_facts` cf WHERE cf.installation_case_id=c.id AND cf.fact_type='pto_act')";
         $dec = "EXISTS(SELECT 1 FROM `{$p}fm2_pilot_completion_facts` cf WHERE cf.installation_case_id=c.id AND cf.fact_type='declaration')";
         $applied = "(a.application_id IS NOT NULL OR o.status IN('prepared','registered'))";
@@ -147,6 +147,7 @@ final readonly class MariaDbYiiObjectQueue
             . ' AND r.composition_sha256=s.composition_sha256'
             . " LEFT JOIN `{$p}fm2_assignment_order_original_revisions` v ON v.root_original_id=r.root_original_id"
             . " AND v.revision_id=r.current_revision_id LEFT JOIN `{$p}fm2_deadline_certificate_roots` dr ON dr.installation_case_id=c.id LEFT JOIN `{$p}fm2_deadline_certificate_revisions` dc ON dc.id=dr.current_revision_id";
+        $baseFrom .= self::checklistJoin($p, $filter);
         if ($q !== '') {
             $value=static fn(string$field,string$column):string=>MariaDbEffectiveObjectDetails::sqlValue($field,'l.'.$column);
             $rows=$this->db->createCommand("SELECT c.legacy_installation_object_id object_id,".$value('address','ordadr_address')." address,".$value('entrance','entrance')." entrance,".$value('regnumber','regnumber')." regnumber,".$value('zavnumber','zavnumber')." zavnumber{$baseFrom} WHERE {$where} ORDER BY c.legacy_installation_object_id",$params)->queryAll();
@@ -156,20 +157,30 @@ final readonly class MariaDbYiiObjectQueue
         $from=$baseFrom." WHERE {$where}";
         return[$from,$params];
     }
+    private const RANKED_COUNT = 'COALESCE(checklist.completed_count,0)';
+
+    /** Only stages that use the completion count need to rank the checklist history. */
+    public static function checklistJoin(string $p, ?string $predicate = null): string
+    {
+        if ($predicate !== null && !str_contains($predicate, self::RANKED_COUNT)) return '';
+
+        return " LEFT JOIN (
+            SELECT installation_case_id, COUNT(*) AS completed_count FROM (
+                SELECT installation_case_id, operation_type,
+                    ROW_NUMBER() OVER (PARTITION BY installation_case_id, item_id
+                        ORDER BY COALESCE(accepted_revision,-1) DESC, id DESC) AS position_no
+                FROM `{$p}fm2_checklist_operations`
+                WHERE item_id<>42 AND operation_type IN ('item_completed','completion_retracted')
+            ) ranked WHERE position_no=1 AND operation_type='item_completed'
+            GROUP BY installation_case_id
+        ) checklist ON checklist.installation_case_id=c.id";
+    }
+
     public static function stagePredicates(string $p): array
     {
-        $count=self::currentChecklistCompletionCount($p);$pto="EXISTS(SELECT 1 FROM `{$p}fm2_pilot_completion_facts` cf WHERE cf.installation_case_id=c.id AND cf.fact_type='pto_act')";$dec="EXISTS(SELECT 1 FROM `{$p}fm2_pilot_completion_facts` cf WHERE cf.installation_case_id=c.id AND cf.fact_type='declaration')";$applied="(a.application_id IS NOT NULL OR o.status IN('prepared','registered'))";$ready="(v.revision_id IS NOT NULL OR (s.assignment_order_id IS NULL AND (a.application_id IS NOT NULL OR COALESCE(o.status='registered',0))))";
+        $count = self::RANKED_COUNT;
+        $pto="EXISTS(SELECT 1 FROM `{$p}fm2_pilot_completion_facts` cf WHERE cf.installation_case_id=c.id AND cf.fact_type='pto_act')";$dec="EXISTS(SELECT 1 FROM `{$p}fm2_pilot_completion_facts` cf WHERE cf.installation_case_id=c.id AND cf.fact_type='declaration')";$applied="(a.application_id IS NOT NULL OR o.status IN('prepared','registered'))";$ready="(v.revision_id IS NOT NULL OR (s.assignment_order_id IS NULL AND (a.application_id IS NOT NULL OR COALESCE(o.status='registered',0))))";
         return ['needs_assignment_order'=>"c.process_state IN('needs_assignment_order','assignment_order_prepared') AND NOT {$ready} AND (s.assignment_order_id IS NOT NULL OR (c.process_state='needs_assignment_order' AND o.id IS NULL AND a.application_id IS NULL) OR (c.process_state='assignment_order_prepared' AND o.status='prepared' AND a.application_id IS NULL))",'ready_to_open'=>"c.process_state IN('needs_assignment_order','assignment_order_prepared') AND {$ready}",'installation'=>"c.process_state='working' AND {$applied} AND {$count}<41 AND NOT({$pto} AND {$dec})",'document_closeout'=>"c.process_state='working' AND {$applied} AND {$count}=41 AND NOT({$pto} AND {$dec})",'completed'=>"c.process_state IN('working','completed') AND {$applied} AND {$pto} AND {$dec}",'needs_assignment_change'=>"c.process_state='needs_assignment_change' AND (a.application_id IS NOT NULL OR o.status='registered')"];
-    }
-    public static function currentChecklistCompletionCount(string $p): string
-    {
-        return "(SELECT COUNT(*) FROM `{$p}fm2_checklist_operations` co"
-            . " WHERE co.installation_case_id=c.id AND co.operation_type='item_completed' AND co.item_id<>42"
-            . " AND NOT EXISTS(SELECT 1 FROM `{$p}fm2_checklist_operations` later"
-            . " WHERE later.installation_case_id=co.installation_case_id AND later.item_id=co.item_id"
-            . " AND later.operation_type IN('item_completed','completion_retracted')"
-            . " AND (COALESCE(later.accepted_revision,-1)>COALESCE(co.accepted_revision,-1)"
-            . " OR (COALESCE(later.accepted_revision,-1)=COALESCE(co.accepted_revision,-1) AND later.id>co.id))))";
     }
     /** @param array<string,string> $stages @return array<string,string> */
     public static function startRiskPredicates(array $stages, string $start): array
