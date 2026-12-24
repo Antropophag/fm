@@ -55,6 +55,7 @@ final class ProductionPilotMigrationCatalogue
             45=>FactoryNumberReconciliationSchemaMigration::class,
             46=>FactoryNumberRuntimeSchemaMigration::class,
             47=>AssignmentOrderSelectionHistoricalEmploymentSchemaMigration::class,
+            48=>OtizDisplayProjectionSchemaMigration::class,
         ];
     }
 }

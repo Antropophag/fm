@@ -1,13 +1,27 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
+require_once dirname(__DIR__,2).'/vendor/yiisoft/yii2/Yii.php';
 use FMonitor2\Tests\Support\PaymentHoldFixture;
 function holdDenied(string $code,callable $f):void {try{$f();throw new TestFailure('Accepted '.$code);}catch(DomainException $e){assertSameValue($code,$e->getMessage(),'exact denial');}}
+final class RegisterReadProbe extends \yii\db\Command
+{
+    public static int $compact=0;
+    protected function queryInternal($method,$fetchMode=null)
+    {
+        $sql=$this->getSql();
+        if(str_contains($sql,'fm2_otiz_calculation_revisions')){
+            assertSameValue(0,preg_match('/\b(input_json|projection_json)\b/i',$sql),'no full financial document in register');
+            if(str_contains($sql,'c.register_json'))++self::$compact;
+        }
+        return parent::queryInternal($method,$fetchMode);
+    }
+}
 $f=null;
 try {
     $f=new PaymentHoldFixture();$s=$f->owner;
     assertSameValue(true,method_exists($s,'holdObjectPayments'),'INTENDED_RED: object hold public owner');
-    foreach([1,2]as$run){$m=\FMonitor2\InstallationProcess\CanonicalMigrationApplication::run($f->base->db,$f->p,\FMonitor2\InstallationProcess\ProductionPilotMigrationCatalogue::migrations());assertSameValue([0,47],[$m['exitCode'],$m['result']['schemaVersion']??null],'canonical payment-control schema/repeat');}
+    foreach([1,2]as$run){$m=\FMonitor2\InstallationProcess\CanonicalMigrationApplication::run($f->base->db,$f->p,\FMonitor2\InstallationProcess\ProductionPilotMigrationCatalogue::migrations());assertSameValue([0,48],[$m['exitCode'],$m['result']['schemaVersion']??null],'canonical payment-control schema/repeat');}
     foreach(['fm2_otiz_object_payment_hold_events','fm2_otiz_payment_allocations']as$table){$ddl=$f->db->createCommand('SHOW CREATE TABLE '.$f->p.$table)->queryOne();assertSameValue(true,str_contains(implode(' ',$ddl),'CHECK'),'schema protects monetary/hold domain values');}
     $a=$f->accepted();$id=$a['calculationId'];$rev=$a['revision'];
     $saved=$f->db->createCommand('SELECT projection_json FROM '.$f->p.'fm2_otiz_calculation_revisions WHERE id=:id',[':id'=>$id])->queryScalar();
@@ -25,6 +39,15 @@ try {
     holdDenied('STALE_OBJECT_PAYMENT_HOLD',fn()=>$s->resumeObjectPayments(9101,4513,0,'ФКР: снято',$f->op()));
     $plan=$s->paymentPlan(9101,$id);
     assertSameValue([600000,400000,0,1000000],[$plan['eligibleCents'],$plan['heldCents'],$plan['paidCents'],$plan['remainingCents']],'eligible and held partition');
+    $ids=[4512,4513];
+    $before=(int)$f->db->createCommand("SHOW SESSION STATUS LIKE 'Com_select'")->queryOne()['Value'];
+    $display=$s->paymentDisplay(9101,$id,array_merge($ids,$ids));
+    $after=(int)$f->db->createCommand("SHOW SESSION STATUS LIKE 'Com_select'")->queryOne()['Value'];
+    assertSameValue(true,$after-$before<=4,'display uses bounded reads, not per obligation or object');
+    assertSameValue($plan,$display['plan'],'display matches payment plan');
+    foreach($ids as$oid)assertSameValue($s->objectPaymentHold(9101,$oid),$display['holds'][$oid],'latest hold including default');
+    holdDenied('FORBIDDEN',fn()=>$s->paymentDisplay(0,$id,$ids));
+    holdDenied('OBJECT_NOT_FOUND',fn()=>$s->paymentDisplay(9101,$id,[999999]));
     $payOp=$f->op();$first=$s->markPaid(9101,$id,$rev,'2026-11-24',$payOp);
     assertSameValue(600000,$first['paidCents'],'pays only nonheld object');
     assertSameValue($first,$s->markPaid(9101,$id,$rev,'2026-11-24',$payOp),'payment replay exact');
@@ -34,7 +57,15 @@ try {
     $economy=(new \FMonitor2\Otiz\OtizPortfolioEconomy($f->db,$f->p,$f->p))->read(9101,[]);$economyRows=array_column($economy['rows'],null,'objectId');
     assertSameValue([600000,0,0,400000],[$economyRows[4512]['paidCents'],$economyRows[4512]['payableCents'],$economyRows[4513]['paidCents'],$economyRows[4513]['payableCents']],'portfolio paid and owing per object');
     assertSameValue([600000,400000],[$economy['summary']['paidCents'],$economy['summary']['payableCents']],'portfolio summary uses actual partial allocations');
-    $waiting=(new \FMonitor2\Otiz\MariaDbOtizCalculationRegister($f->db,$f->p))->read('waiting','all',1);
+    $originalCommand=$f->db->commandClass;
+    $f->db->commandClass=RegisterReadProbe::class;
+    $register=new \FMonitor2\Otiz\MariaDbOtizCalculationRegister($f->db,$f->p);
+    $waiting=$register->read('waiting','all',1);
+    $f->db->commandClass=$originalCommand;
+    assertSameValue(1,RegisterReadProbe::$compact,'one compact calculation page');
+    $projection=json_decode($saved,true,flags:JSON_THROW_ON_ERROR);
+    assertSameValue(array_column($projection['objects'],'objectId'),array_column($waiting['rows'][0]['projection']['objects'],'objectId'),'ordered admission subjects');
+    assertSameValue($projection['totalCents'],$waiting['rows'][0]['projection']['totalCents'],'register cents from current revision');
     assertSameValue([1,600000,1000000],[$waiting['total'],(int)$waiting['rows'][0]['paid_cents'],(int)$waiting['rows'][0]['obligation_cents']],'partial stays waiting with exact paid amount');
     $detail=$f->db->createCommand("SELECT o.object_id,a.amount_cents FROM {$f->p}fm2_otiz_payment_allocations a JOIN {$f->p}fm2_otiz_recipient_obligations o ON o.id=a.obligation_id WHERE a.payment_id=:id ORDER BY o.object_id",[':id'=>$first['paymentId']])->queryAll();
     assertSameValue([[4512,600000]],array_map(fn($r)=>[(int)$r['object_id'],(int)$r['amount_cents']],$detail),'first payment detail links only paid object');
@@ -45,7 +76,11 @@ try {
     $resumeAudit=$f->db->createCommand("SELECT * FROM {$f->p}fm2_otiz_object_payment_hold_events ORDER BY id DESC LIMIT 1")->queryOne();
     assertSameValue([4513,2,0,9101,'ФКР: документы проверены','2026-11-24T19:00:00+03:00'],[(int)$resumeAudit['object_id'],(int)$resumeAudit['revision'],(int)$resumeAudit['held'],(int)$resumeAudit['actor_user_id'],$resumeAudit['reason'],$resumeAudit['created_at']],'resume exact audit provenance');
     assertSameValue('2026-11-24T19:00:00+03:00',$audit[0]['created_at'],'hold exact clock instant');
-    $resumed=$s->objectPaymentHold(9101,4513);assertSameValue([2,false,'ФКР: документы проверены'],[$resumed['revision'],$resumed['held'],$resumed['reason']],'current resumed state and provenance');
+    $resumed=$s->objectPaymentHold(9101,4513);
+    $updated=$s->paymentDisplay(9101,$id,$ids);
+    assertSameValue($resumed,$updated['holds'][4513],'resume visible on next read');
+    assertSameValue($s->paymentPlan(9101,$id),$updated['plan'],'partial payment visible on next read');
+    assertSameValue([2,false,'ФКР: документы проверены'],[$resumed['revision'],$resumed['held'],$resumed['reason']],'current resumed state and provenance');
 
     $second=$s->markPaid(9101,$id,$rev,'2026-11-24',$f->op());assertSameValue(400000,$second['paidCents'],'resume pays only remainder');
     $plan=$s->paymentPlan(9101,$id);assertSameValue([1000000,0],[$plan['paidCents'],$plan['remainingCents']],'exact fully paid total');

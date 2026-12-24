@@ -52,7 +52,9 @@ final class MariaDbOtizDisplayEvidence
         }
         foreach ($db->createCommand("SELECT o.installation_case_id AS evidence_case,i.* FROM `{$prefix}fm2_checklist_operations` o
             JOIN `{$prefix}fm2_checklist_operation_installers` i ON i.client_operation_id=o.client_operation_id
-            WHERE $where ORDER BY BINARY i.client_operation_id,i.installer_tab_id", $params)->queryAll() as $row) {
+            WHERE $where", $params)->queryAll() as $row) {
+            // Grouping uses operation IDs. Tabs and historical proof rows are sorted
+            // by the evaluator; a second SQL sort would materialize all installer rows.
             // ChecklistWorkRevision hashes the original installer row, including its keys.
             $case = $row['evidence_case'];
             unset($row['evidence_case']);
