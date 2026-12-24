@@ -1,0 +1,49 @@
+name: Security audit
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '17 4 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: security-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan PR commits or nightly working tree for secrets
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 2 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o scanner.tar.gz
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  scanner.tar.gz' | sha256sum -c -
+          tar xzf scanner.tar.gz gitleaks
+          flags=(--redact=100 --ignore-gitleaks-allow --no-banner --exit-code=42 --report-path=findings.json)
+          status=0
+          if [[ -n "$BASE" ]]; then
+            ./gitleaks git "${flags[@]}" --log-opts="$BASE..HEAD" "$GITHUB_WORKSPACE" || status=$?
+          else
+            ./gitleaks dir "${flags[@]}" "$GITHUB_WORKSPACE" || status=$?
+          fi
+          if [[ $status == 42 ]]; then
+            jq -c '.[] | {File, StartLine, RuleID}' findings.json
+            if [[ -z "$BASE" ]]; then
+              echo '::warning::Review potential secrets in nightly scan log'
+              exit 0
+            fi
+          fi
+          exit "$status"
+        shell: bash
+      - name: Compare locked PHP advisories with PR base or report nightly inventory
+        if: ${{ !cancelled() }}
+        run: python3 tools/verification/composer_audit.py "$BASE"
