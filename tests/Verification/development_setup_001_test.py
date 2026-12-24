@@ -189,6 +189,20 @@ exit 0
         self.assertNotIn("TCPDF_VERSION", values)
         self.assertNotIn("TCPDF_REVISION", values)
 
+    def test_pilot_and_test_tools_share_the_php_build_layer(self):
+        pilot = (self.root / 'Dockerfile').read_text().rsplit('\nFROM ', 1)[1]
+        tools = (self.root / 'tools/verification/Dockerfile.test').read_text().split('\nFROM ', 1)[1]
+        shared, separator, _ = tools.partition('\nCOPY deploy/dependencies/fonts')
+        self.assertTrue(separator)
+        self.assertTrue(pilot.startswith(shared + '\n'))
+        self.assertEqual(1, shared.count('RUN apt-get update'))
+        for package in ('libreoffice-writer', 'libvips-tools', 'util-linux', 'qpdf', 'socat'):
+            self.assertIn(package, shared.split())
+        self.assertIn('gd mysqli pdo_mysql pcntl', shared)
+        self.assertNotIn('USER ', tools)
+        self.assertNotIn('useradd', tools)
+        self.assertIn('USER fmonitor', pilot)
+
     def test_incompatible_runtime_fails_before_dependency_or_build_mutation(self):
         self.bad_node = True
         self._write_stubs()
