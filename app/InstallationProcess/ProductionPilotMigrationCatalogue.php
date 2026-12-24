@@ -56,6 +56,7 @@ final class ProductionPilotMigrationCatalogue
             46=>FactoryNumberRuntimeSchemaMigration::class,
             47=>AssignmentOrderSelectionHistoricalEmploymentSchemaMigration::class,
             48=>OtizDisplayProjectionSchemaMigration::class,
+            49=>OtizHistorySchemaMigration::class,
         ];
     }
 }

@@ -205,6 +205,8 @@ db	php	tests/Jobs/workforce_job_handler_001_test.php	integration
 db	php	tests/Jobs/workforce_job_idempotency_001_test.php	integration
 db	php	tests/Jobs/workforce_scheduler_001_test.php	integration
 db	php	tests/Jobs/workforce_scheduler_concurrency_001_test.php	integration
+db	php	tests/Otiz/admission_history_001_test.php	integration
+db	php	tests/Otiz/admission_history_migration_001_test.php	integration
 db	php	tests/Otiz/calculation_connection_001_test.php	integration
 db	php	tests/Otiz/calculation_performance_001_test.php	integration
 db	php	tests/Otiz/calculation_read_performance_001_test.php	integration

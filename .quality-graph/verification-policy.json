@@ -743,7 +743,8 @@
         "app/InstallationProcess/OtizPaymentControlSchemaMigration.php",
         "app/InstallationProcess/OtizDisplayProjectionSchemaMigration.php",
         "app/InstallationProcess/OtizFundInputsSchemaMigration.php",
-        "app/RuntimeRestore/RuntimeRecoverySchemaV48.php"
+        "app/RuntimeRestore/RuntimeRecoverySchemaV48.php",
+        "app/InstallationProcess/OtizHistorySchemaMigration.php"
       ],
       "verifiers": [
         "tests/Otiz/settlement_v2_db_001_test.php",
@@ -788,6 +789,8 @@
       ],
       "verifiers": [
         "tests/Otiz/native_admission_001_test.php",
+        "tests/Otiz/admission_history_001_test.php",
+        "tests/Otiz/admission_history_migration_001_test.php",
         "tests/Otiz/settlement_v2_rights_flow_001_test.php",
         "tests/Otiz/monthly_totals_20261029_test.php",
         "tests/Otiz/report_filters_20261029_test.php",
@@ -833,6 +836,9 @@
       "name": "current-schema-recovery",
       "patterns": [
         "app/RuntimeRestore/RuntimeRecovery.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV49.php",
+        "app/RuntimeRestore/ProductionStandRestoreDriver.php",
+        "app/InstallationProcess/MariaDbOtizHistoryRestore.php",
         "app/RuntimeRestore/RuntimeRecoverySchemaV29.php",
         "app/RuntimeRestore/RuntimeRecoverySchemaV30.php",
         "app/RuntimeRestore/RuntimeRecoverySchemaV32.php",
