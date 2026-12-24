@@ -94,11 +94,15 @@ final class MariaDbNativeOtizAdmission
         }
         $active=[];$anomalies=[];$observed=$this->instant((string)$validated[array_key_last($validated)]['row']['applied_at_utc']);
         $previousRevision=0;
+        $receipts=[];
         foreach ($operations as $operation) {
-            $opId=(string)$operation['client_operation_id'];$observed=max($observed,$this->instant((string)$operation['server_received_at']));
+            $opId=(string)$operation['client_operation_id'];
+            $timestamp=(string)$operation['server_received_at'];
+            $receipt=$receipts[$timestamp]??=$this->instant($timestamp);
+            $observed=max($observed,$receipt);
             $acceptedRevision=(int)$operation['accepted_revision'];$sequenceProblem=$acceptedRevision<1||$acceptedRevision<=$previousRevision||$acceptedRevision>(int)$revision['revision_no']?'OPERATION_REVISION_UNPROVEN':null;$previousRevision=$acceptedRevision;
             $completion = $operation['operation_type'] === 'item_completed' ? $opId : ($active[$operation['item_id']]['completion'] ?? null);
-            $problem=$sequenceProblem??$this->operationProblem($operation,$installers[$opId]??[],$validated,$template,$defined,$paid,$completion,$objectId);
+            $problem=$sequenceProblem??$this->operationProblem($operation,$installers[$opId]??[],$validated,$template,$defined,$paid,$completion,$objectId,$receipt);
             if($problem!==null)$anomalies[]=['id'=>$opId,'revision'=>(int)$operation['accepted_revision'],'problem'=>$problem];
             $type=(string)$operation['operation_type'];$item=(int)$operation['item_id'];
             if($type==='item_completed')$active[$item]=['completion'=>$opId,'attribution'=>$opId,'structural'=>$this->structural($problem),'problem'=>$problem];
@@ -140,7 +144,7 @@ final class MariaDbNativeOtizAdmission
         return $paid;
     }
 
-    private function operationProblem(array $operation,array $rows,array $applications,array $template,array $defined,array $paid,?string $completion,int $objectId): ?string
+    private function operationProblem(array $operation,array $rows,array $applications,array $template,array $defined,array $paid,?string $completion,int $objectId,string $receipt): ?string
     {
         if((int)$operation['template_snapshot_id']!==(int)$template['template_snapshot_id']||(string)$operation['template_snapshot_version']!==(string)$template['template_snapshot_version']||!hash_equals((string)$operation['template_content_sha256'],(string)$template['template_content_sha256']))return'TEMPLATE_MISMATCH';
         $type=(string)$operation['operation_type'];if(!in_array($type,['item_completed','item_installers_changed'],true))return null;
@@ -169,7 +173,7 @@ final class MariaDbNativeOtizAdmission
             foreach ($tabs as $tab) if (!isset($paid[$source][$hash][$tab])) return 'ATTRIBUTION_SOURCE_UNPROVEN';
             return null;
         }
-        $receipt=$this->instant((string)$operation['server_received_at']);$matches=array_values(array_filter($applications,static fn(array$a):bool=>$a['at']<=$receipt));if($matches===[])return'APPLICATION_AT_RECEIPT_UNPROVEN';$roster=$matches[array_key_last($matches)]['roster'];
+        $matches=array_values(array_filter($applications,static fn(array$a):bool=>$a['at']<=$receipt));if($matches===[])return'APPLICATION_AT_RECEIPT_UNPROVEN';$roster=$matches[array_key_last($matches)]['roster'];
         foreach($tabs as$tab)if(!in_array($tab,$roster,true))return'OUTSIDE_ROSTER:'.$tab;
         return null;
     }

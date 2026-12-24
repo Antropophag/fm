@@ -50,13 +50,31 @@ final class MariaDbOtizDisplayEvidence
             ORDER BY o.installation_case_id,o.accepted_revision,o.id", $params)->queryAll() as $row) {
             $this->operations[$row['installation_case_id']][] = $row;
         }
-        foreach ($db->createCommand("SELECT o.installation_case_id AS evidence_case,i.* FROM `{$prefix}fm2_checklist_operations` o
+        $historical = [];
+        foreach ($db->createCommand("SELECT o.installation_case_id AS evidence_case,
+            i.client_operation_id,i.installer_tab_id,i.assignment_source FROM `{$prefix}fm2_checklist_operations` o
             JOIN `{$prefix}fm2_checklist_operation_installers` i ON i.client_operation_id=o.client_operation_id
-            WHERE $where ORDER BY BINARY i.client_operation_id,i.installer_tab_id", $params)->queryAll() as $row) {
-            // ChecklistWorkRevision hashes the original installer row, including its keys.
+            WHERE $where", $params)->queryAll() as $row) {
+            // Grouping uses operation IDs. Tabs and historical proof rows are sorted
+            // by the evaluator; a second SQL sort would materialize all installer rows.
             $case = $row['evidence_case'];
-            unset($row['evidence_case']);
-            $this->installers[$case][] = $row;
+            if ($row['assignment_source'] === 'payroll_historical_reconstruction') {
+                $historical[$row['client_operation_id']] = $case;
+            } else {
+                unset($row['evidence_case']);
+                $this->installers[$case][] = $row;
+            }
+        }
+        // Only historical work hashes the original installer row (including column
+        // order). Fetch those bytes in the same consistent read, never per operation.
+        foreach (array_chunk($historical, 500, true) as $operations) {
+            $marks = implode(',',array_fill(0,count($operations),'?'));
+            $rows = $db->createCommand("SELECT * FROM `{$prefix}fm2_checklist_operation_installers`
+                WHERE client_operation_id IN ($marks) AND assignment_source='payroll_historical_reconstruction'",
+                array_combine(range(1,count($operations)),array_keys($operations)))->queryAll();
+            foreach ($rows as $row) {
+                $this->installers[$operations[$row['client_operation_id']]][] = $row;
+            }
         }
     }
 }

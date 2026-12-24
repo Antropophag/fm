@@ -740,7 +740,10 @@
         "app/InstallationProcess/OtizSettlementV2SchemaMigration.php",
         "app/InstallationProcess/OtizSettlementV2CorrectionsSchemaMigration.php",
         "app/InstallationProcess/OtizPaymentDecisionObjectScopeSchemaMigration.php",
-        "app/InstallationProcess/OtizPaymentControlSchemaMigration.php"
+        "app/InstallationProcess/OtizPaymentControlSchemaMigration.php",
+        "app/InstallationProcess/OtizDisplayProjectionSchemaMigration.php",
+        "app/InstallationProcess/OtizFundInputsSchemaMigration.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV48.php"
       ],
       "verifiers": [
         "tests/Otiz/settlement_v2_db_001_test.php",
