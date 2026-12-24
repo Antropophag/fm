@@ -39,7 +39,7 @@ SQL;
         return $db->affected_rows>0 || $changed;
     }
 
-    public static function assertCompatible(\mysqli $db, string $prefix): void
+    public static function assertReadable(\mysqli $db, string $prefix): void
     {
         [$source,$table] = self::tables($prefix);
         $columns = $db->query("SELECT COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,COLUMN_KEY FROM information_schema.COLUMNS
@@ -48,6 +48,13 @@ SQL;
             || !$db->query("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table' AND ENGINE='InnoDB'")->num_rows) {
             throw new \RuntimeException('OTIZ_FUND_SCHEMA_MISMATCH');
         }
+        if ($db->query("SELECT 1 FROM `$source` src LEFT JOIN `$table` f ON f.object_id=src.object_id
+            WHERE f.object_id IS NULL LIMIT 1")->num_rows) throw new \RuntimeException('OTIZ_FUND_BACKFILL_INCOMPLETE');
+    }
+
+    public static function assertTriggers(\mysqli $db, string $prefix): void
+    {
+        [$source,$table] = self::tables($prefix);
         foreach (self::triggers($table) as $event=>$body) {
             if (!self::installed($db,$source,$prefix.'otiz_fund_'.$event,$event,$body)) {
                 throw new \RuntimeException('OTIZ_FUND_TRIGGER_MISSING');

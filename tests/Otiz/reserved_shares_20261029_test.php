@@ -9,8 +9,10 @@ use FMonitor2\Otiz\OtizSettlementV2;
 final class ReserveReadProbe extends yii\db\Command
 {
  public static int $historyReads=0;
+ public static int $queries=0;
  protected function queryInternal($method,$fetchMode=null)
  {
+  ++self::$queries;
   if(str_contains($this->sql,'sourceCalculationId'))++self::$historyReads;
   return parent::queryInternal($method,$fetchMode);
  }
@@ -42,9 +44,12 @@ try {
  assertSameValue(360000,$r['totalCents'],'release allocates saved reserve without a new work calculation');
  assertSameValue($r,$owner->createReserveReleaseDraft(...$originalReleaseArgs),'release create replay');
  assertSameValue(360000,$owner->read($id)['remainingReservedCents'],'draft does not consume reserve');
+ $options=static fn()=>$owner->reserveDisplayOptions(9101,$id);
+ assertSameValue(['4512|B'=>$owner->reserveReleaseOptions(9101,$id,4512,'B')],$options(),'display options match original crew and amount');
  $r2=$owner->createReserveReleaseDraft(9101,$id,$saved['revision'],4512,'B',[['employeeId'=>'A','weight'=>1]],'Другой черновик',$op());
  $r=$owner->accept(9101,$r['calculationId'],$r['revision'],$op());
  assertSameValue(0,$owner->read($id)['remainingReservedCents'],'accepted release consumes reserve before payment');
+ assertSameValue(0,$options()['4512|B']['remainingReservedCents'],'next display sees accepted release before payment');
  assertSameValue($claims,$db->createCommand('SELECT * FROM '.$f->prefix.'fm2_otiz_entitlement_claims')->queryAll(),'release never recognizes original work twice');
  $blocked=false;try{$owner->accept(9101,$r2['calculationId'],$r2['revision'],$op());}catch(DomainException){$blocked=true;}assertSameValue(true,$blocked,'second release cannot consume same money');
  $paidRelease=$owner->markPaid(9101,$r['calculationId'],$r['revision'],'2026-10-29',$op());
@@ -67,6 +72,11 @@ try {
  $z=$owner->createDraft(9101,$full,$op());assertSameValue([0,1000000],[$z['totalCents'],$z['reservedCents']],'all-excluded full reserve');
  $z=$owner->saveDecision(9101,$z['calculationId'],$z['revision'],'B','pay','Попытка обойти увольнение',$op());assertSameValue(0,$z['totalCents'],'ordinary decision cannot bypass dismissed policy');
  $z=$owner->accept(9101,$z['calculationId'],$z['revision'],$op());$deny(fn()=>$owner->markPaid(9101,$z['calculationId'],$z['revision'],'2026-10-29',$op()),'zero obligation is not payment');
+ $deny(fn()=>$owner->reserveDisplayOptions(999999,$z['calculationId']),'reserve display checks actor');
+ ReserveReadProbe::$queries=0;
+ $batch=$owner->reserveDisplayOptions(9101,$z['calculationId']);
+ assertSameValue(true,ReserveReadProbe::$queries<=5,'reserve reads are batched across employees');
+ foreach(['A','B']as$employee)assertSameValue($owner->reserveReleaseOptions(9101,$z['calculationId'],4514,$employee),$batch['4514|'.$employee],'same remaining and official crew');
  $release=fn($actor,$object,$employee,$recipients,$reason,$revision)=>$owner->createReserveReleaseDraft($actor,$z['calculationId'],$revision,$object,$employee,$recipients,$reason,$op());
  foreach([
   [999999,4514,'A',[['employeeId'=>'A','weight'=>1]],'Причина',$z['revision']],

@@ -62,11 +62,21 @@ SQL;
 
     public static function assertCompatible(\mysqli $db, string $prefix=''): void
     {
+        self::assertReadable($db,$prefix);
         $table = self::table($prefix);
-        OtizFundInputsSchemaMigration::assertCompatible($db,$prefix);
+        OtizFundInputsSchemaMigration::assertTriggers($db,$prefix);
+        if (!self::trigger($db, $table, $prefix.'otiz_display_UPDATE', 'UPDATE')
+            || !self::trigger($db, $table, $prefix.'otiz_display_INSERT', 'INSERT')) {
+            throw new \RuntimeException('OTIZ_DISPLAY_TRIGGER_MISSING');
+        }
+    }
+
+    /** The startup principal has DML only; trigger metadata is migration-only. */
+    public static function assertReadable(\mysqli $db, string $prefix): void
+    {
+        $table = self::table($prefix);
+        OtizFundInputsSchemaMigration::assertReadable($db,$prefix);
         if (self::columns($db, $table) !== self::COLUMNS
-            || !self::trigger($db, $table, $prefix.'otiz_display_UPDATE', 'UPDATE')
-            || !self::trigger($db, $table, $prefix.'otiz_display_INSERT', 'INSERT')
             || $db->query("SELECT 1 FROM `$table` WHERE register_json IS NULL LIMIT 1")->num_rows) {
             throw new \RuntimeException('OTIZ_DISPLAY_PROJECTION_SCHEMA_MISMATCH');
         }

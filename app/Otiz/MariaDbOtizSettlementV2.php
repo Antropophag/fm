@@ -32,7 +32,53 @@ class MariaDbOtizSettlementV2
   });
  }
  public function refreshDraft(int$a,int$id,int$revision,array$input,string$op):array{return$this->mutateDraft($a,$id,$revision,$op,['refresh',$input],function(array$row)use($input){return[$input,$this->deductions((int)$row['id']),$this->decisions((int)$row['id'])];},'draft_refreshed');}
- public function reserveReleaseOptions(int$a,int$sourceId,int$objectId,string$sourceEmployee):array{$this->authorize($a);$source=$this->row($sourceId);if($source===false||$source['status']!=='accepted')throw new \DomainException('RESERVE_SOURCE_NOT_ACCEPTED');$projection=$this->decode((string)$source['projection_json']);$sourceRecipient=$this->reserveSourceRecipient($projection,$objectId,$sourceEmployee);$allowed=$this->reserveRecipients($source,$projection,$objectId);$original=array_values(array_filter($allowed,static fn(array$r):bool=>($r['source']??'')==='original_calculation'));$remaining=array_values(array_filter($original,static fn(array$r):bool=>(string)$r['employeeId']!==$sourceEmployee&&empty($r['excluded'])&&(int)($r['reservedCents']??0)===0&&(int)($r['weight']??0)>0));return['sourceCalculationId'=>$sourceId,'sourceRevision'=>(int)$source['revision'],'objectId'=>$objectId,'sourceEmployeeId'=>$sourceEmployee,'remainingReservedCents'=>$this->remainingReserve($sourceId,$objectId,$sourceEmployee,(int)$sourceRecipient['reservedCents'],false),'originalCrew'=>$original,'remainingOriginalCrew'=>$remaining,'officialCrew'=>array_values($allowed)];}
+ public function reserveReleaseOptions(int$a,int$sourceId,int$objectId,string$sourceEmployee):array{$this->authorize($a);$source=$this->row($sourceId);if($source===false||$source['status']!=='accepted')throw new \DomainException('RESERVE_SOURCE_NOT_ACCEPTED');$projection=$this->decode((string)$source['projection_json']);$sourceRecipient=$this->reserveSourceRecipient($projection,$objectId,$sourceEmployee);$allowed=$this->reserveRecipients($source,$projection,$objectId);return self::reserveChoices($sourceId,(int)$source['revision'],$objectId,$sourceEmployee,$this->remainingReserve($sourceId,$objectId,$sourceEmployee,(int)$sourceRecipient['reservedCents'],false),$allowed);}
+
+ /** Display only. The command still rechecks the full source and locked consumption. */
+ public function reserveDisplayOptions(int $actor,int $sourceId):array
+ {
+    $this->authorize($actor);
+    $source=$this->db->createCommand("SELECT revision,status,recipients_json FROM `{$this->prefix}fm2_otiz_calculation_revisions` WHERE id=:id",[':id'=>$sourceId])->queryOne();
+    if(!$source || $source['status']!=='accepted')throw new \DomainException('RESERVE_SOURCE_NOT_ACCEPTED');
+    $recipients=$this->decode((string)($source['recipients_json']??'[]'));
+    $reserved=[];$byObject=[];
+    foreach($recipients as $recipient){
+        $object=(int)$recipient['objectId'];
+        $byObject[$object][]=$recipient;
+        if((int)($recipient['reservedCents']??0)>0)$reserved[$object]=true;
+    }
+    if(!$reserved)return [];
+    $consumed=$this->consumedReservesForRead($sourceId,$recipients);
+    $in=implode(',',array_keys($reserved));
+    $applications=$this->db->createCommand("SELECT a.* FROM `{$this->prefix}fm2_assignment_order_applications` a
+        WHERE a.object_id IN ($in) AND a.application_sequence=(SELECT MAX(x.application_sequence)
+        FROM `{$this->prefix}fm2_assignment_order_applications` x WHERE x.object_id=a.object_id)")->queryAll();
+    $official=[];$tabs=[];
+    foreach($applications as $application){
+        $object=(int)$application['object_id'];
+        if(isset($official[$object]))throw new \DomainException('OFFICIAL_COMPOSITION_INVALID');
+        $official[$object]=$this->officialInstallers($application);
+        foreach($official[$object] as $installer)$tabs[(int)($installer['tabId']??0)]=true;
+    }
+    $identities=[];
+    if($tabs){
+        $in=implode(',',array_keys($tabs));
+        $identities=array_column($this->db->createCommand("SELECT installer_tab_id,fio,employment_status FROM `{$this->prefix}fm2_workforce_catalog` WHERE installer_tab_id IN ($in)")->queryAll(),null,'installer_tab_id');
+    }
+    $crews=[];$options=[];
+    foreach($recipients as $r){
+        if((int)($r['reservedCents']??0)<=0)continue;
+        $object=(int)$r['objectId'];$employee=(string)$r['employeeId'];
+        if($employee==='')throw new \DomainException('RESERVE_NOT_FOUND');
+        $crews[$object]??=$this->reserveCrew($byObject[$object],$object,$official[$object]??[],static fn($tab)=>$identities[$tab]??false);
+        $left=max(0,(int)$r['reservedCents']-($consumed[$object][$employee]??0));
+        $options[$object.'|'.$employee]??=self::reserveChoices($sourceId,(int)$source['revision'],$object,$employee,$left,$crews[$object]);
+    }
+    return $options;
+ }
+ private static function reserveChoices(int $sourceId,int $revision,int $objectId,string $sourceEmployee,int $left,array $allowed):array
+ {
+    $original=array_values(array_filter($allowed,static fn(array$r):bool=>($r['source']??'')==='original_calculation'));$remaining=array_values(array_filter($original,static fn(array$r):bool=>(string)$r['employeeId']!==$sourceEmployee&&empty($r['excluded'])&&(int)($r['reservedCents']??0)===0&&(int)($r['weight']??0)>0));return['sourceCalculationId'=>$sourceId,'sourceRevision'=>$revision,'objectId'=>$objectId,'sourceEmployeeId'=>$sourceEmployee,'remainingReservedCents'=>$left,'originalCrew'=>$original,'remainingOriginalCrew'=>$remaining,'officialCrew'=>array_values($allowed)];}
  public function createReserveReleaseDraft(int$a,int$sourceId,int$sourceRevision,int$objectId,string$sourceEmployee,array$recipients,string$reason,string$op):array{
   $this->requireReason($reason);
   return$this->operation($a,$op,['reserve_release',$sourceId,$sourceRevision,$objectId,$sourceEmployee,$recipients,$reason],function()use($a,$sourceId,$sourceRevision,$objectId,$sourceEmployee,$recipients,$reason){
@@ -167,10 +213,19 @@ class MariaDbOtizSettlementV2
  private function project(array$input,array$deductions,array$decisions):array{$all=[];$objects=[];$total=0;$reservedTotal=0;$globalDecisions=[];$scopedDecisions=[];foreach($decisions as$d){$employee=(string)$d['employeeId'];if(($d['objectId']??null)===null)$globalDecisions[$employee]=$d;else$scopedDecisions[(int)$d['objectId'].'|'.$employee]=$d;}$reservePolicy=($input['recipientPolicyVersion']??null)==='reserved-shares-v1';foreach($input['objects']??[]as$o){$oid=(int)$o['objectId'];$decisionMap=[];$reasonMap=[];foreach($o['recipients']??[]as$recipient){$employee=(string)$recipient['employeeId'];$selected=$scopedDecisions[$oid.'|'.$employee]??$globalDecisions[$employee]??null;$decisionMap[$employee]=(string)($selected['decision']??'pay');$reasonMap[$employee]=(string)($selected['reason']??'');}$gross=0;foreach($o['entitlements']??[]as$e)if(($e['active']??true)&&!$this->claimExists($e))$gross+=(int)$e['grossCents'];$kssBp=(int)($o['kssBp']??$o['deadlineBp']??10000);$deadline=intdiv($gross*max(0,10000-$kssBp)+5000,10000);$common=0;$personal=[];foreach($deductions as$d)if((int)$d['objectId']===$oid){if($d['employeeId']===null)$common+=(int)$d['amountCents'];else$personal[$d['employeeId']]=($personal[$d['employeeId']]??0)+(int)$d['amountCents'];}$pool=max(0,$gross-$deadline-$common);$excluded=[];foreach($o['recipients']??[]as$e){$eid=(string)$e['employeeId'];if(($decisionMap[$eid]??'pay')==='do_not_pay'||($reservePolicy&&(($e['employment']??'unknown')!=='employed'||isset($e['employmentEvidence']['currentDismissal']))))$excluded[]=$eid;}$originalAmounts=($o['recipients']??[])===[]?[]:OtizSettlementV2Math::allocate($pool,$o['recipients']??[],[],[]);if($reservePolicy){$preAmounts=$originalAmounts;$amounts=[];foreach($originalAmounts as$eid=>$amount)$amounts[$eid]=in_array((string)$eid,$excluded,true)?0:max(0,$amount-($personal[$eid]??0));}else{$preAmounts=($o['recipients']??[])===[]?[]:OtizSettlementV2Math::allocate($pool,$o['recipients']??[],$excluded,[]);$amounts=($o['recipients']??[])===[]?[]:OtizSettlementV2Math::allocate($pool,$o['recipients']??[],$excluded,$personal);}$objectReserved=0;foreach($o['recipients']??[]as$e){$eid=(string)$e['employeeId'];$reserved=$reservePolicy&&in_array($eid,$excluded,true)?max(0,($originalAmounts[$eid]??0)-($personal[$eid]??0)):0;$reason=$reserved>0?(($decisionMap[$eid]??'pay')==='do_not_pay'?($reasonMap[$eid]??''):(($e['employment']??'unknown')==='dismissed'?'Уволен на расчётную дату':(isset($e['employmentEvidence']['currentDismissal'])?'Уволен на момент формирования черновика':'Кадровый статус не подтверждён на расчётную дату'))):'';$objectReserved+=$reserved;$all[]=['objectId'=>$oid,'employeeId'=>$eid,'tabNumber'=>(string)$e['tabNumber'],'name'=>(string)$e['name'],'employment'=>$e['employment']??'unknown','employmentEvidence'=>$e['employmentEvidence']??null,'weight'=>(int)$e['weight'],'decision'=>$decisionMap[$eid]??'pay','originalContributionCents'=>$originalAmounts[$eid]??0,'preDeductionCents'=>$preAmounts[$eid]??0,'deductionCents'=>$personal[$eid]??0,'excluded'=>in_array($eid,$excluded,true),'amountCents'=>$amounts[$eid]??0,'reservedCents'=>$reserved,'reserveReason'=>$reason];}$payable=array_sum($amounts);$objects[]=['objectId'=>$oid,'regnumber'=>(string)($o['regnumber']??$oid),'fundCents'=>$o['fundCents']??null,'plannedPremiumCents'=>$o['plannedPremiumCents']??null,'grossCents'=>$gross,'deadlineCents'=>$deadline,'disciplineCents'=>$common,'payableCents'=>$payable,'reservedCents'=>$objectReserved,'address'=>$o['address']??'','confirmedBp'=>(int)($o['confirmedBp']??0),'acceptedBp'=>(int)($o['acceptedBp']??0),'newBp'=>(int)($o['newBp']??0),'sourceEvidence'=>$o['sourceEvidence']??[],'shaftBp'=>$o['shaftBp']??null,'kssBp'=>$o['kssBp']??null,'daysLate'=>$o['daysLate']??null,'paidBeforeCents'=>$o['paidBeforeCents']??null,'recognizedBeforeGrossCents'=>$o['recognizedBeforeGrossCents']??null,'responsibleName'=>$o['responsibleName']??null,'objectStatus'=>$o['objectStatus']??null,'change'=>$o['change']??null,'changeDate'=>$o['changeDate']??null,'calculationState'=>$o['calculationState']??'ready','entitlements'=>$o['entitlements']??[],'issues'=>$o['issues']??[],'caseId'=>$o['caseId']??null];$total+=$payable;$reservedTotal+=$objectReserved;}return['objects'=>$objects,'recipients'=>$all,'totalCents'=>$total,'reservedCents'=>$reservedTotal];}
  private function reserveSourceRecipient(array$projection,int$objectId,string$employee):array{foreach($projection['recipients']??[]as$r)if((int)$r['objectId']===$objectId&&(string)$r['employeeId']===$employee&&$employee!==''&&(int)($r['reservedCents']??0)>0)return$r;throw new \DomainException('RESERVE_NOT_FOUND');}
  private function reserveRecipients(array$source,array$projection,int$objectId):array{
-  $allowed=[];foreach($projection['recipients']??[]as$r)if((int)$r['objectId']===$objectId&&(int)($r['weight']??0)>0)$allowed[(string)$r['employeeId']]=$r+['source'=>'original_calculation'];
-  $application=$this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_assignment_order_applications` WHERE object_id=:o ORDER BY application_sequence DESC LIMIT 1",[':o'=>$objectId])->queryOne();if($application===false)return$allowed;
+  $application=$this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_assignment_order_applications` WHERE object_id=:o ORDER BY application_sequence DESC LIMIT 1",[':o'=>$objectId])->queryOne();
+  return $this->reserveCrew($projection['recipients']??[],$objectId,$application===false?[]:$this->officialInstallers($application),
+    fn($employee)=>$this->db->createCommand("SELECT installer_tab_id,fio,employment_status FROM `{$this->prefix}fm2_workforce_catalog` WHERE installer_tab_id=:e",[':e'=>$employee])->queryOne());
+ }
+ private function officialInstallers(array $application):array
+ {
   try{$snapshot=$this->decode((string)$application['selected_snapshot_json']);\FMonitor2\InstallationProcess\YiiObjectCardApplicationIntegrity::validateComposition($application,$snapshot);}catch(\Throwable){throw new \DomainException('OFFICIAL_COMPOSITION_INVALID');}
-  $seen=[];foreach($snapshot['selectedInstallers']as$installer){$employee=(string)(int)($installer['tabId']??0);if($employee==='0'||isset($seen[$employee]))throw new \DomainException('OFFICIAL_COMPOSITION_INVALID');$seen[$employee]=true;if(isset($allowed[$employee]))continue;$identity=$this->db->createCommand("SELECT installer_tab_id,fio,employment_status FROM `{$this->prefix}fm2_workforce_catalog` WHERE installer_tab_id=:e",[':e'=>$employee])->queryOne();if($identity===false)throw new \DomainException('OFFICIAL_RECIPIENT_IDENTITY_UNKNOWN');$allowed[$employee]=['objectId'=>$objectId,'employeeId'=>$employee,'tabNumber'=>$employee,'name'=>(string)$identity['fio'],'employment'=>(string)$identity['employment_status'],'weight'=>1,'source'=>'latest_official_application','applicationId'=>(int)$application['application_id']];}
+  return array_map(static fn(array $i)=>['tabId'=>$i['tabId']??0,'applicationId'=>(int)$application['application_id']],$snapshot['selectedInstallers']);
+ }
+ private function reserveCrew(array $recipients,int $objectId,array $installers,\Closure $identityFor):array
+ {
+  $allowed=[];foreach($recipients as$r)if((int)$r['objectId']===$objectId&&(int)($r['weight']??0)>0)$allowed[(string)$r['employeeId']]=$r+['source'=>'original_calculation'];
+  $seen=[];foreach($installers as$installer){$employee=(string)(int)($installer['tabId']??0);if($employee==='0'||isset($seen[$employee]))throw new \DomainException('OFFICIAL_COMPOSITION_INVALID');$seen[$employee]=true;if(isset($allowed[$employee]))continue;$identity=$identityFor($employee);if($identity===false)throw new \DomainException('OFFICIAL_RECIPIENT_IDENTITY_UNKNOWN');$allowed[$employee]=['objectId'=>$objectId,'employeeId'=>$employee,'tabNumber'=>$employee,'name'=>(string)$identity['fio'],'employment'=>(string)$identity['employment_status'],'weight'=>1,'source'=>'latest_official_application','applicationId'=>$installer['applicationId']];}
   return$allowed;
  }
  private function acceptReserveRelease(int$a,int$id,int$revision,array$input):array{$this->authorize($a);$row=$this->locked($id);$this->draftRevision($row,$revision);$release=$input['reserveRelease'];$source=$this->locked((int)$release['sourceCalculationId']);if($source['status']!=='accepted')throw new \DomainException('RESERVE_SOURCE_NOT_ACCEPTED');$sourceProjection=$this->decode((string)$source['projection_json']);$saved=(int)$this->reserveSourceRecipient($sourceProjection,(int)$release['objectId'],(string)$release['sourceEmployeeId'])['reservedCents'];$projection=$this->decode((string)$row['projection_json']);$this->assertReserveReleaseCurrent($input,$projection,'accept',$source,$sourceProjection);$needed=(int)($projection['totalCents']??0);$remaining=$this->remainingReserve((int)$source['id'],(int)$release['objectId'],(string)$release['sourceEmployeeId'],$saved,true);if($needed<=0||$needed>$remaining)throw new \DomainException('RESERVE_EXHAUSTED');foreach($projection['recipients']??[]as$r)if((int)$r['amountCents']>0)$this->db->createCommand("INSERT INTO `{$this->prefix}fm2_otiz_recipient_obligations`(calculation_id,object_id,employee_id,tab_number,full_name,amount_cents)VALUES(:c,:o,:e,:t,:n,:a)",[':c'=>$id,':o'=>$r['objectId'],':e'=>$r['employeeId'],':t'=>$r['tabNumber'],':n'=>$r['name'],':a'=>$r['amountCents']])->execute();$this->updateStatus($id,'accepted',$row);$this->event($id,'accepted',$a,['reserveRelease'=>$release]);return$this->read($id);}
