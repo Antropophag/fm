@@ -92,11 +92,21 @@ try {
     $template=$db->query("SELECT t.* FROM {$p}fm2_checklist_template_snapshots t JOIN {$p}fm2_checklist_template_associations a ON a.template_snapshot_id=t.id WHERE a.subject_kind='operational_case' AND a.subject_id='{$caseId}'")->fetch_assoc();
     $compareDisplay();
     $beforeChange = $access->admission(4512);
-    AdmissionDisplayCommand::$beforeHistory = static function () use ($db, $p, $template): void {
-        $db->prepare("UPDATE {$p}fm2_checklist_template_snapshots SET payload_json=? WHERE id=?")->execute([$template['payload_json'].' ',$template['id']]);
+    $lastOperation = $db->query("SELECT client_operation_id FROM {$p}fm2_checklist_operations
+        WHERE installation_case_id=$caseId AND item_id=37 ORDER BY id DESC LIMIT 1")->fetch_column();
+    $changeInstaller = static function (int $tab) use ($db, $p, $lastOperation): void {
+        $statement = $db->prepare("UPDATE {$p}fm2_checklist_operation_installers SET installer_tab_id=? WHERE client_operation_id=?");
+        $statement->execute([$tab, $lastOperation]);
+        assertSameValue(1, $statement->affected_rows, 'fixture changes the unread attribution');
     };
+    AdmissionDisplayCommand::$beforeHistory = static fn() => $changeInstaller(7002);
     assertSameValue($beforeChange, $access->displayAdmissions([4512])[4512], 'one committed snapshot across evidence and history');
     assertSameValue(null, AdmissionDisplayCommand::$beforeHistory, 'concurrent commit ran before history');
+    assertSameValue('unknown', $access->displayAdmissions([4512])[4512]['decision'], 'next snapshot sees installer and payload disagree');
+    $compareDisplay();
+    $changeInstaller(7001);
+    assertSameValue($beforeChange, $access->displayAdmissions([4512])[4512], 'repair restores the original decision');
+    $db->prepare("UPDATE {$p}fm2_checklist_template_snapshots SET payload_json=? WHERE id=?")->execute([$template['payload_json'].' ',$template['id']]);
     AdmissionDisplayCommand::$historyReads = 0;
     $displayAfterChange = $access->displayAdmissions([4512])[4512];
     assertSameValue('NATIVE_TEMPLATE_UNPROVEN', $displayAfterChange['reasonCode'], 'new snapshot rechecks changed bytes');
