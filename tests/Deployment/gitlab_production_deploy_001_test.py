@@ -17,7 +17,7 @@ class ProductionRunner(unittest.TestCase):
         path = ROOT / '.gitlab-ci.yml'
         self.assertTrue(path.is_file(), 'INTENDED_RED: corporate GitLab deployment job is missing')
         value = yaml.safe_load(path.read_text())
-        self.assertEqual({'stages', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup'}, set(value))
+        self.assertEqual({'stages', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid'}, set(value))
         self.assertEqual(['deploy'], value['stages'])
         job = value['deploy_fm2_production']
         self.assertEqual('deploy', job['stage'])
@@ -32,6 +32,37 @@ class ProductionRunner(unittest.TestCase):
         policy = json.loads((ROOT / '.quality-graph/verification-policy.json').read_text())
         self.assertIn('.gitlab-ci.yml', next(b for b in policy['boundaries'] if b['name'] == 'delivery-policy')['patterns'])
         return job
+
+    def test_activation_requires_a_successful_deploy_and_matching_live_revision(self):
+        deployment = self.config()
+        job = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())['enable_fm2_hybrid']
+        for key in ('stage', 'resource_group', 'tags', 'interruptible'):
+            self.assertEqual(deployment[key], job[key])
+        self.assertEqual(['deploy_fm2_production'], job['needs'])
+        self.assertEqual({'name': 'production'}, job['environment'])
+        self.assertEqual([{'if': '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && '
+                                '$CI_COMMIT_REF_PROTECTED == "true"',
+                           'when': 'manual', 'allow_failure': True}], job['rules'])
+        self.assertEqual('cd /opt/fm2', job['script'][0])
+        script = '''
+        git(){
+          case $1 in
+            branch) echo main;; config) echo upstream;;
+            rev-parse) echo "$CI_COMMIT_SHA";;
+            ls-remote) test "$2" = upstream && echo "$REMOTE";;
+            status) echo "$DIRTY";; *) exit 99;;
+          esac
+        }
+        docker(){ test "$1" = inspect && echo "$LIVE"; }
+        make(){ echo "$1"; }
+        ''' + '\n'.join(job['script'][1:])
+        for remote, live, dirty, calls in [('new','new','',['status','hybrid-enable','status']),
+                                            ('old','new','',[]), ('new','new','changed',[]),
+                                            ('new','old','',['status'])]:
+            result = subprocess.run(['bash','-eu','-c',script], capture_output=True, text=True,
+                                    env=dict(os.environ, CI_COMMIT_SHA='new', REMOTE=remote, LIVE=live, DIRTY=dirty))
+            self.assertEqual('hybrid-enable' in calls, result.returncode == 0, result.stderr)
+            self.assertEqual(calls, result.stdout.splitlines())
 
     def test_schedule_only_backs_up_the_installed_version(self):
         deployment = self.config()

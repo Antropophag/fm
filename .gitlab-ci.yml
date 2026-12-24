@@ -19,6 +19,30 @@ deploy_fm2_production:
     - make update
     - make status
 
+enable_fm2_hybrid:
+  stage: deploy
+  tags: [web-03]
+  needs: [deploy_fm2_production]
+  resource_group: web-03-fm2
+  interruptible: false
+  environment:
+    name: production
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: true
+  script:
+    - cd /opt/fm2
+    - test "$(git branch --show-current)" = main
+    - test "$(git rev-parse HEAD)" = "$CI_COMMIT_SHA"
+    - test "$(git ls-remote "$(git config branch.main.remote)" refs/heads/main | cut -f1)" = "$CI_COMMIT_SHA"
+    - checkout_status=$(git status --porcelain --untracked-files=all)
+    - test -z "$checkout_status"
+    - make status
+    - test "$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' fm2-prod-fm-web-1)" = "$CI_COMMIT_SHA"
+    - make hybrid-enable
+    - make status
+
 nightly_fm2_backup:
   stage: deploy
   tags: [web-03]
