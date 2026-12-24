@@ -68,6 +68,30 @@ owner=''; router_state=exited; public_probe(){ echo 502; }; (public_check) || te
 ''') == ['public-502-unconfirmed'] * 8 + ['repair','public-repair','public-repair-already-attempted','repair','public-repair']
 
 policy = 'source deploy/production/hybrid.sh\nsource deploy/production/nightly.sh\n'
+# A match before EOF must not break the producer's pipe or hide a later error.
+assert shell(policy + r'''
+set -o pipefail
+LIVE=image PREFIX= FMONITOR_HTTP_PORT=8080 FMONITOR_TRUSTED_REQUEST_HOST=localhost
+docker(){ echo 'image healthy'; }
+dc(){
+  if [[ $1 == ps ]]; then echo id; return; fi
+  echo "{\"ok\":$ready}"
+  printf '%1048576s' ''
+  return "$exec_status"
+}
+curl(){
+  printf 'X-FM-Slot: %s\r\n' "$slot"
+  printf 'X-Padding: %1048576s\r\n' ''
+  return "$curl_status"
+}
+ready=true slot=web exec_status=0 curl_status=0
+hybrid_health
+if ready=false hybrid_health; then exit 1; fi
+if slot=green-web hybrid_health; then exit 1; fi
+if exec_status=1 hybrid_health; then exit 1; fi
+if curl_status=1 hybrid_health; then exit 1; fi
+''') == []
+
 assert shell(policy + '''
 export HYBRID_TEST=1 FMONITOR_FAST=true
 decide(){ hybrid_mode "$@"; echo "$MODE"; }

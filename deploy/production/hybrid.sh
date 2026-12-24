@@ -83,11 +83,12 @@ hybrid_probe(){
     id=$(dc ps -q "$service") || return 1
     [[ -n $id && $(docker inspect --format '{{.Image}} {{.State.Health.Status}}' "$id") == "$expected healthy" ]] || return 1
   done
-  dc exec -T "${prefix}web" curl -fsS -H "Host: $FMONITOR_TRUSTED_REQUEST_HOST" --max-time 8 http://127.0.0.1:8080/health/ready | grep -q '"ok":true'
+  # Drain both probes to EOF: grep -q can cause SIGPIPE upstream under pipefail.
+  dc exec -T "${prefix}web" curl -fsS -H "Host: $FMONITOR_TRUSTED_REQUEST_HOST" --max-time 8 http://127.0.0.1:8080/health/ready | grep '"ok":true' >/dev/null
 }
 
 hybrid_public(){
-  curl -fsS --noproxy '*' --max-time 8 -D - -o /dev/null -H "Host: $FMONITOR_TRUSTED_REQUEST_HOST" "http://127.0.0.1:$FMONITOR_HTTP_PORT/health/ready" | tr -d '\r' | grep -iqx "X-FM-Slot: ${1}web"
+  curl -fsS --noproxy '*' --max-time 8 -D - -o /dev/null -H "Host: $FMONITOR_TRUSTED_REQUEST_HOST" "http://127.0.0.1:$FMONITOR_HTTP_PORT/health/ready" | tr -d '\r' | grep -ix "X-FM-Slot: ${1}web" >/dev/null
 }
 
 hybrid_health(){ hybrid_probe "$PREFIX" "$LIVE" && hybrid_public "$PREFIX"; }
