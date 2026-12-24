@@ -16,19 +16,13 @@ RUN npm ci --no-audit --no-fund \
     && npm run build:packages \
     && rm -rf .git node_modules
 
-FROM @PHP_IMAGE@
+@PHP_CLI_BASE@
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc poppler-utils libvips-tools fontconfig util-linux socat curl unzip libjpeg62-turbo-dev libpng-dev libwebp-dev \
-    && docker-php-ext-configure gd --with-jpeg --with-webp \
-    && docker-php-ext-install -j"$(nproc)" gd mysqli pdo_mysql pcntl \
-    && groupadd --gid 10001 fmonitor \
+RUN groupadd --gid 10001 fmonitor \
     && useradd --uid 10001 --gid 10001 --home-dir /home/fmonitor --create-home --shell /usr/sbin/nologin fmonitor \
     && mkdir -p /home/fmonitor/.local/state/fmonitor2 \
-    && chown -R fmonitor:fmonitor /home/fmonitor \
-    && rm -rf /var/lib/apt/lists/*
+    && chown -R fmonitor:fmonitor /home/fmonitor
 
-RUN apt-get update && apt-get install -y --no-install-recommends qpdf && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace/fmonitor-2
 
 COPY --from=shlz-ui-build /shlz-ui /workspace/shlz-ui

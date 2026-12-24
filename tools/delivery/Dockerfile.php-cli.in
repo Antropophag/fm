@@ -1,0 +1,7 @@
+FROM @PHP_IMAGE@
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc poppler-utils libvips-tools fontconfig util-linux socat curl unzip qpdf libjpeg62-turbo-dev libpng-dev libwebp-dev \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install -j"$(nproc)" gd mysqli pdo_mysql pcntl \
+    && rm -rf /var/lib/apt/lists/*
