@@ -103,6 +103,11 @@ else:
   return 0
 }
 
+if [[ "${1:-}" == stability ]]; then
+  shift
+  exec python3 tools/verification/flaky.py "$@"
+fi
+
 if [[ "${1:-}" == category ]]; then
   [[ "$#" -eq 2 || "$#" -eq 4 ]] || fail SETUP_FAILURE "usage: run.sh category CATEGORY [--shard 1/2|2/2]"
   shift
