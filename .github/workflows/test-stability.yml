@@ -1,0 +1,39 @@
+name: Test stability
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: stability-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  stability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select added and modified registered test files
+        id: plan
+        run: python3 tools/verification/flaky.py --plan "$BASE"
+      - uses: ./.github/actions/setup-runtime
+        if: steps.plan.outputs.count != '0'
+        with:
+          buildx: 'true'
+      - name: Prepare isolated integration and browser environment
+        if: steps.plan.outputs.db == 'true'
+        run: |
+          make ci-setup
+          make test-db-reset migrate
+      - name: Repeat each file in fresh processes
+        if: steps.plan.outputs.count != '0'
+        run: bash tools/verification/run.sh stability "$BASE"
+      - name: Tear down isolated database
+        if: always() && steps.plan.outputs.db == 'true'
+        run: make test-env-down
