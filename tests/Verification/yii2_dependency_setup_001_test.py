@@ -19,7 +19,7 @@ class Yii2DependencySetup(unittest.TestCase):
     def test_repository_dependency_graph_is_exact_and_locked(self):
         manifest = json.loads((ROOT / "composer.json").read_text())
         requirements = manifest.get("require", {})
-        self.assertEqual("2.0.55", requirements.get("yiisoft/yii2"),
+        self.assertEqual("2.0.56", requirements.get("yiisoft/yii2"),
                          "INTENDED_RED YII2-DEPENDENCY-001 Yii2 exact requirement")
         self.assertEqual("6.11.4", requirements.get("tecnickcom/tcpdf"),
                          "INTENDED_RED YII2-DEPENDENCY-001 TCPDF exact requirement")
@@ -28,7 +28,7 @@ class Yii2DependencySetup(unittest.TestCase):
 
         lock = json.loads((ROOT / "composer.lock").read_text())
         packages = {package["name"]: package for package in lock.get("packages", [])}
-        self.assertEqual("2.0.55", packages.get("yiisoft/yii2", {}).get("version"),
+        self.assertEqual("2.0.56", packages.get("yiisoft/yii2", {}).get("version"),
                          "INTENDED_RED YII2-DEPENDENCY-001 locked Yii2")
         self.assertEqual("6.11.4", packages.get("tecnickcom/tcpdf", {}).get("version"),
                          "INTENDED_RED YII2-DEPENDENCY-001 locked TCPDF")
