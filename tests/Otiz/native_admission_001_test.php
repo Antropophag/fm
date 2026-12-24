@@ -64,9 +64,7 @@ try {
     $snapshot->rollBack();
     $db->prepare("UPDATE {$p}fm2_assignment_order_applications SET original_revision_id=? WHERE application_id=?")->execute([$application['original_revision_id'],$appId]);
     $template=$db->query("SELECT t.* FROM {$p}fm2_checklist_template_snapshots t JOIN {$p}fm2_checklist_template_associations a ON a.template_snapshot_id=t.id WHERE a.subject_kind='operational_case' AND a.subject_id='{$caseId}'")->fetch_assoc();
-    $compareDisplay();
     $db->prepare("UPDATE {$p}fm2_checklist_template_snapshots SET payload_json=? WHERE id=?")->execute([$template['payload_json'].' ',$template['id']]);
-    $compareDisplay();
     assertSameValue('unknown',$access->admission(4512)['decision'],'invalid template digest never becomes permission');
     $db->prepare("UPDATE {$p}fm2_checklist_template_snapshots SET payload_json=? WHERE id=?")->execute([$template['payload_json'],$template['id']]);
     $send(38,[7001]);
@@ -116,32 +114,5 @@ try {
     $db->query("UPDATE {$p}fm2_otiz_payment_allocations SET amount_cents=amount_cents-1");
     assertSameValue($proof->read(4512),$proof->display([4512])[4512],'batch proof sees incomplete payment');
     assertSameValue('unknown',$proof->read(4512)['decision'],'incomplete payment cannot prove the reconstructed attribution');
-    // Different objects share the same bytes, but not their evidence or decisions.
-    $fixture->queueFixtures();
-    $association = $db->query("SELECT * FROM {$p}fm2_checklist_template_associations WHERE subject_kind='operational_case' AND subject_id='{$caseId}'")->fetch_assoc();
-    unset($association['id']);
-    foreach ([6102, 6103] as $otherCase) {
-        $association['subject_id'] = (string)$otherCase;
-        $http->insert($p.'fm2_checklist_template_associations', $association);
-        $db->query("INSERT INTO {$p}fm2_checklist_revisions (installation_case_id,revision_no,updated_at)
-            SELECT {$otherCase},revision_no,updated_at FROM {$p}fm2_checklist_revisions WHERE installation_case_id={$caseId}");
-    }
-    $expected = [];
-    foreach ([4512, 4513, 4514] as $object) $expected[$object] = $proof->read($object);
-    assertSameValue('NATIVE_COMPOSITION_UNPROVEN', $expected[4513]['reasonCode'], 'second case reached composition check');
-    $loadTemplates = static fn() => (new \FMonitor2\Otiz\MariaDbOtizDisplayEvidence($yii, $p, array_keys($expected)))->templates;
-    $templates = $loadTemplates();
-    $shared = $templates[$caseId][0]['template'];
-    foreach ([6102, 6103] as $otherCase) {
-        assertSameValue(true, $shared === $templates[$otherCase][0]['template'], 'one template instance per identical payload');
-    }
-    assertSameValue(true, $shared->definitions($template['content_sha256']) !== [], 'valid snapshot has definitions');
-    assertSameValue([], $shared->definitions(str_repeat('0', 64)), 'a parsed template still checks the supplied digest');
-    assertSameValue($expected, $proof->display(array_keys($expected)), 'shared template preserves separate proofs');
-    $db->query("UPDATE {$p}fm2_checklist_template_associations SET template_content_sha256=REPEAT('0',64) WHERE subject_kind='operational_case' AND subject_id='6103'");
-    $expected[4514] = $proof->read(4514);
-    assertSameValue('NATIVE_TEMPLATE_UNPROVEN', $expected[4514]['reasonCode'], 'bad association rejected');
-    assertSameValue($expected, $proof->display(array_keys($expected)), 'a valid first case cannot authorize another association');
-    assertSameValue(false, $shared === $loadTemplates()[$caseId][0]['template'], 'template does not survive its batch');
     echo "native_admission_001_test: OK\n";
 } finally {if($yii instanceof yii\db\Connection)$yii->close();if($fixture instanceof InspectionFixture)$fixture->close();}

@@ -59,13 +59,11 @@ final class MariaDbNativeOtizAdmission
         $templateRows = $batch ? ($batch->templates[$caseId] ?? []) : $this->db->createCommand("SELECT a.template_snapshot_id,a.template_snapshot_version,a.template_content_sha256,a.effective_at,t.snapshot_version,t.content_sha256,t.payload_json FROM `{$this->prefix}fm2_checklist_template_associations` a JOIN `{$this->prefix}fm2_checklist_template_snapshots` t ON t.id=a.template_snapshot_id WHERE a.subject_kind='operational_case' AND a.subject_id=:c FOR UPDATE", [':c'=>(string)$caseId])->queryAll();
         if (count($templateRows) !== 1) return $this->unknown('NATIVE_TEMPLATE_UNPROVEN');
         $template = $templateRows[0];
-        if ((string)$template['template_snapshot_version'] !== (string)$template['snapshot_version'] ||
-            !hash_equals((string)$template['template_content_sha256'], (string)$template['content_sha256'])) {
-            return $this->unknown('NATIVE_TEMPLATE_UNPROVEN');
-        }
-        $payload = $batch ? $template['template'] : new OtizAdmissionTemplate((string)$template['payload_json']);
-        $defined = $payload->definitions((string)$template['content_sha256']);
-        if ($defined === []) return $this->unknown('NATIVE_TEMPLATE_UNPROVEN');
+        if ((string)$template['template_snapshot_version'] !== (string)$template['snapshot_version'] || !hash_equals((string)$template['template_content_sha256'], (string)$template['content_sha256']) || !hash_equals((string)$template['content_sha256'], hash('sha256', (string)$template['payload_json']))) return $this->unknown('NATIVE_TEMPLATE_UNPROVEN');
+        $templatePayload=json_decode((string)$template['payload_json'],true,512,JSON_THROW_ON_ERROR);$defined=[];
+        foreach($templatePayload['definitions']??[]as$definition)$defined[(int)$definition['id']]=(int)($definition['share']??0)*100;
+        foreach($templatePayload['sections']??[]as$section)foreach($section['items']??[]as$item)$defined[(int)$item['id']]=(int)($item['weight']??0)*100;
+        if($defined===[])return $this->unknown('NATIVE_TEMPLATE_UNPROVEN');
 
         $applications = $batch ? ($batch->applications[$caseId][$objectId] ?? []) : $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_assignment_order_applications` WHERE installation_case_id=:c AND object_id=:o ORDER BY application_sequence FOR UPDATE", [':c'=>$caseId,':o'=>$objectId])->queryAll();
         if ($applications === []) return $this->unknown('NATIVE_COMPOSITION_UNPROVEN');
