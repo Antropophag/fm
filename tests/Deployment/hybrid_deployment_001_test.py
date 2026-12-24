@@ -112,6 +112,15 @@ hybrid_compatible "$right_id" "$left_id"
 test "$COMPATIBILITY" = compatible
 ''') == []
 
+assert shell(policy + '''
+sleep(){ :; }; note(){ :; }; calls=0
+hybrid_health(){ calls=$((calls+1)); [[ $calls == 3 ]]; }
+hybrid_wait_started; test "$calls" = 3
+calls=0; hybrid_health(){ calls=$((calls+1)); return 1; }
+if hybrid_wait_started; then exit 1; fi
+test "$calls" = 10
+''') == []
+
 # Interrupted transitions must reconcile the serving version, not toggle blindly.
 resume = policy + '''
 HD=$1; ENV_FILE=$1/env; touch "$ENV_FILE"
