@@ -142,7 +142,19 @@ hybrid_start(){
     dc up -d --no-deps --wait router || return 1
   fi
   dc up -d --wait "${PREFIX}php" "${PREFIX}web" router || return 1
-  hybrid_health && hybrid_jobs
+  # Container health can precede Docker DNS convergence after recreation.
+  # Do not start writers until both the exact image and routed slot agree.
+  hybrid_wait_started && hybrid_jobs
+}
+
+hybrid_wait_started(){
+  local attempt
+  for ((attempt=0; attempt<10; attempt++)); do
+    if hybrid_health; then return 0; fi
+    sleep .5
+  done
+  note 'HTTP slot did not become ready after startup.' >&2
+  return 1
 }
 
 hybrid_resume_services(){
