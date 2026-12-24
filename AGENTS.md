@@ -29,6 +29,18 @@
 - Preserve WIP, authorization and working stands. Merge, deploy and live writes
   need task authorization; removing agent gates does not grant these permissions.
 
+## Заголовки и описания PR и MR
+
+При создании и редактировании PR и MR пиши по-русски. В заголовке назови
+само изменение. В описании объясни коллеге, какую проблему решаем и что
+теперь происходит. Если важны ограничения, действия при обновлении или
+результаты проверки, приведи конкретный сценарий или замер.
+
+Сверь текст с изменениями в целевой ветке, особенно при переносе нескольких
+PR в один MR. Убери отчёт о работе агента, согласованиях и переносе между
+репозиториями. Ссылки оставляй только как дополнение. Перед публикацией
+прочитай текст без ссылок: понятны ли причина, результат и последствия?
+
 ## Focused verification and CI failure triage
 
 - Run bounded checks for changed behavior. Never run full `make test`/`make verify`
