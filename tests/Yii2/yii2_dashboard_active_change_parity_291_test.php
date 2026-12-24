@@ -34,6 +34,7 @@ try {
     $f->checklist(6103, 42, 43);
     $changed = $owner->read(9101, '2026-09-20');
     assertSameValue(0, array_column($changed['charts']['stages'], 'value', 'key')['document_closeout'], 'retraction immediately reopens installation; item 42 cannot replace it');
+    assertSameValue(0, $queue->read(9101, '', 'document_closeout', 1)['filters']['total'], 'queue sees the retraction');
     $f->checklist(6103, 41, 44);
     $logger = Yii::getLogger();
     $logger->flush(true);
@@ -41,6 +42,14 @@ try {
     $historyReads = array_filter($logger->messages, static fn(array $m): bool =>
         $m[1] === yii\log\Logger::LEVEL_INFO && str_contains((string)$m[0], 'fm2_checklist_operations'));
     assertSameValue(1, count($historyReads), 'metrics, stages and risks share one checklist query');
+    $logger->flush(true);
+    $page = $queue->read(9101, '451203', 'document_closeout', 1);
+    assertSameValue([451203], array_column($page['objects'], 'id'), 'search and stage use the same current checklist');
+    foreach ($logger->messages as $message) {
+        if ($message[1] === yii\log\Logger::LEVEL_INFO) {
+            assertSameValue(false, str_contains((string)$message[0], 'fm2_checklist_operations` later'), 'no per-operation history probes in queue filters');
+        }
+    }
     echo "PASS: dashboard active excludes registered assignment-change cases\n";
 } finally {
     $f->close();

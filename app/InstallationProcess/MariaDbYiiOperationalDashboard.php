@@ -61,16 +61,7 @@ final readonly class MariaDbYiiOperationalDashboard implements YiiOperationalDas
         if ($weekRow === false) throw new \RuntimeException('Dashboard week aggregate unavailable.');
 
         // Rank once per item instead of probing the same case history for every stage and risk.
-        $checklist = " LEFT JOIN (
-            SELECT installation_case_id, COUNT(*) AS completed_count FROM (
-                SELECT installation_case_id, operation_type,
-                    ROW_NUMBER() OVER (PARTITION BY installation_case_id, item_id
-                        ORDER BY COALESCE(accepted_revision,-1) DESC, id DESC) AS position_no
-                FROM `{$this->prefix}fm2_checklist_operations`
-                WHERE item_id<>42 AND operation_type IN ('item_completed','completion_retracted')
-            ) ranked WHERE position_no=1 AND operation_type='item_completed'
-            GROUP BY installation_case_id
-        ) checklist ON checklist.installation_case_id=c.id";
+        $checklist = MariaDbYiiObjectQueue::checklistJoin($this->prefix);
         $metrics = $this->db->createCommand(
             'SELECT ' . implode(',', $columns) . $tables . $checklist . $where,
             $params + MariaDbYiiObjectQueue::startRiskParams($cutoff),
@@ -106,7 +97,7 @@ final readonly class MariaDbYiiOperationalDashboard implements YiiOperationalDas
         $from = " FROM `{$p}fm2_installation_cases` c JOIN `{$l}fm_maintable` l ON l.id=c.legacy_installation_object_id LEFT JOIN `{$p}fm2_migration_classification_provenance` m ON m.output_kind='operational_case' AND m.output_id=c.id AND m.legacy_object_id=c.legacy_installation_object_id LEFT JOIN `{$p}fm2_pilot_object_details` d ON d.object_id=c.legacy_installation_object_id LEFT JOIN `{$p}fm2_assignment_orders` o ON o.installation_case_id=c.id AND o.version_no=(SELECT MAX(x.version_no) FROM `{$p}fm2_assignment_orders` x WHERE x.installation_case_id=c.id) LEFT JOIN `{$p}fm2_assignment_order_applications` a ON a.application_id=(SELECT x.application_id FROM `{$p}fm2_assignment_order_applications` x WHERE x.installation_case_id=c.id ORDER BY x.application_sequence DESC LIMIT 1) LEFT JOIN `{$p}fm2_assignment_order_selections` s ON s.installation_case_id=c.id AND s.selection_revision=(SELECT MAX(x.selection_revision) FROM `{$p}fm2_assignment_order_selections` x WHERE x.installation_case_id=c.id) LEFT JOIN `{$p}fm2_assignment_order_original_roots` r ON r.installation_case_id=c.id AND r.assignment_order_id=s.assignment_order_id AND r.composition_identity=s.composition_identity AND r.composition_sha256=s.composition_sha256 LEFT JOIN `{$p}fm2_assignment_order_original_revisions` v ON v.root_original_id=r.root_original_id AND v.revision_id=r.current_revision_id LEFT JOIN `{$p}fm2_deadline_certificate_roots` dr ON dr.installation_case_id=c.id LEFT JOIN `{$p}fm2_deadline_certificate_revisions` dc ON dc.id=dr.current_revision_id";
         $start = MariaDbYiiObjectQueue::plannedStartDateExpression('l.workdatestart');
         $finish = "CASE WHEN dc.new_deadline REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN dc.new_deadline WHEN LEFT(NULLIF(l.workdateendadjusted,''),10) REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND LEFT(l.workdateendadjusted,4)<>'0000' THEN LEFT(l.workdateendadjusted,10) WHEN LEFT(l.plan_finish_date,10) REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND LEFT(l.plan_finish_date,4)<>'0000' THEN LEFT(l.plan_finish_date,10) ELSE NULL END";
-        $stages = MariaDbYiiObjectQueue::stagePredicates($p, 'COALESCE(checklist.completed_count,0)');
+        $stages = MariaDbYiiObjectQueue::stagePredicates($p);
         $active = "({$stages['installation']}) OR ({$stages['document_closeout']})";
         $stages['completed'] = $completed;
         return [$from, " WHERE {$source}", $active, $completed, $start, $finish, $stages];

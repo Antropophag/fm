@@ -33,6 +33,7 @@ final readonly class MariaDbAddressRegister
         }
         if($status!=='')$where[]=$this->statusSql($status);
         $whereSql=$where===[]?'':' WHERE '.implode(' AND ',$where);
+        $joins .= MariaDbYiiObjectQueue::checklistJoin($p, $whereSql);
         $total=(int)$this->db->createCommand('SELECT COUNT(*)'.$joins.$whereSql,$params)->queryScalar();
         $pages=max(1,(int)ceil($total/self::PAGE_SIZE));if($page>$pages)throw new \InvalidArgumentException('Address register page is unavailable.');
         $offset=($page-1)*self::PAGE_SIZE;
