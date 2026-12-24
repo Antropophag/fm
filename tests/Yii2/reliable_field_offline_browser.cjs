@@ -135,7 +135,24 @@ await scenario('A6 deterministic rejected photo can be exported/discarded and is
 await scenario('A3/A6 two-tab photo cap reserves 150th slot atomically and releases discarded slot',async({context,page})=>{
  await page.goto(c.origin+'/pilot/objects/5001/checklist');await page.locator('[data-checklist][data-field-ready="true"]').waitFor({timeout:15000});const other=await context.newPage();await other.goto(c.origin+'/pilot/objects/5001/checklist');await other.locator('[data-checklist][data-field-ready="true"]').waitFor({timeout:15000});await context.setOffline(true);
  for(let n=0;n<149;n++){await photo(page,100+n,'cap-'+n+'.png');await until(page,x=>x.photos.length===n+1,'photo slot reserved');}
- await Promise.all([photo(page,250,'cap-race-a.png'),photo(other,251,'cap-race-b.png')]);await pause(300);let s=await rows(page);assert(s.photos.length===150&&active(s).length===150,'exactly one winner for 150th slot');assert(!await page.locator('[data-unsaved-photo]').count()&&!await other.locator('[data-unsaved-photo]').count(),'business photo cap is not storage recovery');const last=[...active(s)].sort((a,b)=>b.sequence-a.sequence)[0];await page.locator(`[data-field-photo-discard][data-operation-id="${last.clientOperationId}"]`).click();await page.locator('dialog[open] [data-confirm]').click();await until(page,x=>x.photos.length===149,'last unattempted slot released');await photo(page,252,'cap-replacement.png');await until(page,x=>x.photos.length===150,'released slot can be reused');
+ const contenders=[{tab:page,name:'cap-race-a.png'},{tab:other,name:'cap-race-b.png'}];
+ await Promise.all(contenders.map(({tab,name},i)=>photo(tab,250+i,name)));
+ // IndexedDB is shared, but the losing tab need not render the winner's local preview.
+ const saved=await until(page,x=>x.photos.length>=150,'150th photo committed');
+ const winners=active(saved).filter(row=>contenders.some(c=>c.name===row.originalName));
+ assert(winners.length===1,'one of the two competing photos reserved the last slot');
+ const [last]=winners;
+ const {tab:winner}=contenders.find(c=>c.name===last.originalName);
+ const loser=contenders.find(c=>c.tab!==winner);
+ await loser.tab.locator('[data-toast][data-state="error"]').filter({hasText:loser.name}).filter({hasText:'не больше 150 фотографий'}).waitFor({state:'attached'});
+ const settled=await rows(page);
+ assert(settled.photos.length===150&&active(settled).length===150,'exactly one winner for 150th slot');
+ assert(!await page.locator('[data-unsaved-photo]').count()&&!await other.locator('[data-unsaved-photo]').count(),'business photo cap is not storage recovery');
+ await winner.locator(`[data-field-photo-discard][data-operation-id="${last.clientOperationId}"]`).click();
+ await winner.locator('dialog[open] [data-confirm]').click();
+ await until(winner,x=>x.photos.length===149&&x.operations.some(r=>r.clientOperationId===last.clientOperationId&&r.status==='discarded'),'last unattempted slot released');
+ await photo(winner,252,'cap-replacement.png');
+ await until(winner,x=>x.photos.length===150&&active(x).some(r=>r.originalName==='cap-replacement.png'),'released slot can be reused');
 });
 await scenario('A6 resource bounds and unsupported/corrupt images reject before queue without silent drop',async({context,page})=>{
  await checklist(page);await context.setOffline(true);const input=page.locator('[data-check-section="1"] [data-photo-input]').last();const toggle=page.locator('[data-check-section="1"] .fm2-section-toggle');if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();

@@ -149,13 +149,17 @@ def category_shards(category, items, count):
     """Allocate canonical items by longest processing time, breaking ties by index."""
     item_by_path = {path: (runtime, path) for runtime, path in items}
     weights = timing_weights(category, item_by_path)
+    return [[item_by_path[path] for path in sorted(shard)] for shard in weighted_shards(weights, count)]
+
+
+def weighted_shards(weights, count):
     shards = [[] for _ in range(count)]
     loads = [0.0] * count
-    for path in sorted(item_by_path, key=lambda value: (-weights[value], value)):
+    for path in sorted(weights, key=lambda value: (-weights[value], value)):
         index = min(range(count), key=loads.__getitem__)
-        shards[index].append(item_by_path[path])
+        shards[index].append(path)
         loads[index] += weights[path]
-    return [sorted(shard, key=lambda item: item[1]) for shard in shards]
+    return shards
 
 
 def docs_only(path):
