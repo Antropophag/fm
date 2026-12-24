@@ -10,7 +10,8 @@ concurrency:
 jobs:
   stability:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Schema changes can require 30+ minutes of serial DB and deployment probes.
+    timeout-minutes: 45
     env:
       BASE: ${{ github.event.pull_request.base.sha }}
     steps:
