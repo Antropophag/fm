@@ -1,3 +1,5 @@
+import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -38,6 +40,41 @@ class StabilityTest(unittest.TestCase):
             self.assertEqual(count, flaky.attempts(group, 'tests/grace_test.php'))
         for marker in ('concurrency', 'parallel', 'race'):
             self.assertEqual(10, flaky.attempts('integration', f'tests/queue_{marker}_test.php'))
+
+    def test_plan_weights_whole_files_by_attempts_and_keeps_db_local(self):
+        rows = [('integration', 'php', 'race_test.php'), ('unit', 'php', 'unit.php'),
+                ('governance', 'python3', 'check.py')]
+        seconds = {'race_test.php': 60, 'unit.php': 100, 'check.py': 30}
+        with patch.object(flaky.ci, 'timing_weights', side_effect=lambda _, paths: {
+                path: seconds[path] for path in paths}):
+            groups = flaky.partition(rows)
+            self.assertEqual(groups, flaky.partition(rows[::-1]))
+            self.assertEqual([[rows[0]], rows[1:]], groups)
+            self.assertEqual([{'index': 1, 'db': True, 'count': 1},
+                              {'index': 2, 'db': False, 'count': 2}], flaky.matrix(groups))
+            self.assertEqual([rows[:1]], flaky.partition(rows[:1]))
+            self.assertEqual([[]], flaky.partition([]))
+            seconds.update(dict.fromkeys(seconds, 1))
+            self.assertEqual([rows], flaky.partition(rows))
+            seconds['unit.php'] = 300
+            self.assertEqual([rows], flaky.partition(rows))
+
+    def test_cli_runs_exactly_the_planned_files_and_keeps_mixed_result_red(self):
+        rows = [('unit', 'python3', 'a'), ('integration', 'php', 'b')]
+        with tempfile.TemporaryDirectory() as directory, patch.object(flaky.ci, 'inventory', return_value=rows), \
+                patch.object(flaky, 'select', return_value=rows), \
+                patch.object(flaky.ci, 'timing_weights', side_effect=lambda _, paths: dict.fromkeys(paths, 100)), \
+                patch.dict(os.environ, GITHUB_OUTPUT=directory + '/outputs', GITHUB_STEP_SUMMARY=''):
+            with patch.object(sys, 'argv', ['flaky.py', '--plan', 'base']):
+                self.assertEqual(0, flaky.main())
+            output = Path(directory, 'outputs').read_text()
+            self.assertEqual('matrix=', output[:7])
+            self.assertEqual(flaky.matrix([[rows[0]], [rows[1]]]), json.loads(output[7:])['include'])
+            for index, row in enumerate(rows, 1):
+                with patch.object(sys, 'argv', ['flaky.py', 'base', '--shard', str(index)]), \
+                        patch.object(flaky, 'repeat', return_value=[(row[2], 'FLAKY', 'FPP')]) as run:
+                    self.assertEqual(1, flaky.main())
+                    run.assert_called_once_with([row])
 
     @patch('builtins.print')
     def test_any_failure_stays_red_and_later_files_still_run(self, output):

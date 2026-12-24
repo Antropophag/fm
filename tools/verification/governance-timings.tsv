@@ -1,0 +1,35 @@
+# Historical planning weights only; canonical membership remains suites.tsv.
+# Median VERIFY_TIMING seconds from successful FULL runs 51669978279, 51664491341, 51658603799.
+tests/Delivery/canonical_live_admission_context_001_test.py	7.781
+tests/Delivery/fast_maintenance_lifecycle_162_test.py	8.874
+tests/Delivery/ordinary_change_process_001_test.py	6.646
+tests/Deployment/bitrix_document_runtime_config_001_test.py	2.341
+tests/Deployment/bitrix_startup_config_001_test.php	1.559
+tests/Deployment/password_recovery_configuration_001_test.py	0.974
+tests/InstallationProcess/inspection_evidence_sql_owner_policy_test.php	0.603
+tests/InstallationProcess/pilot_http_auth_001_global_calls_test.php	0.613
+tests/Usage/usage_aggregation_001_test.py	0.770
+tests/Verification/architecture_file_size_advisory_001_test.py	1.846
+tests/Verification/backlog_issue_labels_256_test.py	0.600
+tests/Verification/change_verification_001_test.py	8.498
+tests/Verification/change_verification_consumer_frontier_153_test.py	3.410
+tests/Verification/change_verification_placement_181_test.py	9.139
+tests/Verification/change_verification_semantic_closure_153_test.py	3.279
+tests/Verification/change_verification_sensitive_offline_132_test.py	3.742
+tests/Verification/change_verification_server_rendered_fast_160_test.py	2.729
+tests/Verification/container_composer_visibility_123_a_test.py	263.211
+tests/Verification/delivery_harness_ci_completeness_001_test.py	29.225
+tests/Verification/delivery_harness_ci_triage_001_test.py	3.462
+tests/Verification/delivery_harness_context_manifest_001_test.py	7.360
+tests/Verification/development_setup_001_test.py	1.647
+tests/Verification/focused_check_cache_180_test.py	0.585
+tests/Verification/harness_fresh_test_lifecycle_001_test.php	0.686
+tests/Verification/harness_full_aggregation_001_test.php	1.092
+tests/Verification/local_docker_storage_budget_001_test.py	16.973
+tests/Verification/registered_yii2_focused_bootstrap_001_test.py	100.679
+tests/Verification/verification_ci_001_test.py	9.381
+tests/Verification/verification_delivery_deduplication_001_test.py	0.640
+tests/Verification/verification_inventory_001_test.py	7.814
+tests/Verification/yii2_dependency_setup_001_test.py	0.885
+tests/Verification/yii2_worktree_autoload_001_test.php	0.635
+tools/delivery/ci_launch_transport_198_test.py	0.626

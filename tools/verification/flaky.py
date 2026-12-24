@@ -1,5 +1,6 @@
 """Probe added and modified test files in separate harness processes, never retry to green."""
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -24,6 +25,33 @@ def attempts(category, path):
     return 5 if category == 'unit' else 3
 
 
+def partition(rows):
+    if len(rows) < 2:
+        return [rows]
+    weights = {}
+    for category in sorted({row[0] for row in rows}):
+        paths = [path for group, _, path in rows if group == category]
+        for path, seconds in ci.timing_weights(category, paths).items():
+            weights[path] = seconds * attempts(category, path)
+    if len(weights) != len(rows):
+        raise ValueError('Duplicate stability path')
+    # Avoid a second runner for short probes. Never split a file's history.
+    if sum(weights.values()) <= 600:
+        return [rows]
+    groups = ci.weighted_shards(weights, 2)
+    # A second DB setup costs minutes. Don't pay it for a trivial tail.
+    if min(sum(weights[path] for path in group) for group in groups) < 120:
+        return [rows]
+    by_path = {row[2]: row for row in rows}
+    return [[by_path[path] for path in group] for group in groups]
+
+
+def matrix(groups):
+    return [{'index': index, 'count': len(group),
+             'db': any(category in ('integration', 'e2e') for category, _, _ in group)}
+            for index, group in enumerate(groups, 1)]
+
+
 def repeat(rows):
     for category, runtime, path in rows:
         count = attempts(category, path)
@@ -42,16 +70,21 @@ def repeat(rows):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('base')
-    parser.add_argument('--plan', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--plan', action='store_true')
+    mode.add_argument('--shard', type=int, choices=(1, 2))
     args = parser.parse_args()
     rows = select(args.base, ci.inventory(), ci.ROOT)
     print(f'Added or modified registered test files: {len(rows)}')
     if args.plan:
-        db = any(category in ('integration', 'e2e') for category, _, _ in rows)
         with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-            print(f'count={len(rows)}', file=out)
-            print(f'db={str(db).lower()}', file=out)
+            print('matrix=' + json.dumps({'include': matrix(partition(rows))}), file=out)
         return 0
+    if args.shard:
+        groups = partition(rows)
+        if args.shard > len(groups):
+            parser.error('Shard outside stability plan')
+        rows = groups[args.shard - 1]
     failed = False
     for path, status, history in repeat(rows):
         line = f'{status} `{path}` attempts: `{history}`'
