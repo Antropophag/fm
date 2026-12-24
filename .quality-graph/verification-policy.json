@@ -765,6 +765,7 @@
         "app/Otiz/MariaDbOtizSettlementV2DraftBuilder.php",
         "app/Otiz/MariaDbOtizSettlementV2Access.php",
         "app/Otiz/MariaDbNativeOtizAdmission.php",
+        "app/Otiz/MariaDbOtizDisplayEvidence.php",
         "app/Otiz/MariaDbOtizCalculationRegister.php",
         "app/Otiz/MariaDbOtizPortfolioEconomy.php",
         "app/Otiz/MariaDbOtizMonthlyTotals.php",
