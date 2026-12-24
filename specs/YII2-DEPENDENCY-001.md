@@ -18,11 +18,11 @@ Yii2 и TCPDF устанавливаются из одного зафиксир�
 
 ## Acceptance contract
 
-1. `composer.json` требует ровно `yiisoft/yii2:2.0.55` и
+1. `composer.json` требует ровно `yiisoft/yii2:2.0.56` и
    `tecnickcom/tcpdf:6.11.4`; `config.platform.php` равен `8.4.0`. Другие
    существующие requirements не изменяются без отдельного решения.
 2. `composer.lock` согласован с `composer.json`, содержит ровно по одной locked
-   package версии Yii2 `2.0.55` и TCPDF `6.11.4` и остаётся общим для web/console,
+   package версии Yii2 `2.0.56` и TCPDF `6.11.4` и остаётся общим для web/console,
    локальной установки, CI и runtime image.
 3. `tools/delivery/dependencies.env` фиксирует Composer `2.10.3` и SHA-256
    официального `composer.phar`
@@ -36,7 +36,7 @@ Yii2 и TCPDF устанавливаются из одного зафиксир�
    несовместимый `vendor/` не исправляется молча и выдаёт `SETUP_FAILURE`.
 5. `setup-composer.sh --check` не пишет и не скачивает. Отсутствующие local phar и
    `vendor/` допустимы как dependencies, которые установит setup. Если они есть,
-   команда проверяет digest phar, manifest/lock, загрузку Yii `2.0.55` и TCPDF
+   команда проверяет digest phar, manifest/lock, загрузку Yii `2.0.56` и TCPDF
    `6.11.4` и platform requirements. `setup.sh --check` вызывает этот режим.
 6. CI action после настройки PHP вызывает repository-owned
    `tools/delivery/setup-composer.sh`. Action не запускает полный `ci-setup.sh`,
