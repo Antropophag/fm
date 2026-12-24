@@ -16,4 +16,4 @@ if($installed!==$lockedNames){fwrite(STDERR,"DEPENDENCY_FAILURE: installed packa
 $versions=[];foreach($lock['packages']??[] as $package)$versions[$package['name']]=$package['version'];
 if(!isset($versions['yiisoft/yii2'],$versions['tecnickcom/tcpdf'])){fwrite(STDERR,"DEPENDENCY_FAILURE: required locked packages are missing\n");exit(1);}
 if(!class_exists('Yii',false))require $vendor.'/yiisoft/yii2/Yii.php';
-if(Yii::getVersion()!==$versions['yiisoft/yii2']||!class_exists('TCPDF')||TCPDF_STATIC::getTCPDFVersion()!==$versions['tecnickcom/tcpdf']){fwrite(STDERR,"DEPENDENCY_FAILURE: required runtime classes do not load\n");exit(1);}
+if(Yii::getVersion()!==$versions['yiisoft/yii2']||!class_exists('TCPDF')||trim((string)file_get_contents($vendor.'/tecnickcom/tcpdf/VERSION'))!==$versions['tecnickcom/tcpdf']){fwrite(STDERR,"DEPENDENCY_FAILURE: required runtime classes do not load\n");exit(1);}
