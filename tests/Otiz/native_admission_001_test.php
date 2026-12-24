@@ -3,6 +3,15 @@ declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 require dirname(__DIR__).'/Yii2/InspectionFixture.php';
 use FMonitor2\Otiz\{OtizSettlementV2,OtizSettlementV2DraftBuilder,MariaDbOtizSettlementV2Access};
+final class AdmissionDisplayCommand extends yii\db\Command
+{
+    public static int $reads = 0;
+    protected function queryInternal($method, $fetchMode = null)
+    {
+        ++self::$reads;
+        return parent::queryInternal($method, $fetchMode);
+    }
+}
 $fixture=null;$yii=null;
 try {
     $fixture=new InspectionFixture(dirname(__DIR__,2));$fixture->open();\FMonitor2\Tests\Support\OtizContractFixture::seed($fixture->http,30);$http=$fixture->http;$db=$http->db;$p=$http->p;
@@ -17,12 +26,23 @@ try {
         $result=InspectionFixture::result($fixture->send($o,$csrf),200,'accepted');$revision=$result['revision'];return$o;
     };
     foreach([28,29,30,31,32,33,34,35,36]as$item)$send($item);
-    $env=$http->environment();$yii=new yii\db\Connection(['dsn'=>'mysql:host='.$env['FMONITOR_DB_HOST'].';port='.$env['FMONITOR_DB_PORT'].';dbname='.$http->database,'username'=>$env['FMONITOR_DB_USER'],'password'=>$env['FMONITOR_DB_PASSWORD'],'charset'=>'utf8mb4']);$yii->open();
+    $env=$http->environment();$yii=new yii\db\Connection(['commandClass'=>AdmissionDisplayCommand::class,'dsn'=>'mysql:host='.$env['FMONITOR_DB_HOST'].';port='.$env['FMONITOR_DB_PORT'].';dbname='.$http->database,'username'=>$env['FMONITOR_DB_USER'],'password'=>$env['FMONITOR_DB_PASSWORD'],'charset'=>'utf8mb4']);$yii->open();
     $clock=static fn()=>(new DateTimeImmutable('now',new DateTimeZone('Europe/Moscow')))->modify('+1 day')->format(DATE_ATOM);$access=new MariaDbOtizSettlementV2Access($yii,$p);$builder=new OtizSettlementV2DraftBuilder($yii,$p,$p,$clock);$owner=new OtizSettlementV2($yii,$p,$clock,fn(int$o,string$phase)=>$access->admission($o),$p);
     $uuidCounter=30000;$uuid=static function()use(&$uuidCounter):string{return sprintf('dddddddd-dddd-4ddd-8ddd-%012d',$uuidCounter++);};
     $denied=static function(string$reason,callable$f):void{try{$f();throw new TestFailure('Expected '.$reason);}catch(DomainException$e){assertSameValue($reason,$e->getMessage(),'exact rejection');}};
     assertSameValue(0,(int)$db->query("SELECT COUNT(*) FROM {$p}fm2_otiz_admission_events")->fetch_column(),'fixture has no seeded external allow');
     $native=$access->admission(4512);
+    $compareDisplay=static function()use($access):void{
+        $display=$access->displayAdmissions([4512,999999,4512]);
+        assertSameValue(2,count($display),'deduplicate page objects');
+        foreach([4512,999999]as$id) assertSameValue($access->admission($id),$display[$id],'display matches locked proof '.$id);
+    };
+    $compareDisplay();
+    AdmissionDisplayCommand::$reads=0;
+    $many=$access->displayAdmissions(array_merge([4512],range(900001,900200)));
+    assertSameValue(201,count($many),'all three chunks represented');
+    assertSameValue($native,$many[4512],'native admission still included');
+    assertSameValue(true,AdmissionDisplayCommand::$reads<=16,'bounded queries for a real case and 200 missing cases');
     assertSameValue('allow',$native['decision'],'real original/application/checklist evidence supplies native admission without an external producer');
     assertSameValue('unknown',$access->admission(999999)['decision'],'missing case never allowed');
     $input=$builder->build(73,'2026-09-10');assertSameValue(9750000,array_sum(array_column($input['objects'][0]['entitlements'],'grossCents')),'independent 650000-ruble norm times 15 percent');
@@ -61,7 +81,7 @@ try {
     $send(38,[7001],'item_installers_changed');$resolved=$access->admission(4512);assertSameValue('allow',$resolved['decision'],'real corrective operation restores provable composition');assertSameValue(false,$native['sourceRevision']===$resolved['sourceRevision'],'append-only contradictory history permanently changes admission frontier');
     assertSameValue(1,(int)$db->query("SELECT COUNT(*) FROM {$p}fm2_checklist_operations WHERE client_operation_id='{$bad}'")->fetch_column(),'repair retains contradictory history');
     $denied('SNAPSHOT_REPLACEMENT_REQUIRED',fn()=>$owner->assertPaymentExportAllowed(73,$id));
-    $missing=$appendCorrection(null);assertSameValue('unknown',$access->admission(4512)['decision'],'missing active attribution fails closed');
+    $missing=$appendCorrection(null);$compareDisplay();assertSameValue('unknown',$access->admission(4512)['decision'],'missing active attribution fails closed');
     $denied('ADMISSION_UNKNOWN',fn()=>$owner->markPaid(73,$id,$accepted['revision'],'2026-09-10',$uuid()));
     $send(38,[7001],'item_installers_changed');$restored=$access->admission(4512);assertSameValue('allow',$restored['decision'],'new valid correction repairs active unknown while retaining old evidence');assertSameValue(false,$resolved['sourceRevision']===$restored['sourceRevision'],'unknown history also changes the frontier');
     $replacement=$owner->createReplacementDraft(73,$id,$accepted['revision'],$builder->buildReplacement(73,'2026-09-10',$id),'Обновлён подтверждённый состав',$uuid());$replacement=$owner->accept(73,$replacement['calculationId'],$replacement['revision'],$uuid());
@@ -71,7 +91,7 @@ try {
     };
     $postAdmission('blocked',403);assertSameValue(0,(int)$db->query("SELECT COUNT(*) FROM {$p}fm2_otiz_admission_events")->fetch_column(),'ungranted actor cannot publish admission');
     $db->query("INSERT INTO {$p}fm2_pilot_role_permissions(role_id,permission)VALUES(7,'composition_mismatch.produce')");
-    $postAdmission('blocked');assertSameValue('blocked',$access->admission(4512)['decision'],'external incident overrides valid native proof');$denied('COMPOSITION_MISMATCH',fn()=>$owner->markPaid(73,$replacement['calculationId'],$replacement['revision'],'2026-09-10',$uuid()));
+    $postAdmission('blocked');$compareDisplay();assertSameValue('blocked',$access->admission(4512)['decision'],'external incident overrides valid native proof');$denied('COMPOSITION_MISMATCH',fn()=>$owner->markPaid(73,$replacement['calculationId'],$replacement['revision'],'2026-09-10',$uuid()));
     $postAdmission('allow');$denied('SNAPSHOT_REPLACEMENT_REQUIRED',fn()=>$owner->assertPaymentExportAllowed(73,$replacement['calculationId']));
     $final=$owner->createReplacementDraft(73,$replacement['calculationId'],$replacement['revision'],$builder->buildReplacement(73,'2026-09-10',$replacement['calculationId']),'Урегулировано внешнее несоответствие',$uuid());$final=$owner->accept(73,$final['calculationId'],$final['revision'],$uuid());
     $paid=$owner->markPaid(73,$final['calculationId'],$final['revision'],'2026-09-10',$uuid());assertSameValue(13650000,$paid['paidCents'],'exact proven replacement is payable through unchanged owner');
@@ -90,7 +110,9 @@ try {
     assertSameValue('unknown',$proof->read(4512)['decision'],'stale claim revision');
     $db->prepare("UPDATE {$p}fm2_otiz_entitlement_claims SET source_revision=? WHERE active=1 AND source_id=?")->execute([$hash,$source]);
     assertSameValue('allow',$proof->read(4512)['decision'],'paid reconstructed item does not block the rest of the object');
+    assertSameValue($proof->read(4512),$proof->display([4512])[4512],'batch proof preserves exact installer hash and paid rights');
     $db->query("UPDATE {$p}fm2_otiz_payment_allocations SET amount_cents=amount_cents-1");
+    assertSameValue($proof->read(4512),$proof->display([4512])[4512],'batch proof sees incomplete payment');
     assertSameValue('unknown',$proof->read(4512)['decision'],'incomplete payment cannot prove the reconstructed attribution');
     echo "native_admission_001_test: OK\n";
 } finally {if($yii instanceof yii\db\Connection)$yii->close();if($fixture instanceof InspectionFixture)$fixture->close();}

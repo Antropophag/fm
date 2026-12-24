@@ -6,6 +6,33 @@ final class MariaDbOtizSettlementV2Access
 {
  public function __construct(private Connection$db,private string$p){}
  public function calculationForPayment(int$id):?int{$v=$this->db->createCommand("SELECT calculation_id FROM `{$this->p}fm2_otiz_payment_facts` WHERE id=:id",[':id'=>$id])->queryScalar();return$v===false?null:(int)$v;}
+ /** For rendering only. Commands always recheck admission under the settlement locks. */
+ public function displayAdmissions(array $objectIds): array
+ {
+    $ids = array_values(array_unique(array_map('intval', $objectIds)));
+    if (!$ids) return [];
+    return MariaDbOtizReadCapture::run($this->db, function (Connection $db) use ($ids): array {
+        $native = new MariaDbNativeOtizAdmission($db, $this->p);
+        $result = [];
+        foreach (array_chunk($ids, 100) as $chunk) {
+            $in = implode(',', $chunk);
+            foreach (['events'=>'generation DESC', 'inputs'=>'observed_at DESC,source_revision DESC'] as $table=>$order) {
+                $generation = $table === 'events' ? 'generation' : '0 AS generation';
+                $rows = $db->createCommand("SELECT object_id,$generation,decision,source_revision,incident_id,observed_at,reason_code
+                    FROM `{$this->p}fm2_otiz_admission_{$table}` WHERE object_id IN ($in) ORDER BY object_id,$order")->queryAll();
+                foreach ($rows as $v) {
+                    $result[$v['object_id']] ??= ['decision'=>(string)$v['decision'],'sourceRevision'=>(string)$v['source_revision'],
+                        'incidentId'=>$v['incident_id'],'observedAt'=>(string)$v['observed_at'],'generation'=>(int)$v['generation'],'reasonCode'=>$v['reason_code']];
+                }
+            }
+            $pending = array_diff($chunk, array_keys($result));
+            if (!$pending) continue;
+            $result += $native->display($pending);
+        }
+        return $result;
+    });
+ }
+
  public function admission(int$object):array
  {
   $tx=$this->db->getTransaction()===null?$this->db->beginTransaction():null;

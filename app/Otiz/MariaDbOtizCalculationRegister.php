@@ -14,8 +14,30 @@ final class MariaDbOtizCalculationRegister
   elseif($filter==='history')$where[]="c.status='cancelled' OR (c.status='accepted' AND ({$obligations}=0 OR {$activePaid}>={$obligations}))";
   if(preg_match('/^\d{4}$/D',$year)){$where[]='YEAR(c.report_date)=:year';$params[':year']=(int)$year;}
   $predicate='('.implode(') AND (',$where).')';$total=(int)$this->db->createCommand("SELECT COUNT(*) FROM `{$this->p}fm2_otiz_calculation_revisions` c WHERE {$predicate}",$params)->queryScalar();$pages=max(1,(int)ceil($total/$size));if($page<1||$page>$pages)throw new \DomainException('REGISTER_PAGE_NOT_FOUND');$offset=($page-1)*$size;
-  $rows=$this->db->createCommand("SELECT c.id,c.revision,c.status,c.report_date,c.actor_user_id,u.full_name author_name,c.projection_json,{$activePaid} paid_cents,{$obligations} obligation_cents,(SELECT e.payload_json FROM `{$this->p}fm2_otiz_v2_events` e WHERE e.calculation_id=c.id AND e.event_type IN('cancelled','replaced','draft_deleted') ORDER BY e.id DESC LIMIT 1) stop_payload FROM `{$this->p}fm2_otiz_calculation_revisions` c LEFT JOIN `{$this->p}fm2_pilot_users` u ON u.user_id=c.actor_user_id WHERE {$predicate} ORDER BY c.id DESC LIMIT {$size} OFFSET {$offset}",$params)->queryAll();
+  $rows=$this->db->createCommand("SELECT c.id,c.revision,c.status,c.report_date,c.actor_user_id,u.full_name author_name,c.projection_json,{$activePaid} paid_cents,{$obligations} obligation_cents,(SELECT e.payload_json FROM `{$this->p}fm2_otiz_v2_events` e WHERE e.calculation_id=c.id AND e.event_type IN('cancelled','replaced','draft_deleted') ORDER BY e.id DESC LIMIT 1) stop_payload FROM (SELECT c.id FROM `{$this->p}fm2_otiz_calculation_revisions` c WHERE {$predicate} ORDER BY c.id DESC LIMIT {$size} OFFSET {$offset}) page_ids JOIN `{$this->p}fm2_otiz_calculation_revisions` c ON c.id=page_ids.id LEFT JOIN `{$this->p}fm2_pilot_users` u ON u.user_id=c.actor_user_id ORDER BY c.id DESC",$params)->queryAll();
   foreach($rows as&$row){$row['actor_user_id']=(int)$row['actor_user_id'];$row['stop_reason']=null;if(is_string($row['stop_payload'])&&json_validate($row['stop_payload'])){$payload=json_decode($row['stop_payload'],true);$row['stop_reason']=$payload['reason']??null;}}unset($row);
+  // Keep the list payload small; a single calculation can contain megabytes of evidence.
+  $ids = [];
+  foreach ($rows as &$row) {
+      $projection = json_decode($row['projection_json'], true);
+      unset($row['projection_json']);
+      $objects = $projection['objects'] ?? null;
+      $compact = [];
+      if (is_array($objects) && array_is_list($objects)) {
+          foreach ($objects as $object) {
+              $id = $object['objectId'] ?? null;
+              $compact[] = ['objectId'=>$id];
+              if (!is_int($id) || $id < 1) break;
+              $ids[$id] = $id;
+          }
+      }
+      $row['projection'] = ['objects'=>$compact, 'totalCents'=>$projection['totalCents'] ?? 0,
+          'blockingReason'=>$projection['blockingReason'] ?? null];
+      unset($objects, $projection);
+  }
+  unset($row);
+  $decisions = (new MariaDbOtizSettlementV2Access($this->db, $this->p))->displayAdmissions($ids);
+  $rows = OtizRegisterAdmission::decorate($rows, static fn(int $id): array => $decisions[$id]);
   return compact('rows','page','pages','total')+['pageSize'=>$size];
  }
 }

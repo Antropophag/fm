@@ -16,7 +16,7 @@ final class MariaDbNativeOtizAdmission
         $owned = $this->db->getTransaction() === null;
         $tx = $owned ? $this->db->beginTransaction() : null;
         try {
-            $result = $this->readLocked($objectId);
+            $result = $this->evaluate($objectId);
             if ($tx !== null) $tx->commit();
             return $result;
         } catch (\Throwable) {
@@ -25,15 +25,38 @@ final class MariaDbNativeOtizAdmission
         }
     }
 
-    private function readLocked(int $objectId): array
+    /** @internal Called only in the display snapshot, never to authorize a command. */
+    public function display(array $objectIds): array
     {
-        $cases = $this->db->createCommand("SELECT id,process_state FROM `{$this->prefix}fm2_installation_cases` WHERE legacy_installation_object_id=:o AND process_state IN('working','completed') FOR UPDATE", [':o'=>$objectId])->queryAll();
+        $batch = new MariaDbOtizDisplayEvidence($this->db, $this->prefix, $objectIds);
+        $historical = [];
+        foreach ($batch->cases as $id=>$cases) {
+            foreach ($cases as $case) {
+                $rows = $batch->installers[$case['id']] ?? [];
+                if (in_array('payroll_historical_reconstruction', array_column($rows, 'assignment_source'), true)) $historical[] = $id;
+            }
+        }
+        $paid = $historical ? $this->paidWork($historical) : [];
+        $results = [];
+        foreach ($objectIds as $id) {
+            try {
+                $results[$id] = $this->evaluate($id, $batch, $paid[$id] ?? []);
+            } catch (\Throwable) {
+                $results[$id] = $this->unknown('NATIVE_EVIDENCE_UNPROVEN');
+            }
+        }
+        return $results;
+    }
+
+    private function evaluate(int $objectId, ?MariaDbOtizDisplayEvidence $batch = null, array $paid = []): array
+    {
+        $cases = $batch ? ($batch->cases[$objectId] ?? []) : $this->db->createCommand("SELECT id,process_state FROM `{$this->prefix}fm2_installation_cases` WHERE legacy_installation_object_id=:o AND process_state IN('working','completed') FOR UPDATE", [':o'=>$objectId])->queryAll();
         if (count($cases) !== 1) return $this->unknown('NATIVE_CASE_UNPROVEN');
         $caseId = (int)$cases[0]['id'];
-        $revision = $this->db->createCommand("SELECT revision_no,updated_at FROM `{$this->prefix}fm2_checklist_revisions` WHERE installation_case_id=:c FOR UPDATE", [':c'=>$caseId])->queryOne();
+        $revision = $batch ? ($batch->revisions[$caseId] ?? false) : $this->db->createCommand("SELECT revision_no,updated_at FROM `{$this->prefix}fm2_checklist_revisions` WHERE installation_case_id=:c FOR UPDATE", [':c'=>$caseId])->queryOne();
         if ($revision === false) return $this->unknown('NATIVE_CHECKLIST_UNPROVEN');
 
-        $templateRows = $this->db->createCommand("SELECT a.template_snapshot_id,a.template_snapshot_version,a.template_content_sha256,a.effective_at,t.snapshot_version,t.content_sha256,t.payload_json FROM `{$this->prefix}fm2_checklist_template_associations` a JOIN `{$this->prefix}fm2_checklist_template_snapshots` t ON t.id=a.template_snapshot_id WHERE a.subject_kind='operational_case' AND a.subject_id=:c FOR UPDATE", [':c'=>(string)$caseId])->queryAll();
+        $templateRows = $batch ? ($batch->templates[$caseId] ?? []) : $this->db->createCommand("SELECT a.template_snapshot_id,a.template_snapshot_version,a.template_content_sha256,a.effective_at,t.snapshot_version,t.content_sha256,t.payload_json FROM `{$this->prefix}fm2_checklist_template_associations` a JOIN `{$this->prefix}fm2_checklist_template_snapshots` t ON t.id=a.template_snapshot_id WHERE a.subject_kind='operational_case' AND a.subject_id=:c FOR UPDATE", [':c'=>(string)$caseId])->queryAll();
         if (count($templateRows) !== 1) return $this->unknown('NATIVE_TEMPLATE_UNPROVEN');
         $template = $templateRows[0];
         if ((string)$template['template_snapshot_version'] !== (string)$template['snapshot_version'] || !hash_equals((string)$template['template_content_sha256'], (string)$template['content_sha256']) || !hash_equals((string)$template['content_sha256'], hash('sha256', (string)$template['payload_json']))) return $this->unknown('NATIVE_TEMPLATE_UNPROVEN');
@@ -42,28 +65,33 @@ final class MariaDbNativeOtizAdmission
         foreach($templatePayload['sections']??[]as$section)foreach($section['items']??[]as$item)$defined[(int)$item['id']]=(int)($item['weight']??0)*100;
         if($defined===[])return $this->unknown('NATIVE_TEMPLATE_UNPROVEN');
 
-        $applications = $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_assignment_order_applications` WHERE installation_case_id=:c AND object_id=:o ORDER BY application_sequence FOR UPDATE", [':c'=>$caseId,':o'=>$objectId])->queryAll();
+        $applications = $batch ? ($batch->applications[$caseId][$objectId] ?? []) : $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_assignment_order_applications` WHERE installation_case_id=:c AND object_id=:o ORDER BY application_sequence FOR UPDATE", [':c'=>$caseId,':o'=>$objectId])->queryAll();
         if ($applications === []) return $this->unknown('NATIVE_COMPOSITION_UNPROVEN');
         $validated = [];
         foreach ($applications as $application) {
             $selected = json_decode((string)$application['selected_snapshot_json'], true, 512, JSON_THROW_ON_ERROR);
             if (!is_array($selected) || array_keys($selected) !== ['selectedInstallers','selectedEngineer']) return $this->unknown('NATIVE_COMPOSITION_UNPROVEN');
             YiiObjectCardApplicationIntegrity::validateComposition($application, $selected);
-            if (!$this->originalValid($application)) return $this->unknown('NATIVE_ORIGINAL_UNPROVEN');
+            if (!$this->originalValid($application, $batch)) return $this->unknown('NATIVE_ORIGINAL_UNPROVEN');
             $roster = array_map(static fn(array $i): string => (string)(int)$i['tabId'], $selected['selectedInstallers']);
             sort($roster, SORT_STRING);
             $validated[] = ['at'=>$this->instant((string)$application['applied_at_utc']), 'row'=>$application, 'roster'=>$roster];
         }
 
-        $operations = $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_checklist_operations` WHERE installation_case_id=:c AND NOT (actor_user_id=0 AND device_installation_id=:importDevice) AND operation_type IN('item_completed','item_installers_changed','completion_retracted') ORDER BY accepted_revision,id FOR UPDATE", [':c'=>$caseId, ':importDevice'=>\FMonitor2\InspectionEvidence\MariaDbLegacyChecklistSync::DEVICE_ID])->queryAll();
+        $operations = $batch ? ($batch->operations[$caseId] ?? []) : $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_checklist_operations` WHERE installation_case_id=:c AND NOT (actor_user_id=0 AND device_installation_id=:importDevice) AND operation_type IN('item_completed','item_installers_changed','completion_retracted') ORDER BY accepted_revision,id FOR UPDATE", [':c'=>$caseId, ':importDevice'=>\FMonitor2\InspectionEvidence\MariaDbLegacyChecklistSync::DEVICE_ID])->queryAll();
         if ($operations === []) return $this->unknown('NATIVE_WORK_UNPROVEN');
-        $ids = array_column($operations, 'client_operation_id');
-        $params=[];$marks=[];foreach($ids as$i=>$id){$key=':i'.$i;$marks[]=$key;$params[$key]=$id;}
-        $installerRows = $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_checklist_operation_installers` WHERE client_operation_id IN(".implode(',',$marks).") ORDER BY BINARY client_operation_id,installer_tab_id FOR UPDATE", $params)->queryAll();
+        if ($batch) {
+            $installerRows = $batch->installers[$caseId] ?? [];
+        } else {
+            $ids = array_column($operations, 'client_operation_id');
+            $params=[];$marks=[];foreach($ids as$i=>$id){$key=':i'.$i;$marks[]=$key;$params[$key]=$id;}
+            $installerRows = $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_checklist_operation_installers` WHERE client_operation_id IN(".implode(',',$marks).") ORDER BY BINARY client_operation_id,installer_tab_id FOR UPDATE", $params)->queryAll();
+        }
         $installers=[];foreach($installerRows as$row)$installers[(string)$row['client_operation_id']][]=$row;
 
-        $paid = in_array('payroll_historical_reconstruction', array_column($installerRows, 'assignment_source'), true)
-            ? $this->paidWork($objectId) : [];
+        if (!$batch && in_array('payroll_historical_reconstruction', array_column($installerRows, 'assignment_source'), true)) {
+            $paid = $this->paidWork([$objectId])[$objectId] ?? [];
+        }
         $active=[];$anomalies=[];$observed=$this->instant((string)$validated[array_key_last($validated)]['row']['applied_at_utc']);
         $previousRevision=0;
         foreach ($operations as $operation) {
@@ -84,17 +112,18 @@ final class MariaDbNativeOtizAdmission
         return ['decision'=>$decision,'sourceRevision'=>hash('sha256',json_encode($authority,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)),'incidentId'=>null,'observedAt'=>$observed,'generation'=>0,'reasonCode'=>$reason];
     }
 
-    private function originalValid(array $application): bool
+    private function originalValid(array $application, ?MariaDbOtizDisplayEvidence $batch): bool
     {
-        $row=$this->db->createCommand("SELECT r.root_original_id,r.composition_identity,r.composition_sha256,v.revision_number FROM `{$this->prefix}fm2_assignment_order_original_roots` r JOIN `{$this->prefix}fm2_assignment_order_original_revisions` v ON v.root_original_id=r.root_original_id AND v.revision_id=:revision WHERE r.installation_case_id=:c AND r.assignment_order_id=:o FOR UPDATE",[':revision'=>$application['original_revision_id'],':c'=>$application['installation_case_id'],':o'=>$application['assignment_order_id']])->queryOne();
+        $row=$batch ? ($batch->originals[$application['application_id']] ?? false) : $this->db->createCommand("SELECT r.root_original_id,r.composition_identity,r.composition_sha256,v.revision_number FROM `{$this->prefix}fm2_assignment_order_original_roots` r JOIN `{$this->prefix}fm2_assignment_order_original_revisions` v ON v.root_original_id=r.root_original_id AND v.revision_id=:revision WHERE r.installation_case_id=:c AND r.assignment_order_id=:o FOR UPDATE",[':revision'=>$application['original_revision_id'],':c'=>$application['installation_case_id'],':o'=>$application['assignment_order_id']])->queryOne();
         return $row!==false&&(string)$row['composition_identity']===(string)$application['composition_identity']&&hash_equals((string)$row['composition_sha256'],(string)$application['composition_sha256'])&&(int)$row['revision_number']===(int)$application['original_revision_number'];
     }
 
     /** Only closed rights with a matching frontier and actual, unreversed payments. */
-    private function paidWork(int $objectId): array
+    private function paidWork(array $objectIds): array
     {
         $p = $this->prefix;
-        $rows = $this->db->createCommand("SELECT c.source_id,c.source_revision,b.tab_number
+        $in = implode(',', array_map('intval', $objectIds));
+        $rows = $this->db->createCommand("SELECT c.object_id,c.source_id,c.source_revision,b.tab_number
             FROM `{$p}fm2_otiz_entitlement_claims` c
             JOIN `{$p}fm2_otiz_calculation_revisions` r ON r.id=c.calculation_id AND r.status='accepted'
             JOIN `{$p}fm2_otiz_entitlement_frontiers` f ON f.right_key=CONCAT(c.object_id,'|checklist|',c.source_id,'|progress') AND f.claimed_cents=c.gross_cents
@@ -102,12 +131,12 @@ final class MariaDbNativeOtizAdmission
             JOIN `{$p}fm2_otiz_payment_allocations` a ON a.obligation_id=b.id
             JOIN `{$p}fm2_otiz_payment_facts` pay ON pay.id=a.payment_id AND pay.calculation_id=c.calculation_id
             LEFT JOIN `{$p}fm2_otiz_payment_reversals` reversal ON reversal.payment_id=pay.id
-            WHERE c.object_id=:object AND c.active=1 AND c.source_kind='checklist' AND c.entitlement_kind='progress'
+            WHERE c.object_id IN ($in) AND c.active=1 AND c.source_kind='checklist' AND c.entitlement_kind='progress'
               AND c.gross_cents>0 AND b.amount_cents>0 AND reversal.id IS NULL
-            GROUP BY c.id,c.source_id,c.source_revision,b.id,b.tab_number,b.amount_cents
-            HAVING SUM(a.amount_cents)=b.amount_cents", [':object'=>$objectId])->queryAll();
+            GROUP BY c.object_id,c.id,c.source_id,c.source_revision,b.id,b.tab_number,b.amount_cents
+            HAVING SUM(a.amount_cents)=b.amount_cents")->queryAll();
         $paid = [];
-        foreach ($rows as $row) $paid[$row['source_id']][$row['source_revision']][$row['tab_number']] = true;
+        foreach ($rows as $row) $paid[$row['object_id']][$row['source_id']][$row['source_revision']][$row['tab_number']] = true;
         return $paid;
     }
 
