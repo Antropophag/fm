@@ -186,6 +186,7 @@ env_init(){
 allowed(){
   case "$1" in
     FMONITOR_PASSWORD_RECOVERY_KEY|FMONITOR_PASSWORD_RECOVERY_KEY_ID) return 0;;
+    FMONITOR_OTIZ_DISPLAY_ENABLED|FMONITOR_OTIZ_DISPLAY_KEY) return 0;;
     COMPOSE_PROJECT_NAME|FMONITOR_IMAGE_MODE|FMONITOR_RUNTIME_IMAGE|FMONITOR_APPLICATION_IMAGE_ID|FMONITOR_DATABASE_IMAGE|FMONITOR_DATABASE_IMAGE_ID|FMONITOR_APPLICATION_PLATFORM|FMONITOR_DATABASE_PLATFORM|FMONITOR_IMAGE_ARCHIVE|FMONITOR_IMAGE_ARCHIVE_SHA256|FMONITOR_SOURCE_REVISION|FMONITOR_HTTP_PORT|FMONITOR_DB_NAME|FMONITOR_DB_USER|FMONITOR_DB_PASSWORD|FMONITOR_MIGRATION_DB_USER|FMONITOR_MIGRATION_DB_PASSWORD|FMONITOR_PROCESS_TABLE_PREFIX|FMONITOR_LEGACY_TABLE_PREFIX|FMONITOR_SESSION_INSTANCE|FMONITOR_YII_COOKIE_VALIDATION_KEY|FMONITOR_YII_IDENTITY_KEY|FMONITOR_TRUSTED_REQUEST_HOST|FMONITOR_TRUSTED_REQUEST_SCHEME|FMONITOR_RUNTIME_ENV|FMONITOR_PUBLIC_BASE_URL|FMONITOR_ALLOW_HTTP|FMONITOR_INITIAL_OWNER_EMAIL|FMONITOR_BOOTSTRAP_SUPERADMIN_PASSWORD|FMONITOR_JOBS_ENABLED|FMONITOR_DEPLOY_STATE_DIR|FMONITOR_BACKUP_ROOT|FMONITOR_BITRIX_WEBHOOK_URL|FMONITOR_BITRIX_ORDER_DOCUMENT_WEBHOOK_URL|FMONITOR_BITRIX_ORDER_DOCUMENT_ROOT_ID|FMONITOR_BITRIX_DEPARTMENT_IDS_JSON|FMONITOR_ERP_HOST|FMONITOR_ERP_DATABASE|FMONITOR_ERP_USER|FMONITOR_ERP_PASSWORD|FMONITOR_ERP_EQUIPMENT_FACTS_HMAC_KEY|FMONITOR_ERP_EQUIPMENT_FACTS_TIMEOUT_SECONDS|FMONITOR_ERP_EQUIPMENT_FACTS_MAX_ROWS|FMONITOR_ERP_EQUIPMENT_FACTS_CHUNK_SIZE|FMONITOR_SMTP_HOST|FMONITOR_SMTP_PORT|FMONITOR_SMTP_ENCRYPTION|FMONITOR_SMTP_USERNAME|FMONITOR_SMTP_PASSWORD|FMONITOR_SMTP_FROM_ADDRESS|FMONITOR_SMTP_FROM_NAME|FMONITOR_SMTP_TIMEOUT_SECONDS|FMONITOR_SMTP_VERIFY_PEER) return 0;;
     *) return 1;;
   esac
@@ -274,6 +275,13 @@ validate(){
   [[ ${FMONITOR_PROCESS_TABLE_PREFIX} =~ ^[A-Za-z0-9_]{0,25}$ && ${FMONITOR_LEGACY_TABLE_PREFIX} =~ ^[A-Za-z0-9_]{0,25}$ ]] || fail FMONITOR_PROCESS_TABLE_PREFIX
   [[ ${FMONITOR_RUNTIME_ENV} == production ]] || fail FMONITOR_RUNTIME_ENV
   [[ ${FMONITOR_JOBS_ENABLED} =~ ^(true|false)$ ]] || fail FMONITOR_JOBS_ENABLED
+  case ${FMONITOR_OTIZ_DISPLAY_ENABLED-false} in
+    true)
+      [[ $FMONITOR_JOBS_ENABLED == true ]] || fail FMONITOR_JOBS_ENABLED
+      [[ ${FMONITOR_OTIZ_DISPLAY_KEY:-} =~ ^[0-9a-fA-F]{64}$ ]] || fail FMONITOR_OTIZ_DISPLAY_KEY;;
+    false) [[ -z ${FMONITOR_OTIZ_DISPLAY_KEY:-} ]] || fail FMONITOR_OTIZ_DISPLAY_KEY;;
+    *) fail FMONITOR_OTIZ_DISPLAY_ENABLED;;
+  esac
   [[ ${FMONITOR_ALLOW_HTTP} =~ ^(true|false)$ ]] || fail FMONITOR_ALLOW_HTTP
   [[ ${FMONITOR_DB_USER} != root && ${FMONITOR_DB_USER} != "${FMONITOR_MIGRATION_DB_USER}" ]] || fail FMONITOR_DB_USER
   [[ ${FMONITOR_DB_NAME} =~ ^[A-Za-z0-9_]+$ && ${FMONITOR_DB_USER} =~ ^[A-Za-z0-9_]+$ && ${FMONITOR_MIGRATION_DB_USER} =~ ^[A-Za-z0-9_]+$ ]] || fail FMONITOR_DB_NAME
@@ -596,6 +604,55 @@ else
   do_backup(){ fail recovery; }; update_cmd(){ fail recovery; }; restore_cmd(){ fail recovery; }; release_cmd(){ fail recovery; }
 fi
 
+# Only the explicit operator action provisions a key. Never send it through CI variables or argv.
+otiz_display_config(){
+  local backup
+  backup=$(mktemp "$FMONITOR_DEPLOY_STATE_DIR/before-otiz-display.XXXXXXXX")
+  cp "$ENV_FILE" "$backup"
+  regular_private "$backup" && cmp -s "$backup" "$(installed_env_path)" || fail installation
+  FMONITOR_OTIZ_DISPLAY_ENABLED=true
+  FMONITOR_OTIZ_DISPLAY_KEY=$(random_hex)
+  [[ $FMONITOR_OTIZ_DISPLAY_KEY =~ ^[0-9a-f]{64}$ ]] || fail FMONITOR_OTIZ_DISPLAY_KEY
+  (
+    umask 077
+    candidate=$(mktemp "$FMONITOR_DEPLOY_STATE_DIR/otiz-candidate.XXXXXXXX")
+    trap 'rm -f -- "$candidate"' EXIT
+    awk '!/^FMONITOR_OTIZ_DISPLAY_(KEY|ENABLED)=/' "$backup" > "$candidate"
+    printf 'FMONITOR_OTIZ_DISPLAY_ENABLED=true\nFMONITOR_OTIZ_DISPLAY_KEY=%s\n' "$FMONITOR_OTIZ_DISPLAY_KEY" >> "$candidate"
+    bash "$ROOT/deploy/production/manage" check-config --env-file "$candidate"
+    staging=$(mktemp "$ENV_FILE.otiz.XXXXXXXX")
+    trap 'rm -f -- "$candidate" "$staging"' EXIT
+    cp "$candidate" "$staging"
+    regular_private "$ENV_FILE" && cmp -s "$ENV_FILE" "$backup" || fail ENV_FILE
+    mv -f -- "$staging" "$ENV_FILE"
+  )
+  export FMONITOR_OTIZ_DISPLAY_ENABLED FMONITOR_OTIZ_DISPLAY_KEY
+}
+
+enable_otiz_display(){
+  set +x
+  [[ ${EXPECTED_SOURCE:-} =~ ^[0-9a-f]{40}$ && $EXPECTED_SOURCE == "$FMONITOR_SOURCE_REVISION" ]] || fail revision
+  [[ $FMONITOR_JOBS_ENABLED == true ]] || fail FMONITOR_JOBS_ENABLED
+  [[ $ENV_FILE == .env && $PWD == "$ROOT" && -O $ENV_FILE ]] || fail ENV_FILE
+  declare -F update_locked >/dev/null || fail recovery
+  lock; prereq; installed; installed_image
+  if [[ ${FMONITOR_OTIZ_DISPLAY_ENABLED:-false} == true ]]; then note 'OTIZ_DISPLAY_ALREADY_ENABLED'; return; fi
+  # Keep the outer lock until recovery finishes. Only undo our own edit if the
+  # installed receipt has not advanced; after that, resume-update owns recovery.
+  (
+    receipt_path=$FMONITOR_DEPLOY_STATE_DIR/installed
+    previous_receipt=$(sha256sum "$receipt_path")
+    otiz_display_config
+    candidate_sum=$(sha256sum "$ENV_FILE")
+    trap 'if [[ $(sha256sum "$receipt_path") == "$previous_receipt" && $(sha256sum "$ENV_FILE") == "$candidate_sum" ]]; then
+      restore_tmp=$(mktemp "$ENV_FILE.otiz.XXXXXXXX")
+      cp "$(installed_env_path)" "$restore_tmp" && mv -f -- "$restore_tmp" "$ENV_FILE"
+    fi' EXIT
+    update_locked
+    trap - EXIT
+  )
+}
+
 main(){
   parse_args "$@"
   [[ $VERB == env-init ]] && { env_init; return; }
@@ -613,6 +670,7 @@ main(){
   public_route_config
   case $VERB in
     public-check) public_check;;
+    enable-otiz-display) enable_otiz_display;;
     hybrid-enable) hybrid_enable;; rollback) hybrid_rollback;; nightly-backup) nightly_backup;;
     deploy) deploy;; status) status_cmd;; logs) hybrid_load; installed; installed_image; dc logs --follow;; stop) stop_cmd;; start) start_cmd;; backup) do_backup;; update) update_cmd;; resume-update) resume_update_cmd;; restore) restore_cmd;; release) release_cmd;; *) fail verb;;
   esac

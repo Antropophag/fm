@@ -9,12 +9,12 @@ use yii\db\Connection;
 final class MariaDbOtizDisplayEvidence
 {
     public array $cases = [], $revisions = [], $templates = [], $applications = [],
-        $originals = [], $operations = [], $installers = [];
+        $originals = [], $operations = [], $installers = [], $historicalCases = [];
 
-    public function __construct(Connection $db, string $prefix, array $objects)
+    public function __construct(private readonly Connection $db, private readonly string $prefix, array $objects)
     {
         $in = implode(',', array_map('intval', $objects));
-        $cases = $db->createCommand("SELECT id,legacy_installation_object_id FROM `{$prefix}fm2_installation_cases`
+        $cases = $db->createCommand("SELECT id,legacy_installation_object_id,process_state FROM `{$prefix}fm2_installation_cases`
             WHERE legacy_installation_object_id IN ($in) AND process_state IN ('working','completed')")->queryAll();
         foreach ($cases as $row) $this->cases[$row['legacy_installation_object_id']][] = $row;
         if (!$cases) return;
@@ -24,11 +24,25 @@ final class MariaDbOtizDisplayEvidence
             $this->revisions[$row['installation_case_id']] = $row;
         }
         $subjects = "'" . str_replace(',', "','", $ids) . "'";
-        foreach ($db->createCommand("SELECT a.subject_id,a.template_snapshot_id,a.template_snapshot_version,
-            a.template_content_sha256,a.effective_at,t.snapshot_version,t.content_sha256,t.payload_json
-            FROM `{$prefix}fm2_checklist_template_associations` a JOIN `{$prefix}fm2_checklist_template_snapshots` t ON t.id=a.template_snapshot_id
-            WHERE a.subject_kind='operational_case' AND a.subject_id IN ($subjects)")->queryAll() as $row) {
-            $this->templates[$row['subject_id']][] = $row;
+        $links = $db->createCommand("SELECT subject_id,template_snapshot_id,template_snapshot_version,template_content_sha256,effective_at
+            FROM `{$prefix}fm2_checklist_template_associations`
+            WHERE subject_kind='operational_case' AND subject_id IN ($subjects)")->queryAll();
+        if (!$links) return;
+        // Transfer each snapshot once, without trusting the digest claimed by a link.
+        $snapshotIds = array_unique(array_column($links, 'template_snapshot_id'));
+        $marks = implode(',', array_fill(0, count($snapshotIds), '?'));
+        $payloads = $snapshots = [];
+        foreach ($db->createCommand("SELECT id,snapshot_version,content_sha256,payload_json
+            FROM `{$prefix}fm2_checklist_template_snapshots` WHERE id IN ($marks)",
+            array_combine(range(1, count($snapshotIds)), $snapshotIds))->queryAll() as $row) {
+            $payload = (string)$row['payload_json'];
+            unset($row['payload_json']);
+            $row['template'] = $payloads[$payload] ??= new OtizAdmissionTemplate($payload);
+            $snapshots[$row['id']] = $row;
+        }
+        foreach ($links as $link) {
+            $snapshot = $snapshots[$link['template_snapshot_id']] ?? null;
+            if ($snapshot !== null) $this->templates[$link['subject_id']][] = $link + $snapshot;
         }
         foreach ($db->createCommand("SELECT * FROM `{$prefix}fm2_assignment_order_applications`
             WHERE installation_case_id IN ($ids) ORDER BY installation_case_id,application_sequence")->queryAll() as $row) {
@@ -41,8 +55,23 @@ final class MariaDbOtizDisplayEvidence
             WHERE a.installation_case_id IN ($ids)")->queryAll() as $row) {
             $this->originals[$row['application_id']] = $row;
         }
-        $where = "o.installation_case_id IN ($ids) AND NOT (o.actor_user_id=0 AND o.device_installation_id=:device)
+    }
+
+    /** Both the evaluator and the live digest must include exactly the same operations. */
+    public static function operationFilter(array $caseIds): string
+    {
+        $ids = implode(',', array_map('intval', $caseIds));
+        return "o.installation_case_id IN ($ids) AND NOT (o.actor_user_id=0 AND o.device_installation_id=:device)
             AND o.operation_type IN ('item_completed','item_installers_changed','completion_retracted')";
+    }
+
+    /** Read only cases which passed the lightweight checks, on the same connection. */
+    public function loadHistory(array $caseIds): void
+    {
+        if (!$caseIds) return;
+        $db = $this->db;
+        $prefix = $this->prefix;
+        $where = self::operationFilter($caseIds);
         $params = [':device'=>MariaDbLegacyChecklistSync::DEVICE_ID];
         foreach ($db->createCommand("SELECT o.installation_case_id,o.accepted_revision,o.client_operation_id,
             o.item_id,o.operation_type,o.payload_json,o.server_received_at,o.template_snapshot_id,
@@ -62,7 +91,7 @@ final class MariaDbOtizDisplayEvidence
                 $historical[$row['client_operation_id']] = $case;
             } else {
                 unset($row['evidence_case']);
-                $this->installers[$case][] = $row;
+                $this->installers[$case][$row['client_operation_id']][] = $row;
             }
         }
         // Only historical work hashes the original installer row (including column
@@ -73,7 +102,9 @@ final class MariaDbOtizDisplayEvidence
                 WHERE client_operation_id IN ($marks) AND assignment_source='payroll_historical_reconstruction'",
                 array_combine(range(1,count($operations)),array_keys($operations)))->queryAll();
             foreach ($rows as $row) {
-                $this->installers[$operations[$row['client_operation_id']]][] = $row;
+                $case = $operations[$row['client_operation_id']];
+                $this->historicalCases[$case] = true;
+                $this->installers[$case][$row['client_operation_id']][] = $row;
             }
         }
     }

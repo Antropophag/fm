@@ -506,6 +506,7 @@ unit	python3	tests/Deployment/production_make_env_001_test.py	unit
 unit	python3	tests/Deployment/production_make_lifecycle_001_test.py	unit
 unit	python3	tests/Deployment/production_make_quickstart_001_test.py	unit
 unit	python3	tests/Deployment/production_optional_smtp_001_test.py	unit
+unit	python3	tests/Deployment/production_otiz_display_001_test.py	unit
 unit	python3	tests/Deployment/production_portainer_access_001_test.py	unit
 unit	python3	tests/Deployment/production_project_lock_001_test.py	unit
 unit	python3	tests/Deployment/production_resume_update_001_test.py	unit
@@ -654,6 +655,7 @@ unit	php	tests/InstallationProcess/terminology_object_001_test.php	unit
 unit	php	tests/InstallationProcess/workforce_worker_cli_manual_pilot_test.php	integration
 unit	php	tests/Jobs/erp_factory_number_dictionary_configuration_001_test.php	unit
 unit	php	tests/Jobs/optional_smtp_001_test.php	unit
+unit	php	tests/Jobs/otiz_display_scheduler_001_test.php	unit
 unit	php	tests/Jobs/weekly_fkr_report_delivery_001_test.php	integration
 unit	php	tests/Jobs/weekly_fkr_unknown_delivery_001_test.php	integration
 unit	php	tests/Otiz/contractual_replacement_period_001_test.php	unit

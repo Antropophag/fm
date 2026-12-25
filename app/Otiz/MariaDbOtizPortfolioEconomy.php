@@ -36,7 +36,7 @@ class MariaDbOtizPortfolioEconomy
  private function reserves(array$ids):array
  {
   if($ids===[])return[];
-  $wanted=array_fill_keys(array_values(array_unique(array_map('intval',$ids))),true);
+  $wanted=array_fill_keys($ids,true);
   // Both maps are additive. Ordering by id makes MariaDB scan deleted draft blobs
   // in primary-key order instead of reading accepted rows via status_report.
   $rows=$this->db->createCommand("SELECT id,
@@ -64,9 +64,34 @@ class MariaDbOtizPortfolioEconomy
   $out=[];foreach($sources as$source){$object=$source['objectId'];$out[$object]??=['savedReservedCents'=>0,'reservedCents'=>0];$out[$object]['savedReservedCents']+=$source['saved'];$out[$object]['reservedCents']+=max(0,$source['saved']-($consumed[$source['key']]??0));}
   return$out;
  }
- private function summary(array$ids,?array$reserves=null):array{if($ids===[])return['fundCents'=>0,'fundIncomplete'=>false,'approvedCents'=>0,'paidCents'=>0,'payableCents'=>0,'savedReservedCents'=>0,'reservedCents'=>0];$in=implode(',',array_map('intval',$ids));[$fund,$incomplete]=$this->fundSummary($in,count($ids),$reserves!==null);$approved=(int)$this->db->createCommand("SELECT COALESCE(SUM(o.amount_cents),0) FROM `{$this->prefix}fm2_otiz_recipient_obligations` o JOIN `{$this->prefix}fm2_otiz_calculation_revisions` c ON c.id=o.calculation_id WHERE c.status='accepted' AND o.object_id IN({$in})")->queryScalar();$paid=(int)$this->db->createCommand("SELECT COALESCE(SUM(a.amount_cents),0) FROM `{$this->prefix}fm2_otiz_payment_allocations` a JOIN `{$this->prefix}fm2_otiz_recipient_obligations` o ON o.id=a.obligation_id JOIN `{$this->prefix}fm2_otiz_payment_facts` p ON p.id=a.payment_id WHERE o.object_id IN({$in}) AND NOT EXISTS(SELECT 1 FROM `{$this->prefix}fm2_otiz_payment_reversals` r WHERE r.payment_id=p.id)")->queryScalar();$reserves??=$this->reserves($ids);return['fundCents'=>$fund,'fundIncomplete'=>$incomplete,'approvedCents'=>$approved,'paidCents'=>$paid,'payableCents'=>max(0,$approved-$paid),'savedReservedCents'=>array_sum(array_column($reserves,'savedReservedCents')),'reservedCents'=>array_sum(array_column($reserves,'reservedCents'))];}
+ /** Reuse the exact catalogue membership, including holes, across all three sums.
+  * Both callers pass integer IDs. Bound the number of OR terms for sparse searches. */
+ private function membership(array $ids): \Closure
+ {
+    if (count($ids) >= 100) {
+        sort($ids, SORT_NUMERIC);
+        $runs = [];
+        $first = $last = $ids[0];
+        foreach ($ids as $id) {
+            if ($id === $last) continue;
+            if ($id !== $last + 1) {
+                $runs[] = "BETWEEN $first AND $last";
+                if (count($runs) >= 32) break;
+                $first = $id;
+            }
+            $last = $id;
+        }
+        if (count($runs) < 32) {
+            $runs[] = "BETWEEN $first AND $last";
+            return static fn(string $column): string => $column.' '.implode(" OR $column ", $runs);
+        }
+    }
+    $list = implode(',', $ids);
+    return static fn(string $column): string => "$column IN ($list)";
+ }
+ private function summary(array$ids,?array$reserves=null):array{if($ids===[])return['fundCents'=>0,'fundIncomplete'=>false,'approvedCents'=>0,'paidCents'=>0,'payableCents'=>0,'savedReservedCents'=>0,'reservedCents'=>0];$membership=$this->membership($ids);$obligations=$membership('o.object_id');[$fund,$incomplete]=$this->fundSummary($membership('d.object_id'),count($ids),$reserves!==null);$approved=(int)$this->db->createCommand("SELECT COALESCE(SUM(o.amount_cents),0) FROM `{$this->prefix}fm2_otiz_recipient_obligations` o JOIN `{$this->prefix}fm2_otiz_calculation_revisions` c ON c.id=o.calculation_id WHERE c.status='accepted' AND ($obligations)")->queryScalar();$paid=(int)$this->db->createCommand("SELECT COALESCE(SUM(a.amount_cents),0) FROM `{$this->prefix}fm2_otiz_payment_allocations` a JOIN `{$this->prefix}fm2_otiz_recipient_obligations` o ON o.id=a.obligation_id JOIN `{$this->prefix}fm2_otiz_payment_facts` p ON p.id=a.payment_id WHERE ($obligations) AND NOT EXISTS(SELECT 1 FROM `{$this->prefix}fm2_otiz_payment_reversals` r WHERE r.payment_id=p.id)")->queryScalar();$reserves??=$this->reserves($ids);return['fundCents'=>$fund,'fundIncomplete'=>$incomplete,'approvedCents'=>$approved,'paidCents'=>$paid,'payableCents'=>max(0,$approved-$paid),'savedReservedCents'=>array_sum(array_column($reserves,'savedReservedCents')),'reservedCents'=>array_sum(array_column($reserves,'reservedCents'))];}
  private function globalPayable():int{$approved=(int)$this->db->createCommand("SELECT COALESCE(SUM(o.amount_cents),0) FROM `{$this->prefix}fm2_otiz_recipient_obligations` o JOIN `{$this->prefix}fm2_otiz_calculation_revisions` c ON c.id=o.calculation_id WHERE c.status='accepted'")->queryScalar();$paid=(int)$this->db->createCommand("SELECT COALESCE(SUM(p.amount_cents),0) FROM `{$this->prefix}fm2_otiz_payment_facts` p WHERE NOT EXISTS(SELECT 1 FROM `{$this->prefix}fm2_otiz_payment_reversals` r WHERE r.payment_id=p.id)")->queryScalar();return max(0,$approved-$paid);}
- private function fundSummary(string $in,int $expected,bool $display):array
+ private function fundSummary(string $cards,int $expected,bool $display):array
  {
     // Fingerprints retain the original card read. Lists need just four inputs;
     // live edits are applied after reading the snapshot in either path.
@@ -75,7 +100,7 @@ class MariaDbOtizPortfolioEconomy
     $rows=$this->db->createCommand("SELECT $select AS details,e.values_json
         FROM `{$this->prefix}fm2_pilot_object_details` d $join
         LEFT JOIN `{$this->prefix}fm2_object_detail_edits` e ON e.object_id=d.object_id
-        WHERE d.object_id IN ($in)")->queryAll();
+        WHERE ($cards)")->queryAll();
     $fund=0;$incomplete=count($rows)!==$expected;$known=[];
     foreach($rows as $row){
         $raw=(string)$row['details'];

@@ -164,6 +164,11 @@ do_backup(){
 
 update_cmd(){
   lock; prereq; installed any
+  update_locked
+}
+
+# The caller holds the project lock and has checked the installation receipt.
+update_locked(){
   local receipt_file="${FMONITOR_DEPLOY_STATE_DIR}/installed" old_source old_image old_image_id old_config_hash current_config_hash
   old_source=$(sed -n 's/^source=//p' "$receipt_file"); old_image=$(sed -n 's/^image=//p' "$receipt_file"); old_image_id=$(sed -n 's/^image_id=//p' "$receipt_file")
   old_config_hash=$(sed -n 's/^config_hash=//p' "$receipt_file"); current_config_hash=$(sha256sum "$ENV_FILE" | awk '{print $1}')
