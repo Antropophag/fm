@@ -151,6 +151,7 @@ jobs:
     - uses: ./.github/actions/setup-runtime
       with:
         buildx: 'true'
+        host-office: 'false'
     - name: Run governance category once
       run: make test CATEGORY=governance
   verify:
