@@ -102,9 +102,9 @@ function runtimeAvailablePort(): int
 }
 
 /** @return array{status:int,body:string,headers:list<string>} */
-function runtimeHttp(int $port, string $path, ?string $host = null, string $method = 'GET', ?string $body = null, ?string $cookie = null): array
+function runtimeHttp(int $port, string $path, ?string $host = null, string $method = 'GET', ?string $body = null, ?string $cookie = null, array $extraHeaders = []): array
 {
-    $headers = ['Connection: close'];
+    $headers = ['Connection: close', ...$extraHeaders];
     if ($host !== null) {
         $headers[] = 'Host: ' . $host;
     }
@@ -176,6 +176,27 @@ try {
     $asset = runtimeHttp($port, '/pilot/assets/pilot.css');
     assertSameValue(200, $asset['status'], 'composite router/static server preserves pilot assets');
     assertSameValue(true, strlen($asset['body']) > 100, 'pilot stylesheet is nonempty');
+    $gzipHeaders = ['Accept-Encoding: gzip', 'Via: 1.1 test-proxy'];
+    assertSameValue(1, preg_match('~href="(/pilot/assets/pilot\.css\?v=[a-f0-9]+)"~', $login['body'], $version), 'versioned login stylesheet');
+    foreach ([$version[1], '/pilot/assets/shlz.css', '/pilot/assets/navigation.js', '/pilot/assets/shlz-icons/cloud-upload.svg'] as $path) {
+        $plain = runtimeHttp($port, $path);
+        $compressed = runtimeHttp($port, $path, extraHeaders: $gzipHeaders);
+        $headers = strtolower(implode("\n", $compressed['headers']));
+        assertSameValue([200, 200], [$plain['status'], $compressed['status']], 'asset served in both encodings ' . $path);
+        assertSameValue(true, str_contains($headers, 'content-encoding: gzip'), 'gzip through proxy ' . $path);
+        assertSameValue(true, str_contains($headers, 'vary: accept-encoding'), 'cache separates representations');
+        assertSameValue(true, gzdecode($compressed['body']) === $plain['body'], 'gzip preserves asset bytes');
+        echo 'ASSET_TRANSFER ' . $path . ' ' . strlen($plain['body']) . ' -> ' . strlen($compressed['body']) . " bytes\n";
+        if ($path === $version[1]) {
+            assertSameValue(true, str_contains($headers, 'immutable'), 'versioned asset stays immutable');
+            assertSameValue(true, strlen($compressed['body']) < strlen($plain['body']) / 2, 'stylesheet transfer reduced');
+        }
+    }
+    foreach (['/pilot/login', '/pilot/assets/pwa-icon-192.png'] as $path) {
+        $excluded = runtimeHttp($port, $path, extraHeaders: $gzipHeaders);
+        assertSameValue(200, $excluded['status'], 'excluded route available ' . $path);
+        assertSameValue(false, str_contains(strtolower(implode("\n", $excluded['headers'])), 'content-encoding: gzip'), 'no gzip ' . $path);
+    }
     assertSameValue(404, runtimeHttp($port, '/pilot/definitely-not-a-runtime-route')['status'], 'unknown pilot route remains 404');
     assertSameValue(400, runtimeHttp($port, '/pilot/login', 'untrusted.example.test')['status'], 'untrusted Host fails closed');
 
