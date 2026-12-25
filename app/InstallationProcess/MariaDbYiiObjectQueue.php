@@ -61,7 +61,7 @@ final readonly class MariaDbYiiObjectQueue
         if (!MariaDbYiiSchemaFingerprint::queueFamiliesReady($this->db, $this->prefix)) {
             throw new \RuntimeException('Queue schema unavailable.');
         }
-        [$from,$params] = $this->query($q, $status, $chart, $bucket, $cutoff);
+        [$from, $params, $pageJoins] = $this->query($q, $status, $chart, $bucket, $cutoff);
         $total = (int)$this->db->createCommand('SELECT COUNT(*)' . $from, $params)->queryScalar();
         $pages = max(1, (int)ceil($total / $size));
         if ($page > $pages) {
@@ -69,7 +69,18 @@ final readonly class MariaDbYiiObjectQueue
         }
         $offset = ($page - 1) * $size;
         $effective=static fn(string$field,string$column):string=>MariaDbEffectiveObjectDetails::sqlValue($field,'l.'.$column);$columns = "c.id case_id,c.legacy_installation_object_id,c.process_state,c.actual_start_date,c.opened_at,c.opened_by_user_id,".$effective('address','ordadr_address')." ordadr_address,".$effective('entrance','entrance')." entrance,".$effective('regnumber','regnumber')." regnumber,".$effective('zavnumber','zavnumber')." zavnumber,CASE WHEN JSON_TYPE(JSON_EXTRACT(e.values_json,'$.comment'))='STRING' THEN JSON_UNQUOTE(JSON_EXTRACT(e.values_json,'$.comment')) ELSE NULL END comment,l.workdatestart,l.workdateendadjusted,l.plan_finish_date,o.status order_status,a.application_id,s.assignment_order_id selection_order_id,v.revision_id original_revision_id";
-        $rows = $this->db->createCommand("SELECT {$columns}{$from} ORDER BY l.workdatestart IS NULL,LEFT(l.workdatestart,10),c.legacy_installation_object_id LIMIT {$size} OFFSET {$offset}", $params)->queryAll();
+        $order = ' ORDER BY l.workdatestart IS NULL,LEFT(l.workdatestart,10),c.legacy_installation_object_id';
+        $limit = " LIMIT {$size} OFFSET {$offset}";
+        if ($pageJoins !== '') {
+            // Enrich only the selected cases. A derived table does not guarantee outer row order.
+            $pageIds = "SELECT c.id{$from}{$order}{$limit}";
+            $from = " FROM ({$pageIds}) page_ids"
+                . " JOIN `{$this->prefix}fm2_installation_cases` c ON c.id=page_ids.id"
+                . " JOIN `{$this->legacyPrefix}fm_maintable` l ON l.id=c.legacy_installation_object_id"
+                . $pageJoins;
+            $limit = '';
+        }
+        $rows = $this->db->createCommand("SELECT {$columns}{$from}{$order}{$limit}", $params)->queryAll();
         $objects = [];
         foreach ($rows as $row) {
             $objects[] = $this->map($row, $page, $pages, $total);
@@ -131,9 +142,9 @@ final readonly class MariaDbYiiObjectQueue
             . " LEFT JOIN `{$p}fm2_migration_classification_provenance` m"
             . " ON m.output_kind='operational_case' AND m.output_id=c.id"
             . ' AND m.legacy_object_id=c.legacy_installation_object_id'
-            . " LEFT JOIN `{$p}fm2_pilot_object_details` d ON d.object_id=c.legacy_installation_object_id"
-            . " LEFT JOIN `{$p}fm2_object_detail_edits` e ON e.object_id=c.legacy_installation_object_id"
-            . " LEFT JOIN `{$p}fm2_assignment_orders` o ON o.installation_case_id=c.id"
+            . " LEFT JOIN `{$p}fm2_pilot_object_details` d ON d.object_id=c.legacy_installation_object_id";
+        $edits = " LEFT JOIN `{$p}fm2_object_detail_edits` e ON e.object_id=c.legacy_installation_object_id";
+        $orders = " LEFT JOIN `{$p}fm2_assignment_orders` o ON o.installation_case_id=c.id"
             . " AND o.version_no=(SELECT MAX(x.version_no) FROM `{$p}fm2_assignment_orders` x"
             . ' WHERE x.installation_case_id=c.id)'
             . " LEFT JOIN `{$p}fm2_assignment_order_applications` a ON a.application_id="
@@ -146,16 +157,26 @@ final readonly class MariaDbYiiObjectQueue
             . ' AND r.assignment_order_id=s.assignment_order_id AND r.composition_identity=s.composition_identity'
             . ' AND r.composition_sha256=s.composition_sha256'
             . " LEFT JOIN `{$p}fm2_assignment_order_original_revisions` v ON v.root_original_id=r.root_original_id"
-            . " AND v.revision_id=r.current_revision_id LEFT JOIN `{$p}fm2_deadline_certificate_roots` dr ON dr.installation_case_id=c.id LEFT JOIN `{$p}fm2_deadline_certificate_revisions` dc ON dc.id=dr.current_revision_id";
-        $baseFrom .= self::checklistJoin($p, $filter);
+            . " AND v.revision_id=r.current_revision_id";
+        // Status and chart predicates can depend on the latest order or deadline before pagination.
+        $pageJoins = '';
+        if ($status === '' && $chart === '') {
+            $pageJoins = $edits . $orders;
+        } else {
+            $baseFrom .= $edits . $orders
+                . " LEFT JOIN `{$p}fm2_deadline_certificate_roots` dr ON dr.installation_case_id=c.id"
+                . " LEFT JOIN `{$p}fm2_deadline_certificate_revisions` dc ON dc.id=dr.current_revision_id"
+                . self::checklistJoin($p, $filter);
+        }
         if ($q !== '') {
             $value=static fn(string$field,string$column):string=>MariaDbEffectiveObjectDetails::sqlValue($field,'l.'.$column);
-            $rows=$this->db->createCommand("SELECT c.legacy_installation_object_id object_id,".$value('address','ordadr_address')." address,".$value('entrance','entrance')." entrance,".$value('regnumber','regnumber')." regnumber,".$value('zavnumber','zavnumber')." zavnumber{$baseFrom} WHERE {$where} ORDER BY c.legacy_installation_object_id",$params)->queryAll();
+            $searchFrom = $baseFrom . ($pageJoins !== '' ? $edits : '');
+            $rows=$this->db->createCommand("SELECT c.legacy_installation_object_id object_id,".$value('address','ordadr_address')." address,".$value('entrance','entrance')." entrance,".$value('regnumber','regnumber')." regnumber,".$value('zavnumber','zavnumber')." zavnumber{$searchFrom} WHERE {$where} ORDER BY c.legacy_installation_object_id",$params)->queryAll();
             $ids=\FMonitor2\AddressRegister\Search::ids(array_map(static fn(array$r):array=>['id'=>(int)$r['object_id'],'address'=>(string)$r['address'],'entrance'=>(string)$r['entrance'],'extra'=>[(string)$r['object_id'],(string)$r['regnumber'],(string)$r['zavnumber']]],$rows),$q);
             $where.=' AND c.legacy_installation_object_id IN('.($ids===[]?'0':implode(',',array_map('intval',$ids))).')';
         }
         $from=$baseFrom." WHERE {$where}";
-        return[$from,$params];
+        return [$from, $params, $pageJoins];
     }
     private const RANKED_COUNT = 'COALESCE(checklist.completed_count,0)';
 

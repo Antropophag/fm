@@ -39,6 +39,24 @@ try {
     $f->db->query("CREATE TRIGGER {$p}http_schedule_event_fault BEFORE INSERT ON {$p}fm2_pilot_inspection_schedule_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='private audit rejection'");
     $before=$f->facts();$r=$h->request('POST',$path,['_csrf'=>$csrf,'inspectionDate'=>'2099-09-13'],$admin);assertSameValue(503,$r['status'],'HTTP schedule fault503');assertSameValue($before,$f->facts(),'HTTP schedule/event transaction rollback');foreach(['private audit rejection','SQLSTATE',$h->dmlPassword]as$secret)assertSameValue(false,str_contains($r['body'],$secret),'no schedule infrastructure disclosure');$f->db->query("DROP TRIGGER {$p}http_schedule_event_fault");
     $owner=$f->queue();
+    $logger = Yii::getLogger();
+    $logger->flush();
+    $owner->read(9101, '', '', 1);
+    $metadata = array_filter($logger->getProfiling(), static fn(array $entry): bool =>
+        str_contains(strtolower($entry['info']), 'information_schema.'));
+    assertSameValue(5, count($metadata), 'one metadata query per schema dimension, not per table');
+    $counts = array_values(array_filter($logger->getProfiling(), static fn(array $entry): bool =>
+        str_starts_with($entry['info'], "SELECT COUNT(*) FROM `{$p}fm2_installation_cases`")));
+    assertSameValue(1, count($counts), 'one unfiltered queue count');
+    assertSameValue(false, str_contains($counts[0]['info'], 'fm2_assignment_orders'), 'count does not hydrate orders');
+    $f->db->query("ALTER TABLE {$p}fm2_pilot_inspection_schedules ADD unexpected_column INT NULL");
+    try {
+        $owner->read(9101, '', '', 1);
+        throw new LogicException('schema drift accepted after warm read');
+    } catch (RuntimeException $error) {
+        assertSameValue('Queue schema unavailable.', $error->getMessage(), 'fresh schema check on each read');
+    }
+    $f->db->query("ALTER TABLE {$p}fm2_pilot_inspection_schedules DROP unexpected_column");
     $denied=static function(int $actor)use($owner,$f):void{$before=$f->facts();$reason=null;try{$owner->read($actor,'','',1);}catch(DomainException $e){$reason=$e->getMessage();}assertSameValue('ACCESS_DENIED',$reason,'public read owner exact authority');assertSameValue($before,$f->facts(),'read owner denial zero facts');};
     foreach([9401,0,999999]as$actor)$denied($actor);
     foreach([[0,'active'],[1,'invited'],[1,'blocked']]as[$status,$activation]){$h->auth->setUserState($status,$activation);$denied(9101);}$h->auth->setUserState(1,'active');
