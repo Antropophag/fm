@@ -20,6 +20,31 @@ deploy_fm2_production:
     - make public-check
     - make status
 
+enable_fm2_otiz_display:
+  stage: deploy
+  tags: [web-03]
+  needs: [deploy_fm2_production]
+  resource_group: web-03-fm2
+  interruptible: false
+  environment:
+    name: production
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: true
+  script:
+    - cd /opt/fm2
+    - test "${CI_DEBUG_TRACE:-false}" = false
+    - test "$(git branch --show-current)" = main
+    - test "$(git rev-parse HEAD)" = "$CI_COMMIT_SHA"
+    - test "$(git ls-remote "$(git config branch.main.remote)" refs/heads/main | cut -f1)" = "$CI_COMMIT_SHA"
+    - checkout_status=$(git status --porcelain --untracked-files=all)
+    - test -z "$checkout_status"
+    - make status
+    - EXPECTED_SOURCE="$CI_COMMIT_SHA" bash deploy/production/manage enable-otiz-display --env-file .env
+    - make public-check
+    - make status
+
 enable_fm2_hybrid:
   stage: deploy
   tags: [web-03]
