@@ -17,6 +17,6 @@ final class AddressRegisterAssetBundle extends \yii\web\AssetBundle
     {
         parent::init();
         $this->css = [AssetVersion::file('shlz.css'), AssetVersion::file('pilot.css'), AssetVersion::file('address-register.css')];
-        $this->js = [AssetVersion::file('navigation.js'), AssetVersion::file('address-register.js')];
+        $this->js = [AssetVersion::file('navigation.js'), AssetVersion::file('address-register.js'), AssetVersion::file('object-queue.js')];
     }
 }

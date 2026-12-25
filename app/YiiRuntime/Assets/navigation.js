@@ -140,6 +140,31 @@ enhanceFormControls(document);
   });
 })();
 
+// Give immediate feedback without intercepting navigation or moving aria-current.
+(() => {
+  let pending, timer;
+  function clearPending() {
+    clearTimeout(timer);
+    pending?.removeAttribute('data-fm2-pending');
+    pending = null;
+  }
+  window.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest?.('.fm2-primary-nav a.fm2-nav-item[href]');
+    if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
+    if (link.origin !== location.origin || link.hash || link.href === location.href) return;
+    clearPending();
+    pending = link;
+    link.setAttribute('data-fm2-pending', '');
+    timer = setTimeout(clearPending, 8000);
+  });
+  window.addEventListener('pagehide', clearPending);
+  window.addEventListener('pageshow', clearPending);
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape') clearPending();
+  });
+})();
+
 document.querySelectorAll('.fm2-file-input').forEach(input => {
   const name = input.closest('.fm2-file-control')?.querySelector('[data-file-name]');
   if (!name) return;

@@ -6,7 +6,6 @@ if (root) {
   const panel = root.querySelector('[data-register-settings]');
   const open = root.querySelector('[data-register-open]');
   const list = root.querySelector('[data-register-column-list]');
-  const table = root.querySelector('[data-register-table]');
   const status = root.querySelector('[data-register-status]');
   const save = root.querySelector('[data-register-save]');
   const parse = (selector) => JSON.parse(root.querySelector(selector).textContent);
@@ -40,6 +39,7 @@ if (root) {
       control(row, 'checkbox').checked = state.visible.includes(key);
     });
     root.querySelector('[data-register-selected-count]').textContent = `Выбрано ${state.visible.length} из ${catalogueKeys.length}`;
+    const table = root.querySelector('[data-register-table]');
     if (!table) return;
     orderedKeys(state).forEach((key) => {
       table.querySelectorAll(`[data-column="${CSS.escape(key)}"]`).forEach((cell) => cell.parentElement.append(cell));
@@ -102,6 +102,7 @@ if (root) {
       }
       if (!response.ok || !Number.isInteger(result.revision) || !Array.isArray(result.visible) || result.layoutVersion !== 2) throw new Error('save failed');
       persisted = result;
+      root.querySelector('[data-register-state]').textContent = JSON.stringify(result);
       apply(persisted);
       notice.textContent = 'Вид сохранён';
       panel.close('saved');

@@ -67,25 +67,24 @@ import { DatePickerController } from "/pilot/assets/shlz-behaviors.js";
       (command === "cancel" ? submit : visibleDate).focus({ preventScroll: true }),
     );
   };
-  document.querySelectorAll("[data-inspection-action]").forEach((button) => {
-    button.addEventListener("click", (event) => {
-      event.preventDefault();
-      open(button);
-    });
-    button.addEventListener("keydown", (event) => {
-      if (!["Enter", " "].includes(event.key)) return;
-      event.preventDefault();
-      open(button);
-    });
+  function activateInspection(event) {
+    const button = event.target.closest?.('[data-inspection-action]');
+    if (!button || button.disabled || event.defaultPrevented) return;
+    if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    open(button);
+  }
+  document.addEventListener('click', activateInspection);
+  document.addEventListener('keydown', activateInspection);
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-inspection-schedule]");
+    if (!button || button.disabled) return;
+    trigger = button;
+    form.action =
+      "/pilot/objects/" + button.dataset.objectId + "/inspection-schedule";
+    dialog.showModal();
+    focusDate();
   });
-  document.querySelectorAll("[data-inspection-schedule]").forEach((button) =>
-    button.addEventListener("click", () => {
-      form.action =
-        "/pilot/objects/" + button.dataset.objectId + "/inspection-schedule";
-      dialog.showModal();
-      focusDate();
-    }),
-  );
   const close = () => {
     dialog.close();
     trigger?.focus();

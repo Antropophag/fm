@@ -19,12 +19,23 @@ try{
  await page.locator('[data-register-filter-dialog] [role=combobox]').click();await page.locator('[data-register-filter-dialog] [role=option]').filter({hasText:'Монтажные работы'}).click();await page.screenshot({path:c.artifacts+'/desktop-filters.png',fullPage:true});await page.locator('[data-register-filter-apply]').click();await page.waitForURL(/status=installation/);check(await page.locator('[data-register-table] tbody tr').count()===1,'filter actual result');check(new URL(page.url()).searchParams.get('q')==='REG-451201','filter preserves typed search');
  await page.locator('input[type=search][name=q]').fill('REG-451201');await page.locator('input[type=search][name=q]').locator('xpath=ancestor::form').locator('button[type=submit]').click();check(new URL(page.url()).searchParams.get('status')==='installation','search preserves stage');await page.goto(c.origin+'/pilot/address-register');
 
- await page.goto(c.origin+'/pilot/address-register?page=2');
+ const addressSearch=await page.locator('.fm2-register-search').elementHandle();
+ const columnsBefore=await visibleColumns(page);
+ await page.locator('.fm2-register-footer a[rel=next]').click();
+ await page.waitForURL(/page=2/);
+ check(await addressSearch.evaluate(el=>el.isConnected),'pagination preserves address toolbar');
  await page.locator('input[type=search][name=q]').fill('REG-451201');
  await page.locator('input[type=search][name=q]').locator('xpath=ancestor::form').locator('button[type=submit]').click();
  await page.waitForURL(url=>url.searchParams.get('q')==='REG-451201');
  check(!new URL(page.url()).searchParams.has('page')||new URL(page.url()).searchParams.get('page')==='1','search resets page two');
  check(await page.locator('[data-register-table] tbody tr').count()===1,'page-two search returns first matching page');
+ check(await addressSearch.evaluate(el=>el.isConnected),'search preserves address toolbar');
+ check(await page.locator('.fm2-register-applied').innerText().then(text=>text.includes('REG-451201')),'applied search updated');
+ await page.locator('[data-register-open]').click();
+ await page.locator('[data-register-settings] input[type=checkbox]:enabled').first().click();
+ check(JSON.stringify(await visibleColumns(page))!==JSON.stringify(columnsBefore),'settings preview affects replacement table');
+ await page.keyboard.press('Escape');
+ await page.waitForFunction(expected=>JSON.stringify([...document.querySelectorAll('[data-register-table] th[data-column]')].filter(el=>!el.hidden).map(el=>el.dataset.column))===JSON.stringify(expected),columnsBefore);
  await page.goto(c.origin+'/pilot/address-register');
  const expectedNames=['Иванов Иван Иванович','Петров Пётр Петрович','Сидоров-Петров Алексей Александрович','Смирнов Андрей Владимирович','Кузнецов Николай Константинович'];
  const crewCells=page.locator('[data-register-table] tbody tr td[data-column=installers]');

@@ -56,10 +56,28 @@ try{
     await page.close();
   }
   const page=await browser.newPage({viewport:{width:390,height:844}});await login(page);await page.goto(config.origin+'/pilot/construction-control?ownership=all&completed=1&page=1');
+  const liveSearch=await page.locator('[data-control-search]').elementHandle();
+  await page.evaluate(async()=>{
+    await window.FMonitorFieldLifecycle?.ready;
+    const field=window.FMonitorField;
+    window.FMonitorField={...field,pending:async userId=>{
+      if(String(userId)!==document.querySelector('[data-control-queue]').dataset.userId)throw Error('wrong pending owner');
+      return {objects:{4512:{statuses:['conflict']}}};
+    }};
+  });
   await page.locator('[data-control-search]').fill('CONTROL-4512');await page.locator('[data-control-search]').press('Enter');await page.waitForURL(url=>url.searchParams.get('query')==='CONTROL-4512');assert.equal(await page.locator('[data-control-row]').count(),1,'live factory search');assert.equal(new URL(page.url()).searchParams.has('page'),false,'search resets page');
+  assert.equal(await liveSearch.evaluate(el=>el.isConnected&&document.activeElement===el),true,'online filter preserves focus and shell');
+  assert.equal(await page.locator('[data-object-id="4512"] [data-local-sync]').getAttribute('data-state'),'blocked','replacement keeps local conflict visible');
+  await page.locator('[data-object-id="4512"] [data-inspection-action]').click();
+  const inspection=page.locator('[data-inspection-dialog][open]');
+  await inspection.waitFor();
+  assert.equal(await inspection.locator('[name=query]').inputValue(),'CONTROL-4512','inspection returns to filtered queue');
+  assert.equal(await inspection.locator('[name=planId]').inputValue(),'9961','replacement opens correct plan');
+  await page.keyboard.press('Escape');
   await page.locator('input[name=ownership][value=mine]').check();await page.waitForURL(url=>url.searchParams.get('ownership')==='mine');
   await page.locator('[data-show-completed]').uncheck();await page.waitForURL(url=>!url.searchParams.has('completed'));
   await page.locator('[data-clear-filters]').click();await page.waitForURL(url=>url.searchParams.get('ownership')==='mine'&&!url.searchParams.has('query')&&!url.searchParams.has('completed'));
+  assert.equal(await liveSearch.evaluate(el=>el.isConnected),true,'switches and reset preserve live controls');
   await page.close();
   fs.writeFileSync(config.result,JSON.stringify({passed:true}),{mode:0o600});
 }finally{await browser.close();}
