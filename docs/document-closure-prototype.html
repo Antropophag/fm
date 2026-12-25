@@ -1,0 +1,52 @@
+<!doctype html>
+<!-- Прототип: что удобнее для последовательного ввода? ?variant=A (таблица), B (список и форма), C (по одному). -->
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Документальное закрытие · Прототип FMonitor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#14202b;font:15px/1.5 'Golos Text',system-ui,sans-serif;font-variant-numeric:tabular-nums}header,nav,footer,.line{display:flex;align-items:center;gap:16px;flex-wrap:wrap}header{background:#eef2f6;padding:10px 4%;font-size:14px}header b{font-size:18px}header button,.line button:last-child{margin-left:auto}main{width:min(92%,1150px);margin:32px auto 110px}h1{font-size:clamp(24px,3vw,34px);letter-spacing:-.03em;line-height:1.15}h2{font-size:21px;margin:12px 0}button,input{font:inherit;border:0;background:none;color:inherit;min-height:44px;padding:8px 12px;border-radius:7px}button{cursor:pointer;color:#20558e;font-weight:600}button:hover,tr:hover,.active{background:#edf4fc}button:disabled{color:#69737e;cursor:default}input{display:block;width:100%;border:1px solid #8493a3;background:white;caret-color:#245b99}input::placeholder,small,th,header span{color:#53616d}small{display:block;font-size:14px}input[type=search]{max-width:680px}nav{gap:4px;border-bottom:1px solid #ccd5de;margin-top:22px}nav button{border-radius:0;border-bottom:3px solid transparent;color:#455669}nav [aria-pressed=true]{color:#20558e;border-color:currentColor}nav b{margin-left:7px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:14px 10px;border-bottom:1px solid #dfe4e8}th{font-size:14px;font-weight:500}td:last-child{text-align:right}td,article{overflow-wrap:anywhere}#notice{color:#176348;margin:12px 0}#notice:empty{margin:0}dialog{border:none;margin:0 0 0 auto;max-height:100dvh;height:100dvh;max-width:100%;width:470px;padding:26px;color:inherit}dialog::backdrop{background:#14202b55}label{display:block;font-weight:550;margin:16px 0}label input{font-weight:400;margin-top:5px}.primary,footer{background:#204f82;color:white}.primary:hover{background:#173b61}.split{display:grid;grid-template-columns:38% 1fr;gap:4%;margin-top:20px}.list button{display:block;width:100%;text-align:left;border-bottom:1px solid #dfe4e8}.single{max-width:580px;margin:24px auto}.single>.line{background:#eef2f6}article{padding:8px}footer{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);flex-wrap:nowrap;white-space:nowrap;gap:4px;border-radius:24px;background:#142b42;padding:2px 6px;box-shadow:0 5px 16px #14202b30}footer button{color:white;display:grid;place-items:center}footer button:hover{background:#385774}button:focus-visible,input:focus-visible{outline:3px solid #4186d2;outline-offset:2px}::selection{background:#c9e2ff;color:#14202b}
+@media(max-width:760px){html{scroll-padding-bottom:90px}footer{position:static;transform:none;width:max-content;margin:16px auto}main{margin-bottom:20px}header{gap:4px}header span{order:3;width:100%}main{margin-top:20px}nav{display:grid;grid-template-columns:1fr 1fr}nav button{font-size:14px;padding:5px}thead{display:none}table,tbody,tr,td{display:block}tr{padding:12px 0;border-bottom:1px solid #ccd5de}td{padding:2px;border:0}td[data-title]:before{content:attr(data-title) ': ';color:#53616d}.split{display:flex;flex-direction:column}.list{max-height:155px;overflow:auto}.line{gap:5px}dialog{padding:16px}.single{margin-top:12px}}
+</style>
+<header><b>FMonitor</b><span>Прототип · Вымышленные данные · Изменения до перезагрузки</span><button onclick="location.reload()">Начать заново</button></header>
+<main><h1>Документальное закрытие</h1><input type="search" id="query" aria-label="Поиск по всем объектам" placeholder="Адрес, регномер или реквизиты декларации"><small id="scope"></small><nav aria-label="Очереди"></nav><p role="status" id="notice"></p><section id="work"></section></main>
+<dialog aria-label="Документы объекта"></dialog><footer><button aria-label="Предыдущий вариант" onclick="cycle(-1)"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M12 3 6 9l6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><span id="version"></span><button aria-label="Следующий вариант" onclick="cycle(1)"><svg width="18" height="18" viewBox="0 0 18 18"><path d="m6 3 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></footer>
+<script>
+const $=s=>document.querySelector(s), dialog=$('dialog'), search=$('#query'), work=$('#work');
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const day=86400000,today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'}).format(new Date());
+const ago=n=>new Date(Date.parse(today)-n*day).toISOString().slice(0,10), fmt=s=>s?s.split('-').reverse().join('.'):'Не внесено';
+const rows=['ул. Лесная, 14','ул. Лесная, 14','пр-т Мира, 22','ул. Садовая, 6, корп. 2','ул. Полевая, 18','ул. Речная, 9','пр-т Мира, 31','ул. Лесная, 3','ул. Садовая, 12','ул. Речная, 7','ул. Речная, 7','ул. Парковая, 5'].map((address,i)=>({address,id:41021+i,entrance:1+i%4,pto:i<6?ago([36,32,24,18,11,3][i]):i===9?ago(45):i===10?ago(27):'',date:i===9?ago(20):i===10?ago(14):'',details:i===9?'ДС-7421':i===10?'ДС-7422':'',blocked:i===11,log:[]}));
+const modes=['К внесению ПТО','Ждут декларацию','Завершены','Все'],state=r=>r.blocked?3:r.date?2:r.pto?1:0;
+const action=r=>['Внести ПТО','Внести декларацию','Документы и история','Почему недоступно'][state(r)];
+const object=r=>`<b>${r.address}</b><small>Подъезд ${r.entrance} · Рег. № ${r.id}</small>`;
+const variants={A:'Таблица',B:'Список и форма',C:'По одному'};
+let variant=new URLSearchParams(location.search).get('variant');if(!Object.hasOwn(variants,variant))variant='A';
+let mode=1,selected,visible=[],beforeSearch=1;
+function cycle(step){if(dialog.open)return;variant='ABC'[('ABC'.indexOf(variant)+step+3)%3];const url=new URL(location);url.searchParams.set('variant',variant);history.replaceState(null,'',url);draw()}
+document.onkeydown=e=>{if(!e.target.closest('input,textarea,[contenteditable]')&&['ArrowLeft','ArrowRight'].includes(e.key))cycle(e.key==='ArrowRight'?1:-1)};
+search.oninput=()=>{if(search.value.trim()){if(!search.dataset.active)beforeSearch=mode;search.dataset.active='1';mode=3}else{delete search.dataset.active;mode=beforeSearch}selected=null;$('#notice').textContent='';draw()};
+function queue(i){mode=i;selected=null;$('#notice').textContent='';draw()}
+function pick(id){selected=visible.find(r=>r.id===id);if(variant==='A'){dialog.innerHTML=editor(selected);dialog.showModal()}else draw()}
+function draw(){
+ const q=search.value.trim().toLowerCase(),matches=rows.filter(r=>`${r.address} подъезд ${r.entrance} ${r.id} ${r.details}`.toLowerCase().includes(q));
+ const group=i=>matches.filter(r=>i===3||state(r)===i);visible=group(mode);if(mode===1)visible.sort((a,b)=>a.pto.localeCompare(b.pto));
+ if(!visible.includes(selected))selected=visible[0];
+ $('#scope').textContent=q?`Во всех очередях найдено: ${matches.length}. Показано: ${visible.length}`:'';
+ $('nav').innerHTML=modes.map((m,i)=>`<button aria-pressed="${i===mode}" onclick="queue(${i})">${m}<b>${group(i).length}</b></button>`).join('');
+ $('#version').textContent=variant+' · '+variants[variant];
+ work.innerHTML=!selected?`<p>${q?'Совпадений в этой очереди нет. Измените запрос или выберите «Все».':'В этой очереди больше нет объектов.'}</p>`:({A:table,B:split,C:single})[variant]();
+}
+function table(){
+ const cols=[['Акт ПТО',r=>fmt(r.pto)],['Дней с даты ПТО',r=>(Date.parse(today)-Date.parse(r.pto))/day],['Декларация',r=>fmt(r.date)],['Реквизиты',r=>esc(r.details)||'Нет записи'],['Готовность',r=>r.blocked?'62%':r.date?'100%':'85%']];
+ const show=[[4],[0,1],[0,2,3],[4,0,2,3]][mode].map(i=>cols[i]);
+ return `<table><thead><tr><th>Объект</th>${show.map(([name])=>`<th>${name}</th>`).join('')}<th>Действие</th></tr></thead><tbody>${visible.map(r=>`<tr><td>${object(r)}</td>${show.map(([name,value])=>`<td data-title="${name}">${value(r)}</td>`).join('')}<td><button onclick="pick(${r.id})">${action(r)}</button></td></tr>`).join('')}</tbody></table>`;
+}
+function split(){return `<div class="split"><div class="list">${visible.map(r=>`<button class="${selected===r?'active':''}" onclick="pick(${r.id})">${object(r)}</button>`).join('')}</div>${editor(selected)}</div>`}
+function single(){const i=visible.indexOf(selected);return `<div class="single"><div class="line"><button ${i?'':'disabled'} onclick="pick(${visible[i-1]?.id})">Назад</button>${i+1} из ${visible.length}<button ${visible[i+1]?'':'disabled'} onclick="pick(${visible[i+1]?.id})">Далее</button></div>${editor(selected)}</div>`}
+function editor(r){return `<article><div class="line"><h2>${action(r)}</h2>${variant==='A'?'<button onclick="dialog.close()">Закрыть</button>':''}</div>${object(r)}<p>Акт ПТО: ${fmt(r.pto)}<br>Декларация: ${fmt(r.date)} ${esc(r.details)}</p>${r.blocked?'<p>Монтаж выполнен на 62%. Для регистрации акта ПТО нужно 85%.</p>':r.date?'':`<form onsubmit="save(event)"><label>Дата ${r.pto?'декларации':'акта ПТО'}<input type="date" name="day" required value="${today}" max="${today}"></label>${r.pto?'<label>Реквизиты декларации<input required name="details" maxlength="500" pattern=".*\\S.*"></label><p>После сохранения монтажное дело будет завершено.</p>':''}<div class="line"><button class="primary">Сохранить</button>${visible.length>1?'<button value="next">Сохранить и перейти к следующему</button>':''}</div></form>`}<h3>История документов</h3>${[...r.log,...(r.initial||[])].map(item=>`<p>${esc(item)}</p>`).join('')||'Записей пока нет'}</article>`}
+for(const r of rows)r.initial=[r.date&&`Декларация ${r.details} от ${fmt(r.date)}`,r.pto&&`Акт ПТО от ${fmt(r.pto)}`].filter(Boolean);
+function save(e){e.preventDefault();const f=new FormData(e.target),r=selected,idx=visible.indexOf(r),next=visible[idx+1]||visible[0],date=f.get('day');
+ if(r.pto){r.date=date;r.details=f.get('details').trim();r.log.unshift(`Декларация ${r.details} от ${fmt(date)}`)}else{r.pto=date;r.log.unshift(`Акт ПТО от ${fmt(date)}`)}
+ if(dialog.open)dialog.close();$('#notice').textContent=`№ ${r.id}: ${r.log[0]}. ${r.date?'Работы завершены.':'Теперь можно внести декларацию.'}`;
+ const advance=e.submitter?.value==='next';if(advance)selected=next;draw();if(advance&&selected&&variant==='A')pick(selected.id);
+}
+draw();
+</script></html>
