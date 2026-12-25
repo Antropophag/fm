@@ -102,7 +102,9 @@ try {
         array_values($r),'missing inventory fails before any partial list');
 $tag='fmonitor2-php-test:qcs-'.bin2hex(random_bytes(8));$absent=qcsRun(['docker','image','inspect',$tag],$root);assertSameValue(true,$absent['exit']!==0,'unique test image tag absent before public build');$r=qcsRun(['make','test-tools','TEST_TOOL_IMAGE='.$tag],$root);assertSameValue(0,$r['exit'],'RED_ASSERTION: public make test-tools owns isolated image '.$r['err']);$head=getenv('FMONITOR_EXECUTED_GIT_SHA')?:trim((string)shell_exec('git -C '.escapeshellarg($root).' rev-parse HEAD'));$i=qcsRun(['docker','image','inspect',$tag,'--format','{{.Id}}|{{index .Config.Labels "org.opencontainers.image.revision"}}'],$root);assertSameValue(1,preg_match('/^(sha256:[0-9a-f]{64})\|'.preg_quote($head,'/').'\n$/D',$i['out'],$im),'test image ID/source');$imageId=$im[1];$p=qcsRun(['docker','run','--rm','--network','none','--entrypoint','sh',$imageId,'-c','test "$(id -u)" = 0 && php -r \'exit(PHP_VERSION_ID>=80500&&PHP_VERSION_ID<80600&&extension_loaded("mysqli")&&extension_loaded("pcntl")?0:1);\' && command -v setpriv >/dev/null && test "$(setpriv --reuid=65534 --regid=65534 --clear-groups id -u)" = 65534'],$root);assertSameValue([0,'',''],array_values($p),'immutable test image preconditions');qcsRun(['docker','image','rm',$tag],$root);
 
-    foreach (['governance', 'integration', 'browser'] as $profile) {
+    // BuildKit can prepare shlz-ui/Chromium alongside PHP on a cold builder.
+    // The other profiles still build and run separately, reusing the common layers.
+    foreach (['browser', 'integration', 'governance'] as $profile) {
         $command = ['sh', '-c', <<<'SH'
 set -eux
 test -f /.dockerenv

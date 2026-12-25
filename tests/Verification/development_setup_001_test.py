@@ -203,6 +203,38 @@ exit 0
         self.assertNotIn('useradd', tools)
         self.assertIn('USER fmonitor', pilot)
 
+    def test_ci_overlaps_pilot_build_and_waits_for_both_results(self):
+        self.complete_existing_dependencies()
+        # Rendezvous instead of a wall-clock benchmark: neither build can finish alone.
+        self._stub('docker', '''
+case "$*" in
+  build*fmonitor2-pilot:latest*) current=pilot; other=tools ;;
+  build*Dockerfile.test*) current=tools; other=pilot ;;
+  *) exit 0 ;;
+esac
+touch "$TRACE.$current"
+for i in $(seq 1 100); do
+    if test -f "$TRACE.$other"; then
+        touch "$TRACE.$current.done"
+        test "$current" != "$FAIL_BUILD"
+        exit 0
+    fi
+    sleep .02
+done
+exit 75
+''')
+        for failure in ('', 'pilot', 'tools'):
+            with self.subTest(failure=failure):
+                self.trace = self.parent / ('trace-' + failure)
+                result = subprocess.run(['make', 'ci-setup'], cwd=self.root, timeout=15,
+                                        env=dict(self.env(), GITHUB_ACTIONS='true', FAIL_BUILD=failure),
+                                        capture_output=True, text=True)
+                self.assertEqual(not failure, result.returncode == 0, result.stderr)
+                self.assertEqual(not failure, 'SETUP_OK' in result.stdout)
+                for name in ('pilot', 'tools'):
+                    self.assertTrue(Path(f'{self.trace}.{name}.done').is_file(), result.stderr)
+                self.assertFalse((self.root / '.local/development-setup.lock').exists())
+
     def test_incompatible_runtime_fails_before_dependency_or_build_mutation(self):
         self.bad_node = True
         self._write_stubs()
