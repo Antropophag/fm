@@ -321,7 +321,8 @@ class VerificationCI(unittest.TestCase):
 
     def test_document_workloads_share_first_shard_without_changing_inventory(self):
         for category, count, examples in [
-            ('integration', 4, ['production_pdf_assignment_order_renderer_test.php',
+            ('integration', 4, ['artifact_store_001_test.php', 'production_composition_001_test.php',
+                                'production_pdf_assignment_order_renderer_test.php',
                                 'yii2_preopening_http_001_test.php', 'template_generation_boundaries_001_test.php']),
             ('e2e', 2, ['yii2_preopening_browser_001_test.php']),
         ]:
