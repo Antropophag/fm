@@ -1,6 +1,10 @@
 name: Pinned verification runtimes
 description: Install the runtime prerequisites from the shared development manifest.
 inputs:
+  host-office:
+    description: Install LibreOffice for tests running directly on the runner.
+    required: false
+    default: 'true'
   buildx:
     description: Set up the pinned Docker Buildx plugin.
     required: false
@@ -53,10 +57,16 @@ runs:
       shell: bash
       run: test "$(npm --version)" = "$NPM_VERSION"
     - name: Prepare lightweight test dependencies
+      env:
+        HOST_OFFICE: ${{ inputs.host-office }}
       shell: bash
       run: |
+        packages=(ripgrep poppler-utils libvips-tools qpdf fontconfig util-linux)
+        if [[ "$HOST_OFFICE" != false ]]; then
+          packages+=(libreoffice-writer libreoffice-calc)
+        fi
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends ripgrep libreoffice-writer libreoffice-calc poppler-utils libvips-tools qpdf fontconfig util-linux
+        sudo apt-get install -y --no-install-recommends "${packages[@]}"
         sudo mkdir -p /usr/local/share/fonts/fmonitor
         sudo cp deploy/dependencies/fonts/*.ttf /usr/local/share/fonts/fmonitor/
         sudo fc-cache -f

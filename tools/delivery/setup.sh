@@ -35,8 +35,24 @@ mkdir -p .local
 lock=.local/development-setup.lock
 mkdir "$lock" 2>/dev/null || fail "setup already running or interrupted: $lock; remove the empty lock only after confirming no setup is running"
 work=''
-cleanup() { [[ -z "$work" ]] || rm -rf -- "$work"; rmdir "$lock"; }
+pilot_pid=''
+cleanup() {
+    # On a host dependency or test-tools failure, keep the lock until Docker exits.
+    if [[ -n "$pilot_pid" ]]; then wait "$pilot_pid" || :; fi
+    [[ -z "$work" ]] || rm -rf -- "$work"
+    rmdir "$lock"
+}
 trap cleanup EXIT
+revision=$(git rev-parse HEAD)
+build_pilot() {
+    docker build --label "org.opencontainers.image.revision=$revision" -t fmonitor2-pilot:latest .
+}
+# The pilot builds its own locked dependencies. Host vendor/ and .local/ are
+# excluded from its context; shlz-ui and browser binaries live outside it.
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    build_pilot &
+    pilot_pid=$!
+fi
 if [[ ! -e ../shlz-ui ]]; then
     work=$(mktemp -d ../.fmonitor-shlz-setup.XXXXXXXX)
     git clone https://github.com/Antropophag/shlz-ui.git "$work/shlz-ui"
@@ -56,6 +72,11 @@ else
     node ../shlz-ui/node_modules/playwright/cli.js install chromium
 fi
 make test-tools
-docker build --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" -t fmonitor2-pilot:latest .
+if [[ -n "$pilot_pid" ]]; then
+    wait "$pilot_pid" || fail 'pilot image build failed'
+    pilot_pid=''
+else
+    build_pilot
+fi
 printf 'SETUP_OK source=%s php=%s node=%s python=%s tcpdf=%s shlz-ui=%s\n' \
     "$(git rev-parse HEAD)" "$(php -r 'echo PHP_VERSION;')" "$NODE_VERSION" "$PYTHON_VERSION" "$TCPDF_VERSION" "$SHLZ_UI_REVISION"

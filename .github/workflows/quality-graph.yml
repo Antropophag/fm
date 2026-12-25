@@ -51,6 +51,9 @@ jobs:
         persist-credentials: 'false'
         fetch-depth: '0'
     - uses: ./.github/actions/setup-runtime
+      with:
+        # A standalone FAST plan may select document tests. FULL runs them elsewhere.
+        host-office: ${{ needs.plan.outputs.full != 'true' }}
     - name: Syntax, architecture and verification policy
       env:
         BASE_REF: ${{ github.event.pull_request.base.sha }}
@@ -102,8 +105,17 @@ jobs:
     - uses: ./.github/actions/setup-runtime
       with:
         buildx: 'true'
+        host-office: 'false'
     - name: Prepare pinned integration dependencies
       run: make ci-setup
+    - &document-converter
+      name: Use the test image for document conversion
+      if: matrix.shard == 1
+      run: |
+        image=$(docker image inspect --format '{{.Id}}' fmonitor2-php-test:latest)
+        test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$(git rev-parse HEAD)"
+        echo "CI_OFFICE_IMAGE=$image" >> "$GITHUB_ENV"
+        echo "$PWD/tools/delivery/office-bin" >> "$GITHUB_PATH"
     - name: Prepare isolated test database
       run: make test-db-reset migrate
     - name: Run integration category once
@@ -128,8 +140,11 @@ jobs:
         persist-credentials: 'false'
         fetch-depth: '0'
     - uses: ./.github/actions/setup-runtime
+      with:
+        host-office: 'false'
     - name: Prepare pinned integration dependencies
       run: make ci-setup
+    - *document-converter
     - name: Prepare isolated test database
       run: make test-db-reset migrate
     - name: Run e2e category once
@@ -151,6 +166,7 @@ jobs:
     - uses: ./.github/actions/setup-runtime
       with:
         buildx: 'true'
+        host-office: 'false'
     - name: Run governance category once
       run: make test CATEGORY=governance
   verify:

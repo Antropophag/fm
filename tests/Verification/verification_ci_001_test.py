@@ -319,6 +319,18 @@ class VerificationCI(unittest.TestCase):
         self.assertEqual(len(combined), len(set(combined)))
         self.assertEqual(set(expected), set(combined))
 
+    def test_document_workloads_share_first_shard_without_changing_inventory(self):
+        for category, count, examples in [
+            ('integration', 4, ['artifact_store_001_test.php', 'production_composition_001_test.php',
+                                'production_pdf_assignment_order_renderer_test.php',
+                                'yii2_preopening_http_001_test.php', 'template_generation_boundaries_001_test.php']),
+            ('e2e', 2, ['yii2_preopening_browser_001_test.php']),
+        ]:
+            first = self.cli('list', category, '--shard', f'1/{count}', root=ROOT)
+            self.assertEqual(0, first.returncode, first.stderr)
+            for name in examples:
+                self.assertIn(name, first.stdout)
+
     def test_parallel_categories_cover_real_inventory_once(self):
         for category, count in [('integration', 4), ('e2e', 2)]:
             with self.subTest(category=category):
