@@ -179,7 +179,7 @@ def runtime_steps(job): return [step for step in job["steps"] if step.get("uses"
 require(runtime['inputs'].get('host-office', {}).get('default') == 'true', 'host Office must remain enabled by default')
 for name, job in jobs.items():
     for step in runtime_steps(job):
-        expected = 'false' if name == 'governance' else 'true'
+        expected = {'governance': 'false', 'fast': "${{ needs.plan.outputs.full != 'true' }}"}.get(name, 'true')
         require(step.get('with', {}).get('host-office', 'true') == expected, f'{name}: unexpected host Office setup')
 for job_name in ("integration","governance"):
     steps=runtime_steps(jobs[job_name]);require(len(steps)==1 and steps[0].get("with",{}).get("buildx")=="true",f"{job_name} must opt into Buildx exactly once")

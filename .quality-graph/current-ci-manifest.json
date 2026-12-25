@@ -231,12 +231,12 @@
   },
   "fileSha256": {
     ".github/workflows/quality-graph-publish.yml": "b97ec4c135f3a62184eba237507d00bab2a3a7b59c21cbce28000ea048ace263",
-    ".github/workflows/quality-graph.yml": "533c9378770a155e9f99f516bcda0bc8e11980403737b413b190f60aba045b9a",
+    ".github/workflows/quality-graph.yml": "8a35f761305d1bb7600a4a679179fa29015d8d599445cf6cbce7ebe8076f52e8",
     "quality-graph.yml": "cfd9eaa38878f0446c7261d47ac686026a65ee77bd54610af1d310c7a42ac2f2",
     "tools/delivery/quality-graph-preflight.py": "a33b227522d91db9a0f5f6a6bea0744df688f3e11ba614a45a7b7ee1b87ab23a",
     "tools/delivery/quality-graph-report.py": "8cee33501b7a3a82c205c07afce5c818630e2002d0fe4c9797ff3af0c281754b"
   },
   "graphDigest": "7892de817964eda101b2c48586146e83d1baa9d4d36c3c7323734c2acbf5a49b",
   "schemaVersion": 1,
-  "selfDigest": "0ab49b3fbdfc22a00688c889ce4150f93f7d795fb9ac252bc078a67ccc3545d0"
+  "selfDigest": "e76df19be148e8dc93f07871a1731c5701841516729e6085f3cd361da56f3ca9"
 }

@@ -51,6 +51,9 @@ jobs:
         persist-credentials: 'false'
         fetch-depth: '0'
     - uses: ./.github/actions/setup-runtime
+      with:
+        # A standalone FAST plan may select document tests. FULL runs them elsewhere.
+        host-office: ${{ needs.plan.outputs.full != 'true' }}
     - name: Syntax, architecture and verification policy
       env:
         BASE_REF: ${{ github.event.pull_request.base.sha }}
