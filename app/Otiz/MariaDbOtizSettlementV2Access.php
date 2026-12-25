@@ -11,8 +11,10 @@ final class MariaDbOtizSettlementV2Access
  {
     $ids = array_values(array_unique(array_map('intval', $objectIds)));
     if (!$ids) return [];
-    $index = OtizDisplayProjection::configured()?->read($ids) ?? [];
-    return MariaDbOtizReadCapture::run($this->db, function (Connection $db) use ($ids, $index): array {
+    $projection = OtizDisplayProjection::configured();
+    $metrics = $projection ? new OtizDisplayMetrics() : null;
+    $index = $projection?->read($ids, $metrics) ?? [];
+    $decisions = MariaDbOtizReadCapture::run($this->db, function (Connection $db) use ($ids, $index, $metrics): array {
         $native = new MariaDbNativeOtizAdmission($db, $this->p);
         $result = [];
         // A prepared register page usually fits in one compact proof query.
@@ -30,10 +32,12 @@ final class MariaDbOtizSettlementV2Access
             }
             $pending = array_diff($chunk, array_keys($result));
             if (!$pending) continue;
-            $result += $native->display($pending, $index);
+            $result += $native->display($pending, $index, $metrics);
         }
         return $result;
     });
+    $metrics?->log(count($ids));
+    return $decisions;
  }
 
  public function admission(int$object):array

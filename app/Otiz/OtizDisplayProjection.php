@@ -60,7 +60,7 @@ final class OtizDisplayProjection
     }
 
     /** One open inode per request. Unverified IDs only guide the search, never a decision. */
-    public function read(array $ids): array
+    public function read(array $ids, ?OtizDisplayMetrics $metrics = null): array
     {
         $stream = null;
         try {
@@ -101,6 +101,7 @@ final class OtizDisplayProjection
                 }
             }
             self::validate($index);
+            if ($metrics !== null) $metrics->indexReadable = true;
             return $index;
         } catch (\Throwable) {
             return [];

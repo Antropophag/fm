@@ -17,6 +17,9 @@ final class OtizDisplayScheduler
 
     /** @var resource|null */
     private $child = null;
+    /** @var resource|null */
+    private $report = null;
+    private int $failures = 0;
     private int $nextRun = 0;
     private int $deadline = 0;
     private bool $timedOut = false;
@@ -30,6 +33,7 @@ final class OtizDisplayScheduler
 
     public function tick(int $monotonicSeconds): void
     {
+        $metrics = '';
         try {
             if ($this->child === null) {
                 if ($monotonicSeconds < $this->nextRun) return;
@@ -45,15 +49,23 @@ final class OtizDisplayScheduler
                 }
                 return;
             }
-            proc_close($this->child);
-            $this->child = null;
             $outcome = $this->timedOut ? 'TIMEOUT' : ($status['exitcode'] === 0 ? 'OK' : 'FAILED');
+            if ($outcome === 'OK') {
+                $line = stream_get_contents($this->report, 64);
+                if (is_string($line) && preg_match('/\A(\d{1,18}) (\d{1,18}) (\d{1,9})\n\z/', $line, $parts)
+                    && (int)$parts[2] <= (int)$parts[1]) {
+                    $metrics = " processed=$parts[1] published=$parts[2] duration_ms=$parts[3]";
+                }
+            }
+            $this->closeChild();
         } catch (\Throwable) {
             $this->stop();
             $outcome = 'FAILED';
         }
         $this->nextRun = $monotonicSeconds + self::INTERVAL_SECONDS;
-        error_log('OTIZ_DISPLAY_PREPARE_'.$outcome);
+        error_log('OTIZ_DISPLAY_PREPARE_'.$outcome.$metrics);
+        $this->failures = $outcome === 'OK' ? 0 : $this->failures + 1;
+        if ($this->failures === 2) error_log('OTIZ_DISPLAY_PREPARE_STALE');
     }
 
     private function start(): void
@@ -74,18 +86,27 @@ final class OtizDisplayScheduler
 
         $this->child = @proc_open(
             [PHP_BINARY, $this->console, 'otiz-display/prepare', '--interactive=0'],
-            [0=>['file', '/dev/null', 'r'], 1=>['file', '/dev/null', 'w'], 2=>['file', '/dev/null', 'w']],
-            $pipes, null, array_intersect_key(getenv(), array_flip(self::CHILD_ENV)),
+            [0=>['file', '/dev/null', 'r'], 1=>['file', '/dev/null', 'w'], 2=>['file', '/dev/null', 'w'], 3=>['pipe', 'w']],
+            $pipes, null, ['FMONITOR_OTIZ_DISPLAY_REPORT'=>'1'] + array_intersect_key(getenv(), array_flip(self::CHILD_ENV)),
         );
         if (!is_resource($this->child)) throw new \RuntimeException();
+        $this->report = $pipes[3];
+        stream_set_blocking($this->report, false);
     }
 
     public function stop(): void
     {
         if (is_resource($this->child)) {
             if (proc_get_status($this->child)['running']) proc_terminate($this->child, SIGKILL);
-            proc_close($this->child);
+            $this->closeChild();
         }
+    }
+
+    private function closeChild(): void
+    {
+        if (is_resource($this->report)) fclose($this->report);
+        $this->report = null;
+        proc_close($this->child);
         $this->child = null;
     }
 }
