@@ -179,8 +179,17 @@ def runtime_steps(job): return [step for step in job["steps"] if step.get("uses"
 require(runtime['inputs'].get('host-office', {}).get('default') == 'true', 'host Office must remain enabled by default')
 for name, job in jobs.items():
     for step in runtime_steps(job):
-        expected = {'governance': 'false', 'fast': "${{ needs.plan.outputs.full != 'true' }}"}.get(name, 'true')
+        expected = {'governance': 'false', 'integration': 'false', 'e2e': 'false',
+                    'fast': "${{ needs.plan.outputs.full != 'true' }}"}.get(name, 'true')
         require(step.get('with', {}).get('host-office', 'true') == expected, f'{name}: unexpected host Office setup')
+for category in ('integration', 'e2e'):
+    steps = jobs[category]['steps']
+    converter, = [s for s in steps if 'CI_OFFICE_IMAGE=' in s.get('run', '')]
+    require(converter['if'] == 'matrix.shard == 1', 'only the document shard needs the converter')
+    require('org.opencontainers.image.revision' in converter['run'] and 'git rev-parse HEAD' in converter['run'],
+            'document converter must match the checkout')
+    require(next(i for i, s in enumerate(steps) if s.get('run') == 'make ci-setup') < steps.index(converter),
+            'build the test image before selecting it')
 for job_name in ("integration","governance"):
     steps=runtime_steps(jobs[job_name]);require(len(steps)==1 and steps[0].get("with",{}).get("buildx")=="true",f"{job_name} must opt into Buildx exactly once")
 e2e=jobs["e2e"];steps=runtime_steps(e2e)

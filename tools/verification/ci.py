@@ -145,17 +145,41 @@ def timing_weights(category, paths):
     return {path: weights.get(path, FALLBACK_WEIGHT) for path in paths}
 
 
+# Placement only: suites.tsv still owns membership. Include HTTP and browser
+# callers of the production converter as well as direct PDF contracts.
+DOCUMENT_TESTS = frozenset({
+    'tests/AssignmentOrderComposition/confirmed_original_opening_http_001_test.php',
+    'tests/AssignmentOrderComposition/contract_norm_template_001_test.php',
+    'tests/AssignmentOrderComposition/generated_template_passive_pdf_manual_pilot_test.php',
+    'tests/AssignmentOrderComposition/manual_execution_http_smoke_test.php',
+    'tests/AssignmentOrderComposition/original_upload_http_prefill_001_test.php',
+    'tests/AssignmentOrderComposition/selection_http_flow_001_test.php',
+    'tests/AssignmentOrderComposition/template_generation_001_test.php',
+    'tests/AssignmentOrderComposition/template_generation_boundaries_001_test.php',
+    'tests/InstallationProcess/assignment_order_document_templates_001_test.php',
+    'tests/InstallationProcess/production_pdf_assignment_order_renderer_test.php',
+    'tests/Yii2/order_local_preview_001_test.php',
+    'tests/Yii2/yii2_installer_utilization_stage_one_001_test.php',
+    'tests/Yii2/yii2_preopening_http_001_test.php',
+    'tests/Yii2/yii2_preopening_browser_001_test.php',
+})
+
+
 def category_shards(category, items, count):
     """Allocate canonical items by longest processing time, breaking ties by index."""
     item_by_path = {path: (runtime, path) for runtime, path in items}
     weights = timing_weights(category, item_by_path)
-    return [[item_by_path[path] for path in sorted(shard)] for shard in weighted_shards(weights, count)]
+    documents = DOCUMENT_TESTS if (category, count) in {('integration', 4), ('e2e', 2)} else ()
+    groups = weighted_shards(weights, count, documents)
+    return [[item_by_path[path] for path in sorted(shard)] for shard in groups]
 
 
-def weighted_shards(weights, count):
+def weighted_shards(weights, count, first=()):
     shards = [[] for _ in range(count)]
     loads = [0.0] * count
-    for path in sorted(weights, key=lambda value: (-weights[value], value)):
+    shards[0] = sorted(weights.keys() & set(first))
+    loads[0] = sum(weights[path] for path in shards[0])
+    for path in sorted(weights.keys() - set(first), key=lambda value: (-weights[value], value)):
         index = min(range(count), key=loads.__getitem__)
         shards[index].append(path)
         loads[index] += weights[path]
