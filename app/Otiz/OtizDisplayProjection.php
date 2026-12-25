@@ -71,14 +71,22 @@ final class OtizDisplayProjection
             if ($size % self::RECORD !== 0) return [];
             $count = intdiv($size, self::RECORD);
             $index = [];
+            $next = null;
             foreach ($ids as $id) {
                 if (!is_int($id) || $id <= 0) continue;
                 $wanted = sprintf('%020d', $id);
                 $lo = 0;
                 $hi = $count;
+                // Adjacent objects often share a calculation. Try the next record in
+                // the stream first; a gap or reversed order resumes binary search.
                 while ($lo < $hi) {
-                    $mid = $lo + intdiv($hi - $lo, 2);
-                    if (fseek($stream, $mid * self::RECORD) !== 0) return [];
+                    if ($next !== null && $next < $count) {
+                        $mid = $next;
+                    } else {
+                        $mid = $lo + intdiv($hi - $lo, 2);
+                        if (fseek($stream, $mid * self::RECORD) !== 0) return [];
+                    }
+                    $next = null;
                     $record = fread($stream, self::RECORD);
                     if (strlen($record) !== self::RECORD) return [];
                     $cmp = strcmp(substr($record, 0, self::ID), $wanted);
@@ -88,6 +96,7 @@ final class OtizDisplayProjection
                     $mac = substr($record, self::ID, self::MAC);
                     if (!hash_equals($this->signature($wanted, $json), $mac)) return [];
                     $index[$id] = json_decode($json, true, 4, JSON_THROW_ON_ERROR);
+                    $next = $mid + 1;
                     break;
                 }
             }
@@ -110,10 +119,16 @@ final class OtizDisplayProjection
             if (!$lock || !@flock($lock, LOCK_EX | LOCK_NB)) throw new \RuntimeException();
             $locked = fstat($lock);
             if (!$locked || [$locked['dev'], $locked['ino']] !== $directory) throw new \RuntimeException();
-            $tmp = @tempnam($this->dir, '.otiz-');
-            if (!$tmp || dirname($tmp) !== $this->dir || !@chmod($tmp, 0600)) throw new \RuntimeException();
-            $stream = @fopen($tmp, 'wb');
+            // A killed scheduler cannot run finally. Under the exclusive directory
+            // lock there can be only one abandoned build, never a backlog of files.
+            $staging = $this->dir . self::FILE . '.building';
+            $stale = @lstat($staging);
+            if ($stale && (($stale['mode'] & 0170000) !== 0100000 || $stale['uid'] !== posix_geteuid()
+                || $stale['nlink'] !== 1 || !@unlink($staging))) throw new \RuntimeException();
+            $stream = @fopen($staging, 'xb');
             if (!$stream) throw new \RuntimeException();
+            $tmp = $staging;
+            if (!@chmod($tmp, 0600)) throw new \RuntimeException();
             $last = $count = 0;
             foreach ($prepare() as $id => $entry) {
                 self::validate([$id => $entry]);

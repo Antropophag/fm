@@ -70,18 +70,23 @@ final class MariaDbNativeOtizAdmission
                 unset($pending[$id]);
             }
         }
-        $batch->loadHistory($pending);
-        $historical = [];
-        foreach ($pending as $id => $caseId) {
-            if (isset($batch->historicalCases[$caseId])) $historical[] = $id;
-        }
-        $paid = $historical ? $this->paidWork($historical) : [];
-        foreach ($pending as $id => $caseId) {
-            try {
-                $results[$id] = $this->evaluate($id, $results[$id], $batch, $paid[$id] ?? []);
-            } catch (\Throwable) {
-                $results[$id] = $this->unknown('NATIVE_EVIDENCE_UNPROVEN');
+        foreach (array_chunk($pending, 100, true) as $chunk) {
+            $batch->loadHistory($chunk);
+            $historical = [];
+            foreach ($chunk as $id => $caseId) {
+                if (isset($batch->historicalCases[$caseId])) $historical[] = $id;
             }
+            $paid = $historical ? $this->paidWork($historical) : [];
+            foreach ($chunk as $id => $caseId) {
+                try {
+                    $results[$id] = $this->evaluate($id, $results[$id], $batch, $paid[$id] ?? []);
+                } catch (\Throwable) {
+                    $results[$id] = $this->unknown('NATIVE_EVIDENCE_UNPROVEN');
+                }
+            }
+            // A stale index may miss the entire page. Release the heavy rows before the next batch.
+            $batch->operations = $batch->installers = [];
+            unset($paid);
         }
         if (!$building) return $results;
         $entries = [];

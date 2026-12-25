@@ -84,6 +84,8 @@ services:
     command: ["php-fpm","-F","--fpm-config","deploy/runtime/php-fpm.conf"]
     environment:
       <<: *env
+      FMONITOR_OTIZ_DISPLAY_DIR: &otiz-dir /home/fmonitor/.local/state/otiz-display
+      FMONITOR_OTIZ_DISPLAY_KEY: &otiz-key ${FMONITOR_OTIZ_DISPLAY_KEY:-}
       FMONITOR_PASSWORD_RECOVERY_KEY: ${FMONITOR_PASSWORD_RECOVERY_KEY:-}
       FMONITOR_PASSWORD_RECOVERY_KEY_ID: ${FMONITOR_PASSWORD_RECOVERY_KEY_ID:-}
       FMONITOR_SMTP_HOST: ${FMONITOR_SMTP_HOST:-}
@@ -151,6 +153,9 @@ services:
       io.portainer.accesscontrol.users: dev_3d-dev
     command: ["php","bin/yii","jobs/scheduler","--interactive=0"]
     environment:
+      FMONITOR_OTIZ_DISPLAY_ENABLED: ${FMONITOR_OTIZ_DISPLAY_ENABLED:-false}
+      FMONITOR_OTIZ_DISPLAY_DIR: *otiz-dir
+      FMONITOR_OTIZ_DISPLAY_KEY: *otiz-key
       FMONITOR_ERP_FACTORY_RUNTIME_CONFIG_FILE: /home/fmonitor/.local/state/fmonitor2/factory-number/runtime.json
       FMONITOR_LEGACY_CHECKLIST_RUNTIME_CONFIG_FILE: /run/fmonitor-secrets/legacy-checklist.json
       <<: *env

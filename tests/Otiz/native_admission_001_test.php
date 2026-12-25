@@ -116,6 +116,8 @@ try {
     $file = $directory.'/otiz-display-v2.idx';
     $bytes = file_get_contents($file);
     $entry = $projection->read([4512])[4512];
+    file_put_contents($file.'.building', 'interrupted build');
+    assertSameValue($entry, $projection->read([4512])[4512], 'interrupted preparation never affects a reader');
     $count = $projection->publish(static function () use ($entry): Generator {
         for ($i = 1; $i <= 50000; ++$i) {
             $entry['key'] = hash('sha256', (string)$i);
@@ -123,8 +125,9 @@ try {
         }
     });
     assertSameValue(50000, $count, 'twice the ten-year planning volume');
-    $page = $projection->read([50000, 25000, 1, 50001]);
-    assertSameValue([50000, 25000, 1], array_keys($page), 'only requested existing IDs are materialized');
+    assertSameValue(false, file_exists($file.'.building'), 'next publication reclaimed interrupted build');
+    $page = $projection->read([50000, 25000, 25001, 25002, 1, 50001]);
+    assertSameValue([50000, 25000, 25001, 25002, 1], array_keys($page), 'adjacent and reversed IDs return only requested rows');
     foreach ($page as $key => $record) assertSameValue(hash('sha256', (string)$key), $record['key'], 'record identity');
     try {
         $projection->publish(static function () use ($entry): Generator {
@@ -254,6 +257,7 @@ try {
     assertSameValue(false, $shared === $loadTemplates()[$caseId][0]['template'], 'template does not survive its batch');
     echo "native_admission_001_test: OK\n";
 } finally {
+    if (isset($file) && is_file($file.'.building')) unlink($file.'.building');
     if (isset($file) && is_file($file)) unlink($file);
     if (isset($directory) && is_dir($directory)) rmdir($directory);
     if ($yii instanceof yii\db\Connection) $yii->close();

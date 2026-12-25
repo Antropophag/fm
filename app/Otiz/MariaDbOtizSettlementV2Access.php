@@ -15,7 +15,9 @@ final class MariaDbOtizSettlementV2Access
     return MariaDbOtizReadCapture::run($this->db, function (Connection $db) use ($ids, $index): array {
         $native = new MariaDbNativeOtizAdmission($db, $this->p);
         $result = [];
-        foreach (array_chunk($ids, 100) as $chunk) {
+        // A prepared register page usually fits in one compact proof query.
+        // Full histories are still loaded in batches of at most 100 cases.
+        foreach (array_chunk($ids, $index ? 250 : 100) as $chunk) {
             $in = implode(',', $chunk);
             foreach (['events'=>'generation DESC', 'inputs'=>'observed_at DESC,source_revision DESC'] as $table=>$order) {
                 $generation = $table === 'events' ? 'generation' : '0 AS generation';

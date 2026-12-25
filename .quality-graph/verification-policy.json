@@ -452,11 +452,13 @@
         "app/Jobs/JobsRuntimeConfiguration.php",
         "app/Jobs/JobsRuntimeRequest.php",
         "app/Jobs/JobsSchedulerProcess.php",
+        "app/Jobs/OtizDisplayScheduler.php",
         "app/Jobs/MariaDbJobsHealth.php",
         "app/YiiRuntime/Commands/JobsController.php"
       ],
       "verifiers": [
         "tests/Jobs/jobs_runtime_cli_001_test.php",
+        "tests/Jobs/otiz_display_scheduler_001_test.php",
         "tests/Jobs/operator_health_001_test.php",
         "tests/Jobs/worker_protocol_001_test.php",
         "tests/Jobs/erp_equipment_facts_worker_001_test.php",

@@ -182,7 +182,13 @@ class MariaDbOtizSettlementV2
   // A release requires an accepted source; acceptance never transitions back to draft.
   $consumed=$r['status']==='draft'?[]:$this->consumedReservesForRead($id,$p['recipients']??[]);
   foreach($p['recipients']??[]as$recipient)if((int)($recipient['reservedCents']??0)>0)$remainingReserved-=$consumed[(int)$recipient['objectId']][(string)$recipient['employeeId']]??0;
-  return['calculationId'=>$id,'revision'=>(int)$r['revision'],'status'=>$r['status'],'reportDate'=>$r['report_date'],'contentHash'=>hash('sha256',(string)$r['projection_json']),'acceptedAt'=>$accepted===false?'':(string)$accepted['created_at'],'acceptedBy'=>$accepted===false?null:(int)$accepted['actor_user_id'],'totalCents'=>(int)($p['totalCents']??0),'reservedCents'=>$reserved,'remainingReservedCents'=>max(0,$remainingReserved),'objects'=>$p['objects']??[],'excludedObjects'=>$p['excludedObjects']??[],'recipients'=>$p['recipients']??[],'deductions'=>$this->deductions($id),'decisions'=>$this->decisions($id),'history'=>$this->history($id),'paidCents'=>$payment['paidCents'],'remainingPayableCents'=>$remaining,'activePaymentId'=>$payment['activePaymentId'],'reversed'=>$payment['reversed'],'reserveRelease'=>$reserveRelease,'replacesCalculationId'=>$r['replaces_calculation_id']===null?null:(int)$r['replaces_calculation_id']];
+  return['calculationId'=>$id,'revision'=>(int)$r['revision'],'status'=>$r['status'],'reportDate'=>$r['report_date'],'contentHash'=>self::projectionHash((string)$r['projection_json']),'acceptedAt'=>$accepted===false?'':(string)$accepted['created_at'],'acceptedBy'=>$accepted===false?null:(int)$accepted['actor_user_id'],'totalCents'=>(int)($p['totalCents']??0),'reservedCents'=>$reserved,'remainingReservedCents'=>max(0,$remainingReserved),'objects'=>$p['objects']??[],'excludedObjects'=>$p['excludedObjects']??[],'recipients'=>$p['recipients']??[],'deductions'=>$this->deductions($id),'decisions'=>$this->decisions($id),'history'=>$this->history($id),'paidCents'=>$payment['paidCents'],'remainingPayableCents'=>$remaining,'activePaymentId'=>$payment['activePaymentId'],'reversed'=>$payment['reversed'],'reserveRelease'=>$reserveRelease,'replacesCalculationId'=>$r['replaces_calculation_id']===null?null:(int)$r['replaces_calculation_id']];
+ }
+ private static function projectionHash(string $bytes):string
+ {
+  // OpenSSL can use CPU SHA-256 instructions on multi-megabyte projections.
+  $digest=function_exists('openssl_digest')?openssl_digest($bytes,'sha256'):false;
+  return $digest===false?hash('sha256',$bytes):$digest;
  }
  /** Read-only aggregation; financial commands retain their existing locking query. */
  private function consumedReservesForRead(int$sourceId,array$recipients):array

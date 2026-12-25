@@ -17,6 +17,15 @@ try{
     for($i=0;$i<30;$i++)$recipients[]=['employeeId'=>'E'.$i,'tabNumber'=>'E'.$i,'name'=>'Synthetic '.$i,'weight'=>1,'employment'=>'dismissed'];
     $input=['reportDate'=>'2026-12-20','recipientPolicyVersion'=>'reserved-shares-v1','objects'=>[['objectId'=>4512,'regnumber'=>'PERF','fundCents'=>3000000,'kssBp'=>10000,'entitlements'=>[['sourceKind'=>'fixture','sourceId'=>'perf-reserve','sourceRevision'=>'1','kind'=>'progress','recognitionDate'=>'2026-12-20','grossCents'=>3000000]],'recipients'=>$recipients]]];
     $op='90000000-0000-4000-8000-000000000001';CalculationReadCommand::$sql=[];$created=$owner->createDraft(96,$input,$op);$createQueries=CalculationReadCommand::$sql;$id=$created['calculationId'];
+    $check('projection-content-hash',static function()use($db,$p,$id,$created,$owner):void{
+        $bytes=$db->query("SELECT projection_json FROM {$p}fm2_otiz_calculation_revisions WHERE id=$id")->fetch_column();
+        assertSameValue(hash('sha256',$bytes),$created['contentHash'],'create hashes the exact persisted projection');
+        // A historical projection need not have the same whitespace as a fresh encoding.
+        $historical="\n".$bytes."\n";
+        $db->prepare("INSERT INTO {$p}fm2_otiz_calculation_revisions (revision,status,report_date,actor_user_id,input_json,projection_json,created_at,updated_at) SELECT revision,status,report_date,actor_user_id,input_json,?,created_at,updated_at FROM {$p}fm2_otiz_calculation_revisions WHERE id=?")->execute([$historical,$id]);
+        $copy=$owner->read((int)$db->insert_id);
+        assertSameValue(hash('sha256',$historical),$copy['contentHash'],'read hashes stored bytes, not a re-encoded projection');
+    });
     $check('create-no-immediate-blob-reread',static function()use($createQueries):void{$n=count(array_filter($createQueries,static fn($sql)=>preg_match('/SELECT \* FROM .*fm2_otiz_calculation_revisions.*WHERE id=/',$sql)===1));assertSameValue(0,$n,'INTENDED_RED create should reuse its computed projection');});
     $check('create-read-and-replay',function()use($owner,$created,$input,$op,$id):void{assertSameValue($created,$owner->read($id),'create response equals public read');$owner->deleteDraft(96,$id,1,'test replay','90000000-0000-4000-8000-000000000002');assertSameValue($created,$owner->createDraft(96,$input,$op),'old operation result remains original after deletion');$different=$input;$different['reportDate']='2026-12-19';try{$owner->createDraft(96,$different,$op);throw new TestFailure('conflicting replay accepted');}catch(DomainException$e){assertSameValue('OPERATION_CONFLICT',$e->getMessage(),'conflicting replay remains refused');}});
     $source=$owner->createDraft(96,$input,'90000000-0000-4000-8000-000000000003');$source=$owner->accept(96,$source['calculationId'],1,'90000000-0000-4000-8000-000000000004');$sourceId=$source['calculationId'];
