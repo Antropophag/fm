@@ -27,7 +27,18 @@ final class MariaDbNativeOtizAdmission
     }
 
     /** @internal Called only in the display snapshot, never to authorize a command. */
-    public function display(array $objectIds): array
+    public function display(array $objectIds, array $index = []): array
+    {
+        return $this->resolve($objectIds, $index, false);
+    }
+
+    /** @internal Recompute from scratch; never publish an earlier projection as new evidence. */
+    public function projectionRows(array $objectIds): array
+    {
+        return $this->resolve($objectIds, [], true);
+    }
+
+    private function resolve(array $objectIds, array $index, bool $building): array
     {
         $batch = new MariaDbOtizDisplayEvidence($this->db, $this->prefix, $objectIds);
         $results = $pending = [];
@@ -38,6 +49,25 @@ final class MariaDbNativeOtizAdmission
                 if (!isset($proof['decision'])) $pending[$id] = $proof['caseId'];
             } catch (\Throwable) {
                 $results[$id] = $this->unknown('NATIVE_EVIDENCE_UNPROVEN');
+            }
+        }
+        $candidates = $building ? $pending : array_intersect_key($pending, $index);
+        $keys = [];
+        if ($candidates) {
+            try {
+                $keys = (new MariaDbOtizHistoryFingerprint($this->db, $this->prefix))->keys($candidates, $results);
+            } catch (\Throwable $error) {
+                if ($building) throw $error;
+                // An unavailable digest must not make the registry unavailable.
+            }
+        }
+        if ($building) {
+            $pending = array_intersect_key($pending, $keys);
+        } else {
+            foreach ($keys as $id => $key) {
+                if (!hash_equals($key, $index[$id]['key'])) continue;
+                $results[$id] = $index[$id]['result'];
+                unset($pending[$id]);
             }
         }
         $batch->loadHistory($pending);
@@ -53,7 +83,13 @@ final class MariaDbNativeOtizAdmission
                 $results[$id] = $this->unknown('NATIVE_EVIDENCE_UNPROVEN');
             }
         }
-        return $results;
+        if (!$building) return $results;
+        $entries = [];
+        foreach ($pending as $id => $caseId) {
+            if (isset($batch->historicalCases[$caseId]) || $results[$id]['decision'] === 'unknown') continue;
+            $entries[$id] = ['key'=>$keys[$id], 'result'=>$results[$id]];
+        }
+        return $entries;
     }
 
     /** Returns either a final unknown decision or the validated inputs for the history pass. */
@@ -86,15 +122,16 @@ final class MariaDbNativeOtizAdmission
             if (!$this->originalValid($application, $batch)) return $this->unknown('NATIVE_ORIGINAL_UNPROVEN');
             $roster = array_map(static fn(array $i): string => (string)(int)$i['tabId'], $selected['selectedInstallers']);
             sort($roster, SORT_STRING);
-            $validated[] = ['at'=>$this->instant((string)$application['applied_at_utc']), 'row'=>$application, 'roster'=>$roster];
+            $validated[] = ['at'=>OtizAdmissionKernel::instant((string)$application['applied_at_utc']), 'row'=>$application, 'roster'=>$roster];
         }
 
-        return compact('caseId', 'revision', 'template', 'defined', 'validated');
+        $state = $cases[0]['process_state'];
+        return compact('caseId', 'state', 'revision', 'template', 'defined', 'validated');
     }
 
     private function evaluate(int $objectId, array $proof, ?MariaDbOtizDisplayEvidence $batch = null, array $paid = []): array
     {
-        ['caseId'=>$caseId, 'revision'=>$revision, 'template'=>$template, 'defined'=>$defined, 'validated'=>$validated] = $proof;
+        $caseId = $proof['caseId'];
         $operations = $batch ? ($batch->operations[$caseId] ?? []) : $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_checklist_operations` WHERE installation_case_id=:c AND NOT (actor_user_id=0 AND device_installation_id=:importDevice) AND operation_type IN('item_completed','item_installers_changed','completion_retracted') ORDER BY accepted_revision,id FOR UPDATE", [':c'=>$caseId, ':importDevice'=>\FMonitor2\InspectionEvidence\MariaDbLegacyChecklistSync::DEVICE_ID])->queryAll();
         if ($operations === []) return $this->unknown('NATIVE_WORK_UNPROVEN');
         if ($batch) {
@@ -109,28 +146,7 @@ final class MariaDbNativeOtizAdmission
                 $paid = $this->paidWork([$objectId])[$objectId] ?? [];
             }
         }
-        $active=[];$anomalies=[];$observed=$validated[array_key_last($validated)]['at'];
-        $previousRevision=0;
-        $receipts=[];
-        foreach ($operations as $operation) {
-            $opId=(string)$operation['client_operation_id'];
-            $timestamp=(string)$operation['server_received_at'];
-            $receipt=$receipts[$timestamp]??=$this->instant($timestamp);
-            $observed=max($observed,$receipt);
-            $acceptedRevision=(int)$operation['accepted_revision'];$sequenceProblem=$acceptedRevision<1||$acceptedRevision<=$previousRevision||$acceptedRevision>(int)$revision['revision_no']?'OPERATION_REVISION_UNPROVEN':null;$previousRevision=$acceptedRevision;
-            $completion = $operation['operation_type'] === 'item_completed' ? $opId : ($active[$operation['item_id']]['completion'] ?? null);
-            $problem=$sequenceProblem??$this->operationProblem($operation,$installers[$opId]??[],$validated,$template,$defined,$paid,$completion,$objectId,$receipt);
-            if($problem!==null)$anomalies[]=['id'=>$opId,'revision'=>(int)$operation['accepted_revision'],'problem'=>$problem];
-            $type=(string)$operation['operation_type'];$item=(int)$operation['item_id'];
-            if($type==='item_completed')$active[$item]=['completion'=>$opId,'attribution'=>$opId,'structural'=>$this->structural($problem),'problem'=>$problem];
-            elseif($type==='item_installers_changed'&&isset($active[$item])){$active[$item]['attribution']=$opId;$active[$item]['problem']=$active[$item]['structural']??$problem;}
-            elseif($type==='completion_retracted'){$payload=$this->payload($operation);$original=(string)($payload['originalClientOperationId']??'');if(isset($active[$item])&&$active[$item]['completion']===$original)unset($active[$item]);}
-        }
-        $decision='allow';$reason=null;
-        foreach($active as$state){if($state['problem']===null)continue;if(str_starts_with($state['problem'],'OUTSIDE_ROSTER')){$decision='blocked';$reason='COMPOSITION_MISMATCH';break;}$decision='unknown';$reason='NATIVE_ATTRIBUTION_UNPROVEN';}
-        $latest=$validated[array_key_last($validated)]['row'];
-        $authority=['applicationId'=>(int)$latest['application_id'],'applicationSequence'=>(int)$latest['application_sequence'],'originalRevisionId'=>(string)$latest['original_revision_id'],'compositionIdentity'=>(string)$latest['composition_identity'],'compositionSha256'=>(string)$latest['composition_sha256'],'templateId'=>(int)$template['template_snapshot_id'],'templateVersion'=>(string)$template['template_snapshot_version'],'templateSha256'=>(string)$template['template_content_sha256'],'anomalies'=>$anomalies];
-        return ['decision'=>$decision,'sourceRevision'=>hash('sha256',json_encode($authority,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)),'incidentId'=>null,'observedAt'=>$observed,'generation'=>0,'reasonCode'=>$reason];
+        return OtizAdmissionKernel::evaluate($objectId, $proof, $operations, $installers, $paid);
     }
 
     private function originalValid(array $application, ?MariaDbOtizDisplayEvidence $batch): bool
@@ -161,56 +177,5 @@ final class MariaDbNativeOtizAdmission
         return $paid;
     }
 
-    private function operationProblem(array $operation,array $rows,array $applications,array $template,array $defined,array $paid,?string $completion,int $objectId,string $receipt): ?string
-    {
-        if((int)$operation['template_snapshot_id']!==(int)$template['template_snapshot_id']||(string)$operation['template_snapshot_version']!==(string)$template['template_snapshot_version']||!hash_equals((string)$operation['template_content_sha256'],(string)$template['template_content_sha256']))return'TEMPLATE_MISMATCH';
-        $type=(string)$operation['operation_type'];if(!in_array($type,['item_completed','item_installers_changed'],true))return null;
-        if(!isset($defined[(int)$operation['item_id']]))return'CHECKLIST_ITEM_UNPROVEN';
-        $historical = ($rows[0]['assignment_source'] ?? '') === 'payroll_historical_reconstruction';
-        $expectedSource = $historical ? 'payroll_historical_reconstruction' : ($type === 'item_completed' ? 'completion' : 'correction');
-        if (!$rows) return 'ATTRIBUTION_MISSING';
-        $tabs=[];
-        foreach ($rows as $row) {
-            if ($row['assignment_source'] !== $expectedSource) return 'ATTRIBUTION_SOURCE_UNPROVEN';
-            $tabs[] = (string)(int)$row['installer_tab_id'];
-        }
-        if (count($tabs) > 1) {
-            sort($tabs, SORT_STRING);
-            if (count($tabs) !== count(array_unique($tabs))) return 'ATTRIBUTION_MISSING';
-        }
-        $payload=$this->payload($operation);$declared=$payload['installerTabIds']??null;
-        if (!is_array($declared)) return 'ATTRIBUTION_PAYLOAD_UNPROVEN';
-        $declaredTabs = [];
-        foreach ($declared as $tab) $declaredTabs[] = (string)(int)$tab;
-        if (count($declaredTabs) > 1) sort($declaredTabs, SORT_STRING);
-        if ($declaredTabs !== $tabs) return 'ATTRIBUTION_PAYLOAD_MISMATCH';
-        if ($historical) {
-            $case = (int)$operation['installation_case_id'];
-            $item = (int)$operation['item_id'];
-            $source = "case-$case-item-$item";
-            $proof = $payload['payrollAttributionCorrection'] ?? [];
-            if ($completion === null || $defined[$item] <= 0 ||
-                ($proof['classification'] ?? null) !== 'OWNER_AUTHORIZED_PAYROLL_ATTRIBUTION_RECONSTRUCTION' ||
-                ($proof['rightKey'] ?? null) !== "$objectId|checklist|$source|progress") return 'ATTRIBUTION_SOURCE_UNPROVEN';
-            usort($rows, static fn($a,$b) => strcmp((string)$a['installer_tab_id'], (string)$b['installer_tab_id']));
-            $hash = ChecklistWorkRevision::hash($case, $item, $defined[$item], $completion, $operation['client_operation_id'], $rows);
-            if (($proof['sourceRevisionAfter'] ?? null) !== $hash) return 'ATTRIBUTION_SOURCE_UNPROVEN';
-            foreach ($tabs as $tab) if (!isset($paid[$source][$hash][$tab])) return 'ATTRIBUTION_SOURCE_UNPROVEN';
-            return null;
-        }
-        // Last eligible application by sequence, not by timestamp.
-        for ($i = count($applications) - 1; $i >= 0; --$i) {
-            if ($applications[$i]['at'] > $receipt) continue;
-            foreach ($tabs as $tab) {
-                if (!in_array($tab, $applications[$i]['roster'], true)) return 'OUTSIDE_ROSTER:'.$tab;
-            }
-            return null;
-        }
-        return 'APPLICATION_AT_RECEIPT_UNPROVEN';
-    }
-
-    private function payload(array $operation): array { try{$v=json_decode((string)$operation['payload_json'],true,512,JSON_THROW_ON_ERROR);return is_array($v)?$v:[];}catch(\Throwable){return[];} }
-    private function structural(?string $problem): ?string { return $problem!==null&&(str_starts_with($problem,'TEMPLATE_')||str_starts_with($problem,'CHECKLIST_ITEM_')||str_starts_with($problem,'OPERATION_'))?$problem:null; }
-    private function instant(string $value): string { return (new \DateTimeImmutable($value,new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z'); }
     private function unknown(string $reason): array { return ['decision'=>'unknown','sourceRevision'=>'missing','incidentId'=>null,'observedAt'=>null,'generation'=>0,'reasonCode'=>$reason]; }
 }

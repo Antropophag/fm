@@ -14,7 +14,7 @@ final class MariaDbOtizDisplayEvidence
     public function __construct(private readonly Connection $db, private readonly string $prefix, array $objects)
     {
         $in = implode(',', array_map('intval', $objects));
-        $cases = $db->createCommand("SELECT id,legacy_installation_object_id FROM `{$prefix}fm2_installation_cases`
+        $cases = $db->createCommand("SELECT id,legacy_installation_object_id,process_state FROM `{$prefix}fm2_installation_cases`
             WHERE legacy_installation_object_id IN ($in) AND process_state IN ('working','completed')")->queryAll();
         foreach ($cases as $row) $this->cases[$row['legacy_installation_object_id']][] = $row;
         if (!$cases) return;
@@ -24,7 +24,7 @@ final class MariaDbOtizDisplayEvidence
             $this->revisions[$row['installation_case_id']] = $row;
         }
         $subjects = "'" . str_replace(',', "','", $ids) . "'";
-        $links = $db->createCommand("SELECT subject_id,template_snapshot_id,template_snapshot_version,template_content_sha256
+        $links = $db->createCommand("SELECT subject_id,template_snapshot_id,template_snapshot_version,template_content_sha256,effective_at
             FROM `{$prefix}fm2_checklist_template_associations`
             WHERE subject_kind='operational_case' AND subject_id IN ($subjects)")->queryAll();
         if (!$links) return;
@@ -57,15 +57,21 @@ final class MariaDbOtizDisplayEvidence
         }
     }
 
+    /** Both the evaluator and the live digest must include exactly the same operations. */
+    public static function operationFilter(array $caseIds): string
+    {
+        $ids = implode(',', array_map('intval', $caseIds));
+        return "o.installation_case_id IN ($ids) AND NOT (o.actor_user_id=0 AND o.device_installation_id=:device)
+            AND o.operation_type IN ('item_completed','item_installers_changed','completion_retracted')";
+    }
+
     /** Read only cases which passed the lightweight checks, on the same connection. */
     public function loadHistory(array $caseIds): void
     {
         if (!$caseIds) return;
         $db = $this->db;
         $prefix = $this->prefix;
-        $ids = implode(',', array_map('intval', $caseIds));
-        $where = "o.installation_case_id IN ($ids) AND NOT (o.actor_user_id=0 AND o.device_installation_id=:device)
-            AND o.operation_type IN ('item_completed','item_installers_changed','completion_retracted')";
+        $where = self::operationFilter($caseIds);
         $params = [':device'=>MariaDbLegacyChecklistSync::DEVICE_ID];
         foreach ($db->createCommand("SELECT o.installation_case_id,o.accepted_revision,o.client_operation_id,
             o.item_id,o.operation_type,o.payload_json,o.server_received_at,o.template_snapshot_id,

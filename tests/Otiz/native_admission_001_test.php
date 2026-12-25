@@ -7,12 +7,18 @@ final class AdmissionDisplayCommand extends yii\db\Command
 {
     public static int $reads = 0, $historyReads = 0;
     public static ?Closure $beforeHistory = null;
-    public static int $snapshotRows = 0;
+    public static int $snapshotRows = 0, $fullReads = 0;
+    public static bool $truncateDigest = false;
     protected function queryInternal($method, $fetchMode = null)
     {
         ++self::$reads;
         if (str_contains($this->getSql(), 'fm2_checklist_operations`')) {
             ++self::$historyReads;
+            if (str_contains($this->getSql(), 'GROUP_CONCAT(UNHEX(SHA2')) {
+                if (self::$truncateDigest) $this->db->createCommand('SET SESSION group_concat_max_len=32')->execute();
+            } else {
+                ++self::$fullReads;
+            }
             $hook = self::$beforeHistory;
             self::$beforeHistory = null;
             if ($hook) $hook();
@@ -99,13 +105,60 @@ try {
         $statement->execute([$tab, $lastOperation]);
         assertSameValue(1, $statement->affected_rows, 'fixture changes the unread attribution');
     };
+    $directory = realpath(sys_get_temp_dir()).'/otiz-proof-'.bin2hex(random_bytes(8));
+    mkdir($directory, 0700);
+    putenv('FMONITOR_OTIZ_DISPLAY_DIR='.$directory);
+    putenv('FMONITOR_OTIZ_DISPLAY_KEY='.bin2hex(random_bytes(32)));
+    $projection = FMonitor2\Otiz\OtizDisplayProjection::configured();
+    $build = new FMonitor2\Otiz\MariaDbOtizDisplayPreparation($yii, $p);
+    $build->run($projection);
+    assertSameValue($beforeChange, $projection->read([4512])[4512]['result'], 'operator built an exact result');
+    $file = $directory.'/otiz-display-v2.idx';
+    $bytes = file_get_contents($file);
+    $entry = $projection->read([4512])[4512];
+    $count = $projection->publish(static function () use ($entry): Generator {
+        for ($i = 1; $i <= 50000; ++$i) {
+            $entry['key'] = hash('sha256', (string)$i);
+            yield $i => $entry;
+        }
+    });
+    assertSameValue(50000, $count, 'twice the ten-year planning volume');
+    $page = $projection->read([50000, 25000, 1, 50001]);
+    assertSameValue([50000, 25000, 1], array_keys($page), 'only requested existing IDs are materialized');
+    foreach ($page as $key => $record) assertSameValue(hash('sha256', (string)$key), $record['key'], 'record identity');
+    try {
+        $projection->publish(static function () use ($entry): Generator {
+            yield 2 => $entry;
+            yield 1 => $entry;
+        });
+        throw new TestFailure('unsorted index published');
+    } catch (RuntimeException $error) {
+        assertSameValue('OTIZ_DISPLAY_PUBLICATION_FAILED', $error->getMessage(), 'unsorted index rejected');
+    }
+    assertSameValue($page, $projection->read(array_keys($page)), 'failed publication leaves the previous index intact');
+    file_put_contents($file, $bytes);
+    AdmissionDisplayCommand::$fullReads = 0;
     AdmissionDisplayCommand::$beforeHistory = static fn() => $changeInstaller(7002);
     assertSameValue($beforeChange, $access->displayAdmissions([4512])[4512], 'one committed snapshot across evidence and history');
     assertSameValue(null, AdmissionDisplayCommand::$beforeHistory, 'concurrent commit ran before history');
+    assertSameValue(0, AdmissionDisplayCommand::$fullReads, 'matching snapshot reads only the digest');
     assertSameValue('unknown', $access->displayAdmissions([4512])[4512]['decision'], 'next snapshot sees installer and payload disagree');
+    assertSameValue(2, AdmissionDisplayCommand::$fullReads, 'changed attribution alone invalidates the signed result');
     $compareDisplay();
     $changeInstaller(7001);
     assertSameValue($beforeChange, $access->displayAdmissions([4512])[4512], 'repair restores the original decision');
+    assertSameValue($bytes, file_get_contents($file), 'display never publishes');
+    AdmissionDisplayCommand::$truncateDigest = true;
+    AdmissionDisplayCommand::$fullReads = 0;
+    assertSameValue($beforeChange, $access->displayAdmissions([4512])[4512], 'truncated digest falls back');
+    assertSameValue(2, AdmissionDisplayCommand::$fullReads, 'truncation cannot be an index hit');
+    AdmissionDisplayCommand::$truncateDigest = false;
+    $damaged = $bytes;
+    $damaged[20] = chr(ord($damaged[20]) ^ 1);
+    file_put_contents($file, $damaged);
+    assertSameValue([], $projection->read([4512]), 'signature mismatch discards the index');
+    $compareDisplay();
+    file_put_contents($file, $bytes);
     $db->prepare("UPDATE {$p}fm2_checklist_template_snapshots SET payload_json=? WHERE id=?")->execute([$template['payload_json'].' ',$template['id']]);
     AdmissionDisplayCommand::$historyReads = 0;
     $displayAfterChange = $access->displayAdmissions([4512])[4512];
@@ -200,4 +253,9 @@ try {
     assertSameValue($expected, $proof->display(array_keys($expected)), 'a valid first case cannot authorize another association');
     assertSameValue(false, $shared === $loadTemplates()[$caseId][0]['template'], 'template does not survive its batch');
     echo "native_admission_001_test: OK\n";
-} finally {if($yii instanceof yii\db\Connection)$yii->close();if($fixture instanceof InspectionFixture)$fixture->close();}
+} finally {
+    if (isset($file) && is_file($file)) unlink($file);
+    if (isset($directory) && is_dir($directory)) rmdir($directory);
+    if ($yii instanceof yii\db\Connection) $yii->close();
+    if ($fixture instanceof InspectionFixture) $fixture->close();
+}

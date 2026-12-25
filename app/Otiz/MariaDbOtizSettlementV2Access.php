@@ -11,7 +11,8 @@ final class MariaDbOtizSettlementV2Access
  {
     $ids = array_values(array_unique(array_map('intval', $objectIds)));
     if (!$ids) return [];
-    return MariaDbOtizReadCapture::run($this->db, function (Connection $db) use ($ids): array {
+    $index = OtizDisplayProjection::configured()?->read($ids) ?? [];
+    return MariaDbOtizReadCapture::run($this->db, function (Connection $db) use ($ids, $index): array {
         $native = new MariaDbNativeOtizAdmission($db, $this->p);
         $result = [];
         foreach (array_chunk($ids, 100) as $chunk) {
@@ -27,7 +28,7 @@ final class MariaDbOtizSettlementV2Access
             }
             $pending = array_diff($chunk, array_keys($result));
             if (!$pending) continue;
-            $result += $native->display($pending);
+            $result += $native->display($pending, $index);
         }
         return $result;
     });
