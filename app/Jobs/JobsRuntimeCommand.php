@@ -43,7 +43,8 @@ final class JobsRuntimeCommand
                         new MariaDbOrderDocumentLinksScheduler($db,$prefix),
                         new MariaDbWorkerHeartbeat($db,$prefix),$clock,'scheduler:'.$instance,
                         $smtpConfigured?new MariaDbWeeklyFkrScheduler($db,$prefix):null,new MariaDbEquipmentFactsScheduler($db,$prefix),new MariaDbInstallerUtilizationScheduler($db,$prefix),$config->erpFactoryNumberScopeKey()===null?null:new MariaDbFactoryNumberDailyScheduler($db,$prefix,$config->erpFactoryNumberScopeKey()),
-                        $config->legacyChecklistSyncEnabled()?new MariaDbLegacyChecklistScheduler($db,$prefix):null))->run();
+                        $config->legacyChecklistSyncEnabled()?new MariaDbLegacyChecklistScheduler($db,$prefix):null,
+                        OtizDisplayScheduler::fromEnvironment(dirname(__DIR__,2).'/bin/yii')))->run();
                     return [$result['exitCode'],$result];
                 case 'worker':
                     $command=static fn(array $job): array=>[PHP_BINARY,dirname(__DIR__,2).'/bin/fmonitor2-job-handler.php'];

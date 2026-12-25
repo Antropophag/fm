@@ -7,6 +7,14 @@ $objects = [];
 foreach ($calculation['objects'] as $object) {
     $objects[(string) $object['objectId']] = $object;
 }
+// Shares use all recipients in the filtered report, not only the current page.
+$objectTotals = [];
+foreach ($calculation['recipients'] as $recipient) {
+    $key = (string) $recipient['objectId'];
+    $objectTotals[$key] ??= [0, 0];
+    $objectTotals[$key][0] += (int) ($recipient['preDeductionCents'] ?? 0);
+    $objectTotals[$key][1] += (int) ($recipient['weight'] ?? 0);
+}
 $percent = static fn (int $part, int $whole): string => $whole > 0
     ? number_format($part * 100 / $whole, 2, ',', ' ') . ' %'
     : '—';
@@ -64,7 +72,11 @@ $decision = static fn (string $value): string => $value === 'do_not_pay' ? 'Не
           <td class="shlz-table__cell shlz-table__cell--numeric"><strong><?=$rub((int) $entry['subtotalCents'])?></strong><small>Всего по расчёту</small></td><td class="shlz-table__cell"></td>
         </tr></tbody>
         <tbody id="<?=Html::encode($control)?>" class="fm2-otiz-v2-child-body" data-otiz-detail-row hidden>
-          <?php foreach ($entry['children'] as $row): $object = $objects[(string) $row['objectId']] ?? []; $siblings = array_values(array_filter($calculation['recipients'], static fn (array $candidate): bool => (string) $candidate['objectId'] === (string) $row['objectId'])); $preTotal = array_sum(array_map(static fn (array $candidate): int => (int) ($candidate['preDeductionCents'] ?? 0), $siblings)); $weightTotal = array_sum(array_map(static fn (array $candidate): int => (int) ($candidate['weight'] ?? 0), $siblings)); ?>
+          <?php foreach ($entry['children'] as $row):
+              $key = (string) $row['objectId'];
+              $object = $objects[$key] ?? [];
+              [$preTotal, $weightTotal] = $objectTotals[$key] ?? [0, 0];
+          ?>
           <tr class="shlz-table__row fm2-otiz-v2-child-row" data-object-contribution data-otiz-allocation-row data-object-id="<?=(int) $row['objectId']?>" data-employee-id="<?=Html::encode($employeeId)?>">
             <th class="shlz-table__cell" scope="row"><a href="#object-<?=(int) $row['objectId']?>" data-otiz-crosslink data-target-group="objects" data-target-id="object-<?=(int) $row['objectId']?>"><?=Html::encode((string) ($object['regnumber'] ?? ('Объект ' . $row['objectId'])))?></a><small><?=Html::encode((string) ($object['address'] ?? ''))?></small></th>
             <td class="shlz-table__cell">—</td><td class="shlz-table__cell"><strong><?=$percent((int) ($row['preDeductionCents'] ?? 0), $preTotal)?></strong><small>Исходный вклад <?=$percent((int) ($row['weight'] ?? 0), $weightTotal)?></small></td>

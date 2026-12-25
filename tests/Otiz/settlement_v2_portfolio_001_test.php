@@ -39,6 +39,13 @@ try{$db=$f->db;$db->query("UPDATE {$p}fm_maintable SET workdatefinish=CASE WHEN 
  assertSameValue(122*52000000+115115000,$all['summary']['fundCents'],'portfolio summary includes the legacy fallback once across the whole filtered portfolio');
  $page2=$economy->read(18,['year'=>'all','page'=>2,'pageSize'=>50]);assertSameValue($all['summary'],$page2['summary'],'KPI entire filter not page');$future=$economy->read(18,['year'=>'2026','page'=>1,'pageSize'=>50]);assertSameValue(['FUTURE-OVERLAY'],array_column($future['rows'],'regnumber'),'year uses canonical plan_finish_date');assertSameValue(1500000,$future['globalPayableCents'],'portfolio year does not hide old debt');
  assertSameValue($economy->fingerprint(18),hash('sha256',json_encode($all['summary'],JSON_THROW_ON_ERROR)),'compact summary equals source-based fingerprint');
+ $selection=$yii->beginTransaction();
+ $yii->createCommand("UPDATE {$p}fm_maintable SET plan_finish_date=IF(id IN (3,70),'2023-01-01','2024-01-01')")->execute();
+ $subset=$economy->read(18,['year'=>'2024']);
+ assertSameValue([$all['total']-2,$all['summary']['fundCents']-52000000,0,0],
+    [$subset['total'],$subset['summary']['fundCents'],$subset['summary']['approvedCents'],$subset['summary']['paidCents']],
+    'gaps in selected IDs exclude a paid object and a funded card from every aggregate');
+ $selection->rollBack();
  $transaction=$yii->beginTransaction();
  $yii->createCommand("UPDATE {$p}fm2_pilot_object_details SET payload_json=JSON_SET(payload_json,'$.fields.weight.raw','invalid') WHERE object_id=1")->execute();
  assertSameValue($all['summary']['fundCents']-52000000,$economy->read(18,[])['summary']['fundCents'],'changed source visible on next read');
