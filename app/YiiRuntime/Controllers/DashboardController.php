@@ -58,7 +58,7 @@ final class DashboardController extends PilotController
                 'unavailable' => true,
             ]);
         }
-        try{$result['installerForecast']=$this->utilization()->forecast($cutoff,0);$result['installerForecastUnavailable']=false;}catch(Throwable$error){Yii::warning('installer_forecast_unavailable '.$error::class,__METHOD__);$result['installerForecast']=null;$result['installerForecastUnavailable']=true;}
+        try{$result['installerForecast']=$this->utilization()->forecastSummary($cutoff);$result['installerForecastUnavailable']=false;}catch(Throwable$error){Yii::warning('installer_forecast_unavailable '.$error::class,__METHOD__);$result['installerForecast']=null;$result['installerForecastUnavailable']=true;}
         return $this->render('@app/app/YiiRuntime/Views/dashboard', $result + [
             'identity' => Yii::$app->user->identity,
             'unavailable' => false,

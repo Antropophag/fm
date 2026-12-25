@@ -26,8 +26,9 @@ final readonly class MariaDbYiiOperationalDashboard implements YiiOperationalDas
 
     public function read(string $cutoff, string $windowEnd, array $weeks): array
     {
-        [$tables, $where, $active, $completed, $start, $finish, $stages] = $this->source();
-        $from = $tables . $where;
+        [$joins, $where, $active, $completed, $start, $finish, $stages] = $this->source();
+        $base = $joins['base'];
+        $tables = $base . $joins['orders'] . $joins['deadlines'];
         $params = [':cutoff' => $cutoff, ':windowEnd' => $windowEnd];
         $columns = [
             'COUNT(*) total',
@@ -41,29 +42,26 @@ final readonly class MariaDbYiiOperationalDashboard implements YiiOperationalDas
         }
 
         $upcoming = $this->db->createCommand(
-            "SELECT c.legacy_installation_object_id object_id,l.regnumber,{$start} relevant_date{$from} AND {$start} BETWEEN :cutoff AND :windowEnd ORDER BY {$start},BINARY COALESCE(l.regnumber,''),c.legacy_installation_object_id LIMIT 5",
+            "SELECT c.legacy_installation_object_id object_id,l.regnumber,{$start} relevant_date{$base}{$where} AND {$start} BETWEEN :cutoff AND :windowEnd ORDER BY {$start},BINARY COALESCE(l.regnumber,''),c.legacy_installation_object_id LIMIT 5",
             $params,
         )->queryAll();
         $overdue = $this->db->createCommand(
-            "SELECT c.legacy_installation_object_id object_id,l.regnumber,{$finish} relevant_date{$from} AND NOT({$completed}) AND {$finish} IS NOT NULL AND {$finish}<:cutoff ORDER BY {$finish},BINARY COALESCE(l.regnumber,''),c.legacy_installation_object_id LIMIT 5",
+            "SELECT c.legacy_installation_object_id object_id,l.regnumber,{$finish} relevant_date{$tables}{$where} AND NOT({$completed}) AND {$finish} IS NOT NULL AND {$finish}<:cutoff ORDER BY {$finish},BINARY COALESCE(l.regnumber,''),c.legacy_installation_object_id LIMIT 5",
             [':cutoff' => $cutoff],
         )->queryAll();
 
-        $weekColumns = [];
-        $weekParams = [];
+        // Weekly counts use the same cases as the stage and risk totals.
         foreach ($weeks as $index => [$weekStart, $weekEnd]) {
-            $weekColumns[] = "COALESCE(SUM({$start} BETWEEN :ws{$index} AND :we{$index}),0) starts_{$index}";
-            $weekColumns[] = "COALESCE(SUM({$finish} BETWEEN :ws{$index} AND :we{$index}),0) finishes_{$index}";
-            $weekParams[":ws{$index}"] = $weekStart;
-            $weekParams[":we{$index}"] = $weekEnd;
+            $columns[] = "COALESCE(SUM({$start} BETWEEN :ws{$index} AND :we{$index}),0) starts_{$index}";
+            $columns[] = "COALESCE(SUM({$finish} BETWEEN :ws{$index} AND :we{$index}),0) finishes_{$index}";
+            $params[":ws{$index}"] = $weekStart;
+            $params[":we{$index}"] = $weekEnd;
         }
-        $weekRow = $this->db->createCommand('SELECT ' . implode(',', $weekColumns) . $from, $weekParams)->queryOne();
-        if ($weekRow === false) throw new \RuntimeException('Dashboard week aggregate unavailable.');
 
         // Rank once per item instead of probing the same case history for every stage and risk.
         $checklist = MariaDbYiiObjectQueue::checklistJoin($this->prefix);
         $metrics = $this->db->createCommand(
-            'SELECT ' . implode(',', $columns) . $tables . $checklist . $where,
+            'SELECT ' . implode(',', $columns) . $tables . $joins['originals'] . $checklist . $where,
             $params + MariaDbYiiObjectQueue::startRiskParams($cutoff),
         )->queryOne();
         if ($metrics === false) throw new \RuntimeException('Dashboard aggregate unavailable.');
@@ -81,7 +79,7 @@ final readonly class MariaDbYiiOperationalDashboard implements YiiOperationalDas
             'overdue' => self::rows($overdue),
             'charts' => [
                 'stages' => array_map(static fn(string $key, string $label): array => ['key'=>$key,'label'=>$label,'value'=>(int)$metrics[$key]], array_keys($stageLabels), array_values($stageLabels)),
-                'weeks' => array_map(static fn(array $week, int $index): array => ['start'=>$week[0],'end'=>$week[1],'starts'=>(int)$weekRow['starts_'.$index],'finishes'=>(int)$weekRow['finishes_'.$index]], $weeks, array_keys($weeks)),
+                'weeks' => array_map(static fn(array $week, int $index): array => ['start'=>$week[0],'end'=>$week[1],'starts'=>(int)$metrics['starts_'.$index],'finishes'=>(int)$metrics['finishes_'.$index]], $weeks, array_keys($weeks)),
                 'startRisk' => array_map(static fn(string $key, string $label): array => ['key'=>$key,'label'=>$label,'value'=>(int)$metrics[$key]], array_keys($riskLabels), array_values($riskLabels)),
             ],
         ];
@@ -94,13 +92,20 @@ final readonly class MariaDbYiiOperationalDashboard implements YiiOperationalDas
         $legacyCompleted = "c.process_state IN('working','needs_assignment_change') AND (a.application_id IS NOT NULL OR o.status IN('prepared','registered')) AND EXISTS(SELECT 1 FROM `{$p}fm2_pilot_completion_facts` cf WHERE cf.installation_case_id=c.id AND cf.fact_type='pto_act') AND EXISTS(SELECT 1 FROM `{$p}fm2_pilot_completion_facts` cf WHERE cf.installation_case_id=c.id AND cf.fact_type='declaration')";
         $completed = "(c.process_state='completed' OR ({$legacyCompleted}))";
         $source = "(m.category='native_candidate' OR (m.output_id IS NULL AND d.object_id=c.legacy_installation_object_id AND d.content_sha256=SHA2(d.payload_json,256)))";
-        $from = " FROM `{$p}fm2_installation_cases` c JOIN `{$l}fm_maintable` l ON l.id=c.legacy_installation_object_id LEFT JOIN `{$p}fm2_migration_classification_provenance` m ON m.output_kind='operational_case' AND m.output_id=c.id AND m.legacy_object_id=c.legacy_installation_object_id LEFT JOIN `{$p}fm2_pilot_object_details` d ON d.object_id=c.legacy_installation_object_id LEFT JOIN `{$p}fm2_assignment_orders` o ON o.installation_case_id=c.id AND o.version_no=(SELECT MAX(x.version_no) FROM `{$p}fm2_assignment_orders` x WHERE x.installation_case_id=c.id) LEFT JOIN `{$p}fm2_assignment_order_applications` a ON a.application_id=(SELECT x.application_id FROM `{$p}fm2_assignment_order_applications` x WHERE x.installation_case_id=c.id ORDER BY x.application_sequence DESC LIMIT 1) LEFT JOIN `{$p}fm2_assignment_order_selections` s ON s.installation_case_id=c.id AND s.selection_revision=(SELECT MAX(x.selection_revision) FROM `{$p}fm2_assignment_order_selections` x WHERE x.installation_case_id=c.id) LEFT JOIN `{$p}fm2_assignment_order_original_roots` r ON r.installation_case_id=c.id AND r.assignment_order_id=s.assignment_order_id AND r.composition_identity=s.composition_identity AND r.composition_sha256=s.composition_sha256 LEFT JOIN `{$p}fm2_assignment_order_original_revisions` v ON v.root_original_id=r.root_original_id AND v.revision_id=r.current_revision_id LEFT JOIN `{$p}fm2_deadline_certificate_roots` dr ON dr.installation_case_id=c.id LEFT JOIN `{$p}fm2_deadline_certificate_revisions` dc ON dc.id=dr.current_revision_id";
+        $base = " FROM `{$p}fm2_installation_cases` c JOIN `{$l}fm_maintable` l ON l.id=c.legacy_installation_object_id LEFT JOIN `{$p}fm2_migration_classification_provenance` m ON m.output_kind='operational_case' AND m.output_id=c.id AND m.legacy_object_id=c.legacy_installation_object_id LEFT JOIN `{$p}fm2_pilot_object_details` d ON d.object_id=c.legacy_installation_object_id";
+        $orders = " LEFT JOIN `{$p}fm2_assignment_orders` o ON o.installation_case_id=c.id AND o.version_no=(SELECT MAX(x.version_no) FROM `{$p}fm2_assignment_orders` x WHERE x.installation_case_id=c.id)";
+        // Stage predicates only test a.application_id IS [NOT] NULL. Keep one row per case.
+        $orders .= " LEFT JOIN (SELECT installation_case_id, MAX(application_id) application_id"
+            . " FROM `{$p}fm2_assignment_order_applications` GROUP BY installation_case_id) a"
+            . " ON a.installation_case_id=c.id";
+        $originals = " LEFT JOIN `{$p}fm2_assignment_order_selections` s ON s.installation_case_id=c.id AND s.selection_revision=(SELECT MAX(x.selection_revision) FROM `{$p}fm2_assignment_order_selections` x WHERE x.installation_case_id=c.id) LEFT JOIN `{$p}fm2_assignment_order_original_roots` r ON r.installation_case_id=c.id AND r.assignment_order_id=s.assignment_order_id AND r.composition_identity=s.composition_identity AND r.composition_sha256=s.composition_sha256 LEFT JOIN `{$p}fm2_assignment_order_original_revisions` v ON v.root_original_id=r.root_original_id AND v.revision_id=r.current_revision_id";
+        $deadlines = " LEFT JOIN `{$p}fm2_deadline_certificate_roots` dr ON dr.installation_case_id=c.id LEFT JOIN `{$p}fm2_deadline_certificate_revisions` dc ON dc.id=dr.current_revision_id";
         $start = MariaDbYiiObjectQueue::plannedStartDateExpression('l.workdatestart');
         $finish = "CASE WHEN dc.new_deadline REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN dc.new_deadline WHEN LEFT(NULLIF(l.workdateendadjusted,''),10) REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND LEFT(l.workdateendadjusted,4)<>'0000' THEN LEFT(l.workdateendadjusted,10) WHEN LEFT(l.plan_finish_date,10) REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND LEFT(l.plan_finish_date,4)<>'0000' THEN LEFT(l.plan_finish_date,10) ELSE NULL END";
         $stages = MariaDbYiiObjectQueue::stagePredicates($p);
         $active = "({$stages['installation']}) OR ({$stages['document_closeout']})";
         $stages['completed'] = $completed;
-        return [$from, " WHERE {$source}", $active, $completed, $start, $finish, $stages];
+        return [compact('base', 'orders', 'originals', 'deadlines'), " WHERE {$source}", $active, $completed, $start, $finish, $stages];
     }
 
     private static function rows(array $rows): array
