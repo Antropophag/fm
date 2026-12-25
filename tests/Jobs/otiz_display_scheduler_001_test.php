@@ -30,7 +30,12 @@ fwrite(STDERR, getenv('FMONITOR_OTIZ_DISPLAY_KEY'));
 echo str_repeat('x', 100000);
 file_put_contents($dir.'/runs', getmypid()."\n", FILE_APPEND);
 while (!is_file($dir.'/finish')) usleep(10000);
-exit((int)file_get_contents($dir.'/finish'));
+$code = (int)file_get_contents($dir.'/finish');
+if (getenv('FMONITOR_OTIZ_DISPLAY_REPORT') === '1') {
+    $valid = $code === 0 && !is_file($dir.'/malformed');
+    file_put_contents('php://fd/3', $valid ? "17 12 432\n" : getenv('FMONITOR_OTIZ_DISPLAY_KEY'));
+}
+exit($code);
 PHP);
 $wait = static function (callable $ready): void {
     $deadline = microtime(true) + 4;
@@ -57,6 +62,7 @@ try {
         $scheduler->tick(70);
         return is_file($log) && str_contains(file_get_contents($log), 'OTIZ_DISPLAY_PREPARE_OK');
     });
+    assertSameValue(true, str_contains(file_get_contents($log), 'OTIZ_DISPLAY_PREPARE_OK processed=17 published=12 duration_ms=432'), 'only numeric build report reaches scheduler');
     $scheduler->tick(3669);
     assertSameValue(1, count($runs()), 'delay starts at completion, not at launch');
     file_put_contents($dir.'/finish', '69');
@@ -65,6 +71,7 @@ try {
         $scheduler->tick(3671);
         return str_contains(file_get_contents($log), 'OTIZ_DISPLAY_PREPARE_FAILED');
     });
+    assertSameValue(false, str_contains(file_get_contents($log), 'OTIZ_DISPLAY_PREPARE_STALE'), 'one failure does not trigger a stale warning');
     unlink($dir.'/finish');
     $scheduler->tick(7270);
     assertSameValue(2, count($runs()), 'failed run has the same cooldown');
@@ -78,18 +85,27 @@ try {
         return !@posix_kill($pid, 0);
     });
     assertSameValue(true, str_contains(file_get_contents($log), 'OTIZ_DISPLAY_PREPARE_TIMEOUT'), 'bounded timeout');
+    assertSameValue(1, substr_count(file_get_contents($log), 'OTIZ_DISPLAY_PREPARE_STALE'), 'consecutive unsuccessful builds warn once');
     $scheduler->tick(50000);
     $wait(static fn(): bool => count($runs()) === 4);
     $pid = (int)$runs()[3];
     $scheduler->stop();
     assertSameValue(false, @posix_kill($pid, 0), 'shutdown reaps child');
+    touch($dir.'/malformed');
+    file_put_contents($dir.'/finish', '0');
+    $scheduler->tick(50001);
+    $wait(static function () use ($scheduler, $log): bool {
+        $scheduler->tick(50002);
+        return substr_count(file_get_contents($log), 'OTIZ_DISPLAY_PREPARE_OK') === 2;
+    });
+    assertSameValue(1, substr_count(file_get_contents($log), 'processed='), 'invalid telemetry does not replace the child outcome or reach logs');
     chmod($dir, 0755);
     $scheduler = OtizDisplayScheduler::fromEnvironment($console);
     $scheduler->tick(0);
     assertSameValue(2, substr_count(file_get_contents($log), 'OTIZ_DISPLAY_PREPARE_FAILED'), 'insecure directory rejected before launch');
     $scheduler->stop();
     assertSameValue(0755, fileperms($dir) & 0777, 'insecure existing directory is never repaired');
-    assertSameValue(4, count($runs()), 'insecure directory must not start a child');
+    assertSameValue(5, count($runs()), 'insecure directory must not start a child');
     assertSameValue(false, str_contains(file_get_contents($log), $secret), 'no child stderr in scheduler log');
     echo "PASS: opt-in, nonblocking preparation, cooldown, timeout, shutdown and private directory\n";
 } finally {

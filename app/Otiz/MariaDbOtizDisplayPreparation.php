@@ -7,10 +7,18 @@ use yii\db\Connection;
 /** Operator-initiated read model rebuild. No writes to the source database. */
 final class MariaDbOtizDisplayPreparation
 {
+    private int $processed = 0;
+
     public function __construct(private Connection $db, private string $prefix) {}
+
+    public function processed(): int
+    {
+        return $this->processed;
+    }
 
     public function run(OtizDisplayProjection $projection): int
     {
+        $this->processed = 0;
         return $projection->publish(function (): \Generator {
             $after = 0;
             do {
@@ -26,6 +34,7 @@ final class MariaDbOtizDisplayPreparation
                     $native = new MariaDbNativeOtizAdmission($db, $this->prefix);
                     return [$ids, $native->projectionRows($ids)];
                 });
+                $this->processed += count($ids);
                 yield from $entries;
                 $after = (int)end($ids);
             } while (count($ids) === 100);

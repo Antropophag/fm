@@ -27,9 +27,9 @@ final class MariaDbNativeOtizAdmission
     }
 
     /** @internal Called only in the display snapshot, never to authorize a command. */
-    public function display(array $objectIds, array $index = []): array
+    public function display(array $objectIds, array $index = [], ?OtizDisplayMetrics $metrics = null): array
     {
-        return $this->resolve($objectIds, $index, false);
+        return $this->resolve($objectIds, $index, false, $metrics);
     }
 
     /** @internal Recompute from scratch; never publish an earlier projection as new evidence. */
@@ -38,8 +38,9 @@ final class MariaDbNativeOtizAdmission
         return $this->resolve($objectIds, [], true);
     }
 
-    private function resolve(array $objectIds, array $index, bool $building): array
+    private function resolve(array $objectIds, array $index, bool $building, ?OtizDisplayMetrics $metrics = null): array
     {
+        $start = hrtime(true);
         $batch = new MariaDbOtizDisplayEvidence($this->db, $this->prefix, $objectIds);
         $results = $pending = [];
         foreach ($objectIds as $id) {
@@ -51,6 +52,7 @@ final class MariaDbNativeOtizAdmission
                 $results[$id] = $this->unknown('NATIVE_EVIDENCE_UNPROVEN');
             }
         }
+        $eligible = count($pending);
         $candidates = $building ? $pending : array_intersect_key($pending, $index);
         $keys = [];
         if ($candidates) {
@@ -70,6 +72,16 @@ final class MariaDbNativeOtizAdmission
                 unset($pending[$id]);
             }
         }
+        $verified = hrtime(true);
+        if ($metrics !== null) {
+            $metrics->native += count($objectIds);
+            $metrics->verifyNs += $verified - $start;
+            $hits = $eligible - count($pending);
+            $metrics->missing += $eligible - count($candidates);
+            $metrics->unverified += count($candidates) - count($keys);
+            $metrics->changed += count($keys) - $hits;
+            $metrics->hits += $hits;
+        }
         foreach (array_chunk($pending, 100, true) as $chunk) {
             $batch->loadHistory($chunk);
             $historical = [];
@@ -88,6 +100,7 @@ final class MariaDbNativeOtizAdmission
             $batch->operations = $batch->installers = [];
             unset($paid);
         }
+        if ($metrics !== null && $pending) $metrics->recomputeNs += hrtime(true) - $verified;
         if (!$building) return $results;
         $entries = [];
         foreach ($pending as $id => $caseId) {

@@ -111,7 +111,20 @@ try {
     putenv('FMONITOR_OTIZ_DISPLAY_KEY='.bin2hex(random_bytes(32)));
     $projection = FMonitor2\Otiz\OtizDisplayProjection::configured();
     $build = new FMonitor2\Otiz\MariaDbOtizDisplayPreparation($yii, $p);
-    $build->run($projection);
+    $published = $build->run($projection);
+    $processed = $build->processed();
+    assertSameValue(true, $processed >= $published && $published > 0, 'count objects separately from published entries');
+    $cli = proc_open([PHP_BINARY, dirname(__DIR__,2).'/bin/yii', 'otiz-display/prepare', '--interactive=0'],
+        [0=>['file','/dev/null','r'], 1=>['pipe','w'], 2=>['file','/dev/null','w'], 3=>['pipe','w']], $pipes, null,
+        array_replace($env, ['FMONITOR_OTIZ_DISPLAY_DIR'=>$directory, 'FMONITOR_OTIZ_DISPLAY_KEY'=>getenv('FMONITOR_OTIZ_DISPLAY_KEY'),
+            'FMONITOR_OTIZ_DISPLAY_REPORT'=>'1']));
+    assertSameValue($published."\n", stream_get_contents($pipes[1]), 'CLI stdout remains a single count');
+    assertSameValue(1, preg_match('/\A'.$processed.' '.$published.' \d+\n\z/', stream_get_contents($pipes[3])), 'private numeric build report');
+    fclose($pipes[1]); fclose($pipes[3]);
+    assertSameValue(0, proc_close($cli), 'reported preparation succeeds');
+    // The fingerprint includes the timezone; this fixture need not share Yii CLI's timezone.
+    assertSameValue($published, $build->run($projection), 'rebuild in the reader runtime');
+    assertSameValue($processed, $build->processed(), 'processed count is per run');
     assertSameValue($beforeChange, $projection->read([4512])[4512]['result'], 'operator built an exact result');
     $file = $directory.'/otiz-display-v2.idx';
     $bytes = file_get_contents($file);
@@ -141,27 +154,42 @@ try {
     assertSameValue($page, $projection->read(array_keys($page)), 'failed publication leaves the previous index intact');
     file_put_contents($file, $bytes);
     AdmissionDisplayCommand::$fullReads = 0;
+    $metricsLog = $directory.'/metrics.log';
+    ini_set('error_log', $metricsLog);
+    $expectRead = static function (string $counts) use ($metricsLog): void {
+        $log = file_get_contents($metricsLog);
+        assertSameValue(1, substr_count($log, 'OTIZ_DISPLAY_READ'), 'one aggregate per call');
+        assertSameValue(1, preg_match('/OTIZ_DISPLAY_READ '.preg_quote($counts, '/').' verify_ms=\d+ recompute_ms=\d+ total_ms=\d+\n\z/', $log), 'only fixed counters and timings');
+        file_put_contents($metricsLog, '');
+    };
     AdmissionDisplayCommand::$beforeHistory = static fn() => $changeInstaller(7002);
     assertSameValue($beforeChange, $access->displayAdmissions([4512])[4512], 'one committed snapshot across evidence and history');
+    $expectRead('requested=1 external=0 skipped=0 index_readable=1 hits=1 misses=0 missing=0 unverified=0 changed=0');
     assertSameValue(null, AdmissionDisplayCommand::$beforeHistory, 'concurrent commit ran before history');
     assertSameValue(0, AdmissionDisplayCommand::$fullReads, 'matching snapshot reads only the digest');
     assertSameValue('unknown', $access->displayAdmissions([4512])[4512]['decision'], 'next snapshot sees installer and payload disagree');
+    $expectRead('requested=1 external=0 skipped=0 index_readable=1 hits=0 misses=1 missing=0 unverified=0 changed=1');
     assertSameValue(2, AdmissionDisplayCommand::$fullReads, 'changed attribution alone invalidates the signed result');
     $compareDisplay();
     $changeInstaller(7001);
     assertSameValue($beforeChange, $access->displayAdmissions([4512])[4512], 'repair restores the original decision');
     assertSameValue($bytes, file_get_contents($file), 'display never publishes');
+    file_put_contents($metricsLog, '');
     AdmissionDisplayCommand::$truncateDigest = true;
     AdmissionDisplayCommand::$fullReads = 0;
     assertSameValue($beforeChange, $access->displayAdmissions([4512])[4512], 'truncated digest falls back');
     assertSameValue(2, AdmissionDisplayCommand::$fullReads, 'truncation cannot be an index hit');
+    $expectRead('requested=1 external=0 skipped=0 index_readable=1 hits=0 misses=1 missing=0 unverified=1 changed=0');
     AdmissionDisplayCommand::$truncateDigest = false;
     $damaged = $bytes;
     $damaged[20] = chr(ord($damaged[20]) ^ 1);
     file_put_contents($file, $damaged);
     assertSameValue([], $projection->read([4512]), 'signature mismatch discards the index');
     $compareDisplay();
+    $expectRead('requested=2 external=0 skipped=1 index_readable=0 hits=0 misses=1 missing=1 unverified=0 changed=0');
     file_put_contents($file, $bytes);
+    $access->displayAdmissions(array_merge([4512,4512], range(900001,900250)));
+    $expectRead('requested=251 external=0 skipped=250 index_readable=1 hits=1 misses=0 missing=0 unverified=0 changed=0');
     $db->prepare("UPDATE {$p}fm2_checklist_template_snapshots SET payload_json=? WHERE id=?")->execute([$template['payload_json'].' ',$template['id']]);
     AdmissionDisplayCommand::$historyReads = 0;
     $displayAfterChange = $access->displayAdmissions([4512])[4512];
@@ -197,7 +225,9 @@ try {
     $db->query("INSERT INTO {$p}fm2_otiz_admission_inputs(object_id,source_revision,decision,reason_code,observed_at,incident_id)
         VALUES(4512,'external-input','allow',NULL,'2026-09-10T00:00:00+03:00',NULL)");
     $compareDisplay();
+    file_put_contents($metricsLog, '');
     assertSameValue('external-input', $access->displayAdmissions([4512])[4512]['sourceRevision'], 'input precedes native proof');
+    $expectRead('requested=1 external=1 skipped=0 index_readable=1 hits=0 misses=0 missing=0 unverified=0 changed=0');
     $postAdmission('blocked');$compareDisplay();assertSameValue('blocked',$access->admission(4512)['decision'],'external incident overrides valid native proof');$denied('COMPOSITION_MISMATCH',fn()=>$owner->markPaid(73,$replacement['calculationId'],$replacement['revision'],'2026-09-10',$uuid()));
     $postAdmission('allow');$denied('SNAPSHOT_REPLACEMENT_REQUIRED',fn()=>$owner->assertPaymentExportAllowed(73,$replacement['calculationId']));
     $final=$owner->createReplacementDraft(73,$replacement['calculationId'],$replacement['revision'],$builder->buildReplacement(73,'2026-09-10',$replacement['calculationId']),'Урегулировано внешнее несоответствие',$uuid());$final=$owner->accept(73,$final['calculationId'],$final['revision'],$uuid());
@@ -257,6 +287,8 @@ try {
     assertSameValue(false, $shared === $loadTemplates()[$caseId][0]['template'], 'template does not survive its batch');
     echo "native_admission_001_test: OK\n";
 } finally {
+    ini_restore('error_log');
+    if (isset($metricsLog) && is_file($metricsLog)) unlink($metricsLog);
     if (isset($file) && is_file($file.'.building')) unlink($file.'.building');
     if (isset($file) && is_file($file)) unlink($file);
     if (isset($directory) && is_dir($directory)) rmdir($directory);

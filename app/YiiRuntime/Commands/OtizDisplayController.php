@@ -27,11 +27,18 @@ final class OtizDisplayController extends Controller
             // Console has no default db; reuse the common factory only for this action.
             $common = require dirname(__DIR__, 3) . '/config/yii/common.php';
             $db = $common['components']['db']();
-            $count = (new MariaDbOtizDisplayPreparation($db, $prefix))->run($projection);
+            $preparation = new MariaDbOtizDisplayPreparation($db, $prefix);
+            $start = hrtime(true);
+            $count = $preparation->run($projection);
         } catch (\Throwable) {
             return ExitCode::UNAVAILABLE;
         }
 
+        // The scheduler discards stdout/stderr. Never forward arbitrary console output.
+        if (getenv('FMONITOR_OTIZ_DISPLAY_REPORT') === '1') {
+            $ms = intdiv(hrtime(true) - $start, 1_000_000);
+            @file_put_contents('php://fd/3', $preparation->processed()." $count $ms\n");
+        }
         $this->stdout($count . "\n");
         return ExitCode::OK;
     }
