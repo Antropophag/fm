@@ -50,9 +50,19 @@ final class MariaDbInstallerUtilization
 
     public function forecast(string $cutoff, int $actorId=0): array
     {
+        return $this->buildForecast($cutoff, true);
+    }
+
+    public function forecastSummary(string $cutoff): array
+    {
+        return $this->buildForecast($cutoff, false);
+    }
+
+    private function buildForecast(string $cutoff, bool $includeMembers): array
+    {
         if (!$this->date($cutoff)) throw new \InvalidArgumentException('Forecast cutoff unavailable.');
         $zone=new \DateTimeZone('Europe/Moscow');$day=new \DateTimeImmutable($cutoff,$zone);$monday=$day->modify('monday this week');
-        $weeks=[];for($i=0;$i<6;$i++){$start=$monday->modify("+$i week");$weeks[]=['start'=>$start->format('Y-m-d'),'end'=>$start->modify('+6 days')->format('Y-m-d'),'denominator'=>0,'busy'=>0,'free'=>0,'unknown'=>0,'releasing'=>0,'conflict'=>0,'members'=>[]];}
+        $weeks=[];for($i=0;$i<6;$i++){$start=$monday->modify("+$i week");$weeks[]=['start'=>$start->format('Y-m-d'),'end'=>$start->modify('+6 days')->format('Y-m-d'),'denominator'=>0,'busy'=>0,'free'=>0,'unknown'=>0,'releasing'=>0,'conflict'=>0]+($includeMembers ? ['members'=>[]] : []);}
         $p=$this->processPrefix;$l=$this->legacyPrefix;$plannedStart=MariaDbYiiObjectQueue::plannedStartDateExpression('m.workdatestart');$effectiveReg=MariaDbEffectiveObjectDetails::sqlValue('regnumber','m.regnumber','e');$effectiveAddress=MariaDbEffectiveObjectDetails::sqlValue('address','m.ordadr_address','e');
         $gap=(int)$this->db->createCommand("SELECT COUNT(*) FROM `{$p}fm2_installation_cases` c WHERE c.actual_start_date IS NOT NULL AND NOT EXISTS(SELECT 1 FROM `{$p}fm2_pilot_completion_facts` pf WHERE pf.installation_case_id=c.id AND pf.fact_type='pto_act') AND NOT EXISTS(SELECT 1 FROM `{$p}fm2_assignment_order_applications` a WHERE a.installation_case_id=c.id) AND NOT EXISTS(SELECT 1 FROM `{$p}fm2_assignment_orders` o JOIN `{$p}fm2_order_installers` oi ON oi.assignment_order_id=o.id AND oi.change_action<>'release' WHERE o.installation_case_id=c.id AND o.status='registered')")->queryScalar();if($gap>0)throw new \RuntimeException('UTILIZATION_SOURCE_UNAVAILABLE');
         $workforce=$this->db->createCommand("SELECT installer_tab_id,fio,employment_status,reconciliation_state,workforce_source_updated_at FROM `{$p}fm2_workforce_catalog` WHERE employment_status='employed' ORDER BY fio,installer_tab_id")->queryAll();
@@ -62,8 +72,16 @@ final class MariaDbInstallerUtilization
         $intervals=[];
         foreach($native as$row){try{$snapshot=$this->nativeSnapshot($row);}catch(\Throwable){throw new \RuntimeException('UTILIZATION_SOURCE_UNAVAILABLE');}foreach($snapshot['selectedInstallers']as$member){$tab=(int)($member['tabId']??0);if($tab<1)throw new \RuntimeException('UTILIZATION_SOURCE_UNAVAILABLE');$intervals[$tab][]=$this->forecastInterval($row,$row['actual_start_date']?:$row['planned_start_date_snapshot']);}}
         foreach($legacy as$row){$tab=(int)$row['installer_tab_id'];if($tab<1)throw new \RuntimeException('UTILIZATION_SOURCE_UNAVAILABLE');$intervals[$tab][]=$this->forecastInterval($row,$row['actual_start_date']?:$row['planned_start_date_snapshot'],$row['valid_to']??null);}
-        foreach($workforce as$row){$tab=(int)($row['installer_tab_id']??0);$fio=trim((string)($row['fio']??''));$known=$tab>0&&$fio!==''&&($row['reconciliation_state']??null)==='delivered';foreach($weeks as&$week){$week['denominator']++;$hits=[];if($known)foreach($intervals[$tab]??[]as$interval)if($interval['start']<=$week['end']&&($interval['end']===null||$interval['end']>=$week['start']))$hits[]=$interval;$bucket=!$known?'unknown':($hits===[]?'free':'busy');$week[$bucket]++;$releasing=false;foreach($hits as$ended){if($ended['end']===null||$ended['end']<$week['start']||$ended['end']>$week['end'])continue;$coveredLater=false;if($ended['end']<$week['end'])foreach($hits as$other)if($other!==$ended&&$other['start']<=$week['end']&&($other['end']===null||$other['end']>$ended['end'])){$coveredLater=true;break;}if(!$coveredLater){$releasing=true;break;}}$conflict=false;for($a=0;$a<count($hits)&&!$conflict;$a++)for($b=$a+1;$b<count($hits);$b++){if(max($hits[$a]['start'],$hits[$b]['start'],$week['start'])<=min($hits[$a]['end']??$week['end'],$hits[$b]['end']??$week['end'],$week['end'])){$conflict=true;break;}}if($releasing)$week['releasing']++;if($conflict)$week['conflict']++;$week['members'][]=['installerTabId'=>$tab,'fio'=>$fio,'bucket'=>$bucket,'releasing'=>$releasing,'conflict'=>$conflict,'reasons'=>$hits];}unset($week);}
-        foreach($weeks as&$week)usort($week['members'],static fn(array$a,array$b):int=>[$a['fio'],$a['installerTabId']]<=>[$b['fio'],$b['installerTabId']]);unset($week);
+        // Each week contains every employee. Sort the normalized roster once for all six weeks.
+        foreach ($workforce as $index => $employee) {
+            $workforce[$index]['fio'] = trim((string) ($employee['fio'] ?? ''));
+            $workforce[$index]['installer_tab_id'] = (int) ($employee['installer_tab_id'] ?? 0);
+        }
+        if ($includeMembers) {
+            usort($workforce, static fn(array $a, array $b): int =>
+                [$a['fio'], $a['installer_tab_id']] <=> [$b['fio'], $b['installer_tab_id']]);
+        }
+        foreach($workforce as$row){$tab=$row['installer_tab_id'];$fio=$row['fio'];$known=$tab>0&&$fio!==''&&($row['reconciliation_state']??null)==='delivered';foreach($weeks as&$week){$week['denominator']++;$hits=[];if($known)foreach($intervals[$tab]??[]as$interval)if($interval['start']<=$week['end']&&($interval['end']===null||$interval['end']>=$week['start']))$hits[]=$interval;$bucket=!$known?'unknown':($hits===[]?'free':'busy');$week[$bucket]++;$releasing=false;foreach($hits as$ended){if($ended['end']===null||$ended['end']<$week['start']||$ended['end']>$week['end'])continue;$coveredLater=false;if($ended['end']<$week['end'])foreach($hits as$other)if($other!==$ended&&$other['start']<=$week['end']&&($other['end']===null||$other['end']>$ended['end'])){$coveredLater=true;break;}if(!$coveredLater){$releasing=true;break;}}$conflict=false;for($a=0;$a<count($hits)&&!$conflict;$a++)for($b=$a+1;$b<count($hits);$b++){if(max($hits[$a]['start'],$hits[$b]['start'],$week['start'])<=min($hits[$a]['end']??$week['end'],$hits[$b]['end']??$week['end'],$week['end'])){$conflict=true;break;}}if($releasing)$week['releasing']++;if($conflict)$week['conflict']++;if($includeMembers)$week['members'][]=['installerTabId'=>$tab,'fio'=>$fio,'bucket'=>$bucket,'releasing'=>$releasing,'conflict'=>$conflict,'reasons'=>$hits];}unset($week);}
         return['cutoff'=>$cutoff,'weeks'=>$weeks];
     }
 
