@@ -17,7 +17,7 @@ class ProductionRunner(unittest.TestCase):
         path = ROOT / '.gitlab-ci.yml'
         self.assertTrue(path.is_file(), 'INTENDED_RED: corporate GitLab deployment job is missing')
         value = yaml.safe_load(path.read_text())
-        self.assertEqual({'stages', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid', 'monitor_fm2_public', 'monitor_fm2_midpoint'}, set(value))
+        self.assertEqual({'stages', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid', 'enable_fm2_otiz_display', 'monitor_fm2_public', 'monitor_fm2_midpoint'}, set(value))
         self.assertEqual(['deploy'], value['stages'])
         job = value['deploy_fm2_production']
         self.assertEqual('deploy', job['stage'])
@@ -63,6 +63,19 @@ class ProductionRunner(unittest.TestCase):
                                     env=dict(os.environ, CI_COMMIT_SHA='new', REMOTE=remote, LIVE=live, DIRTY=dirty))
             self.assertEqual('hybrid-enable' in calls, result.returncode == 0, result.stderr)
             self.assertEqual(calls, result.stdout.splitlines())
+
+    def test_otiz_activation_is_manual_and_uses_the_installed_revision(self):
+        config = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())
+        job = config['enable_fm2_otiz_display']
+        hybrid = config['enable_fm2_hybrid']
+        for key in ('stage','tags','needs','resource_group','interruptible','environment','rules'):
+            self.assertEqual(hybrid[key], job[key])
+        self.assertEqual('cd /opt/fm2', job['script'][0])
+        self.assertNotIn('DISPLAY_KEY', str(job))
+        self.assertEqual(hybrid['script'][1:6], job['script'][2:7])
+        self.assertEqual(['make status', 'EXPECTED_SOURCE="$CI_COMMIT_SHA" bash deploy/production/manage enable-otiz-display --env-file .env',
+                          'make public-check', 'make status'], job['script'][-4:])
+        self.assertIn('CI_DEBUG_TRACE', job['script'][1])
 
     def test_public_monitor_is_an_isolated_schedule(self):
         deployment = self.config()

@@ -64,4 +64,51 @@ with tempfile.TemporaryDirectory(prefix='fm2-otiz-config-') as tmp:
         assert service['environment'][DIR] == '/home/fmonitor/.local/state/otiz-display'
         assert any(v['source'] == 'state' and v['target'] == '/home/fmonitor/.local/state' for v in service['volumes'])
         assert SECRET not in json.dumps(service['command'])
+    # Use the actual parser and activation path in an isolated checkout. No real services.
+    project = Path(tmp)/'checkout'
+    project.mkdir()
+    (project/'deploy').symlink_to(ROOT/'deploy', target_is_directory=True)
+    state = Path(tmp)/'state'
+    state.mkdir(mode=0o700)
+    live = project/'.env'
+    installed = state/'installed.env'
+    (state/'installed').write_text('state=installed\n')
+    script = (DEPLOY/'manage').read_text().rsplit('main "$@"', 1)[0] + '''
+ROOT=$PWD
+lock(){ echo locked; }
+prereq(){ :; }
+installed(){ cmp -s .env "$FMONITOR_DEPLOY_STATE_DIR/installed.env"; }
+installed_image(){ :; }
+update_locked(){
+  [[ $FMONITOR_OTIZ_DISPLAY_ENABLED == true && ${#FMONITOR_OTIZ_DISPLAY_KEY} == 64 ]]
+  grep -qxF "FMONITOR_OTIZ_DISPLAY_KEY=$FMONITOR_OTIZ_DISPLAY_KEY" .env
+  if [[ ${SIMULATE_FAILURE:-} == before ]]; then return 75; fi
+  cp .env "$FMONITOR_DEPLOY_STATE_DIR/installed.env"
+  echo updated
+}
+main enable-otiz-display --env-file .env
+'''
+    def activate(source='a'*40, failure=''):
+        return subprocess.run(['bash','-c',script,str(DEPLOY/'manage')],cwd=project,
+                              env=dict(ENV,EXPECTED_SOURCE=source,SIMULATE_FAILURE=failure),capture_output=True,timeout=20)
+    for options in [{}, {FLAG:'false',KEY:''}]:
+        check({**data,**options},True)
+        original = cfg.read_bytes()
+        for path in (live,installed):
+            path.write_bytes(original)
+            path.chmod(0o600)
+        assert activate('b'*40).returncode != 0 and live.read_bytes() == original
+        assert activate(failure='before').returncode == 75 and live.read_bytes() == original
+        result = activate()
+        assert result.returncode == 0 and result.stdout.splitlines() == [b'locked',b'updated'], 'activation failed'
+        changed = dict(line.split('=',1) for line in live.read_text().splitlines())
+        key = changed.pop(KEY)
+        assert len(bytes.fromhex(key)) == 32 and key.encode() not in result.stdout + result.stderr
+        assert changed.pop(FLAG) == 'true' and changed == data
+        assert live.stat().st_mode & 0o777 == 0o600
+        assert any(p.read_bytes() == original and p.stat().st_mode & 0o777 == 0o600 for p in state.glob('before-otiz-display.*'))
+        published = live.read_bytes()
+        again = activate()
+        assert again.returncode == 0 and b'ALREADY_ENABLED' in again.stdout and live.read_bytes() == published
+        assert not list(project.glob('.env.otiz.*')) and not list(state.glob('otiz-candidate.*'))
 print('PASS: production OTIZ display opt-in, legacy defaults, private shared volume and secret consumers')

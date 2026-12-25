@@ -604,6 +604,55 @@ else
   do_backup(){ fail recovery; }; update_cmd(){ fail recovery; }; restore_cmd(){ fail recovery; }; release_cmd(){ fail recovery; }
 fi
 
+# Only the explicit operator action provisions a key. Never send it through CI variables or argv.
+otiz_display_config(){
+  local backup
+  backup=$(mktemp "$FMONITOR_DEPLOY_STATE_DIR/before-otiz-display.XXXXXXXX")
+  cp "$ENV_FILE" "$backup"
+  regular_private "$backup" && cmp -s "$backup" "$(installed_env_path)" || fail installation
+  FMONITOR_OTIZ_DISPLAY_ENABLED=true
+  FMONITOR_OTIZ_DISPLAY_KEY=$(random_hex)
+  [[ $FMONITOR_OTIZ_DISPLAY_KEY =~ ^[0-9a-f]{64}$ ]] || fail FMONITOR_OTIZ_DISPLAY_KEY
+  (
+    umask 077
+    candidate=$(mktemp "$FMONITOR_DEPLOY_STATE_DIR/otiz-candidate.XXXXXXXX")
+    trap 'rm -f -- "$candidate"' EXIT
+    awk '!/^FMONITOR_OTIZ_DISPLAY_(KEY|ENABLED)=/' "$backup" > "$candidate"
+    printf 'FMONITOR_OTIZ_DISPLAY_ENABLED=true\nFMONITOR_OTIZ_DISPLAY_KEY=%s\n' "$FMONITOR_OTIZ_DISPLAY_KEY" >> "$candidate"
+    bash "$ROOT/deploy/production/manage" check-config --env-file "$candidate"
+    staging=$(mktemp "$ENV_FILE.otiz.XXXXXXXX")
+    trap 'rm -f -- "$candidate" "$staging"' EXIT
+    cp "$candidate" "$staging"
+    regular_private "$ENV_FILE" && cmp -s "$ENV_FILE" "$backup" || fail ENV_FILE
+    mv -f -- "$staging" "$ENV_FILE"
+  )
+  export FMONITOR_OTIZ_DISPLAY_ENABLED FMONITOR_OTIZ_DISPLAY_KEY
+}
+
+enable_otiz_display(){
+  set +x
+  [[ ${EXPECTED_SOURCE:-} =~ ^[0-9a-f]{40}$ && $EXPECTED_SOURCE == "$FMONITOR_SOURCE_REVISION" ]] || fail revision
+  [[ $FMONITOR_JOBS_ENABLED == true ]] || fail FMONITOR_JOBS_ENABLED
+  [[ $ENV_FILE == .env && $PWD == "$ROOT" && -O $ENV_FILE ]] || fail ENV_FILE
+  declare -F update_locked >/dev/null || fail recovery
+  lock; prereq; installed; installed_image
+  if [[ ${FMONITOR_OTIZ_DISPLAY_ENABLED:-false} == true ]]; then note 'OTIZ_DISPLAY_ALREADY_ENABLED'; return; fi
+  # Keep the outer lock until recovery finishes. Only undo our own edit if the
+  # installed receipt has not advanced; after that, resume-update owns recovery.
+  (
+    receipt_path=$FMONITOR_DEPLOY_STATE_DIR/installed
+    previous_receipt=$(sha256sum "$receipt_path")
+    otiz_display_config
+    candidate_sum=$(sha256sum "$ENV_FILE")
+    trap 'if [[ $(sha256sum "$receipt_path") == "$previous_receipt" && $(sha256sum "$ENV_FILE") == "$candidate_sum" ]]; then
+      restore_tmp=$(mktemp "$ENV_FILE.otiz.XXXXXXXX")
+      cp "$(installed_env_path)" "$restore_tmp" && mv -f -- "$restore_tmp" "$ENV_FILE"
+    fi' EXIT
+    update_locked
+    trap - EXIT
+  )
+}
+
 main(){
   parse_args "$@"
   [[ $VERB == env-init ]] && { env_init; return; }
@@ -621,6 +670,7 @@ main(){
   public_route_config
   case $VERB in
     public-check) public_check;;
+    enable-otiz-display) enable_otiz_display;;
     hybrid-enable) hybrid_enable;; rollback) hybrid_rollback;; nightly-backup) nightly_backup;;
     deploy) deploy;; status) status_cmd;; logs) hybrid_load; installed; installed_image; dc logs --follow;; stop) stop_cmd;; start) start_cmd;; backup) do_backup;; update) update_cmd;; resume-update) resume_update_cmd;; restore) restore_cmd;; release) release_cmd;; *) fail verb;;
   esac
