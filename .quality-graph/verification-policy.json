@@ -773,6 +773,7 @@
         "app/Otiz/OtizAdmissionKernel.php",
         "app/Otiz/MariaDbOtizDisplayPreparation.php",
         "app/Otiz/MariaDbOtizHistoryFingerprint.php",
+        "app/Otiz/OtizDisplayMetrics.php",
         "app/Otiz/OtizDisplayProjection.php",
         "app/YiiRuntime/Commands/OtizDisplayController.php",
         "app/Otiz/OtizAdmissionTemplate.php",
