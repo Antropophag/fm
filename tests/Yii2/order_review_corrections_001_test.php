@@ -34,6 +34,7 @@ $tests=[
  },
  'Reclamation unavailable evidence is service failure'=>static function(PreopeningFixture $f):void {
     $db=$f->db;$p=$f->p;FMonitor2\Tests\Support\DeadlineCertificateFixture::grants($db,$p);
+    FMonitor2\Tests\Support\DeadlineCertificateFixture::grantReclamationAdmin($db,$p);
     $service=new EquipmentReclamations($db,$p,static fn()=>'2026-11-26T12:00:00Z');
     $service->add(['requestId'=>'51515151-0000-4000-8000-000000000001','installationCaseId'=>6101,'actorId'=>18,'number'=>'REVIEW-CLAIM','delayDays'=>65535]);
     $f->start();$cookies=[];$f->login($cookies);

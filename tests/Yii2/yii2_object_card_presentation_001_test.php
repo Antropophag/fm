@@ -16,6 +16,11 @@ try {
     $fixture = new PreopeningFixture(dirname(__DIR__, 2));
     // This presentation scenario has a baseline finish and no deadline adjustment.
     $fixture->db->query("UPDATE {$fixture->p}fm_maintable SET workdateendadjusted=NULL WHERE id=4512");
+    FMonitor2\Tests\Support\DeadlineCertificateFixture::grants($fixture->db,$fixture->p);
+    FMonitor2\Tests\Support\DeadlineCertificateFixture::grantReclamationAdmin($fixture->db,$fixture->p);
+    $fixture->db->query("UPDATE {$fixture->p}fm_maintable SET zavnumber='00002.01' WHERE id=4512");
+    $records=FMonitor2\EquipmentReclamation\OsTicketCsv::read(dirname(__DIR__).'/EquipmentReclamation/fixtures/OsTicketSource.csv');
+    (new FMonitor2\EquipmentReclamation\OsTicketSync($fixture->db,$fixture->p,'',''))->importHistory($records,new DateTimeImmutable('-1 hour'));
     $fixture->start();
     $cookies = [];
     $fixture->login($cookies);
@@ -70,8 +75,8 @@ try {
         $rejected = $fixture->request('GET', $rejectedAsset, [], $assetCookies);
         $check($rejected['status'] === 404 && !str_contains($rejected['body'], '<svg'), 'asset rejection ' . $rejectedAsset);
     }
-    $check(substr_count($body, 'role="tab"') === 4, 'exact four tabs');
-    $check(substr_count($body, 'role="tabpanel"') === 4, 'exact four panels');
+    $check(substr_count($body, 'role="tab"') === 5, 'five tabs with reclamation access');
+    $check(substr_count($body, 'role="tabpanel"') === 5, 'five panels with reclamation access');
     $check(!str_contains($body, 'fm2-object-summary'), 'no duplicate summary');
 
     $document = new DOMDocument();
@@ -137,7 +142,7 @@ try {
     $check($workspaceNode !== null, 'workspace exists');
     $workspaceAction = $workspaceNode === null ? null : $xpath->query('.//*[contains(concat(" ",normalize-space(@class)," ")," fm2-next-action ")]', $workspaceNode);
     $check($workspaceAction !== null && $workspaceAction->length === 1, 'primary action belongs to workspace');
-    $bareWorkspaceActions = $workspaceNode === null ? null : $xpath->query('.//a[contains(concat(" ",normalize-space(@class)," ")," shlz-link ")]', $workspaceNode);
+    $bareWorkspaceActions = $workspaceNode === null ? null : $xpath->query('.//a[contains(concat(" ",normalize-space(@class)," ")," shlz-link ") and not(@data-claims-open) and not(ancestor::td and starts-with(@href,"https://service.shlz.ru/scp/tickets.php?"))]', $workspaceNode);
     $check($bareWorkspaceActions !== null && $bareWorkspaceActions->length === 0, 'workspace has no bare action links');
     $crewAction = $workspaceNode === null ? null : $xpath->query('.//a[contains(concat(" ",normalize-space(@class)," ")," shlz-button ") and normalize-space()="Изменить состав бригады" and contains(@href,"/assignment-order/selection")]', $workspaceNode);
     $check($crewAction !== null && $crewAction->length === 1, 'crew change is a button with user-facing copy');

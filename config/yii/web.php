@@ -127,6 +127,8 @@ return ArrayHelper::merge(require __DIR__ . '/common.php', [
                 'POST pilot/objects/<id:[1-9]\\d*>/contract-norm' => 'object-card/contract-norm',
                 'POST pilot/objects/<id:[1-9]\\d*>/control-engineer-assignment' => 'object-card/assignment',
                 ...(require __DIR__ . '/deadline-certificate-routes.php'),
+                'POST pilot/objects/<id:[1-9]\\d*>/reclamations/assess' => 'equipment-reclamation/assess',
+                'pilot/objects/<id:[1-9]\\d*>/reclamations/assess' => 'equipment-reclamation/method',
                 'POST pilot/objects/<id:[1-9]\\d*>/reclamations' => 'equipment-reclamation/add',
                 'pilot/objects/<id:[1-9]\\d*>/reclamations' => 'equipment-reclamation/method',
                 'POST pilot/objects/<id:[1-9]\\d*>/completion' => 'completion/index',

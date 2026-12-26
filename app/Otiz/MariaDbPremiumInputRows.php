@@ -25,6 +25,7 @@ final class MariaDbPremiumInputRows
     private array $certificateRevisions = [];
     private array $certificateBytes = [];
     private array $reclamations = [];
+    private array $decisions = [];
     private bool $reclamationsReady = false;
 
     public function __construct(private \mysqli|\yii\db\Connection $db, private string $prefix) {}
@@ -121,7 +122,9 @@ final class MariaDbPremiumInputRows
             $this->certificateBytes[$revision['id']]=['size'=>$size,'hash'=>hash_final($hash),'valid'=>$valid];
             unset($chunks);
         }
-        $this->reclamationsReady = EquipmentReclamationSchemaMigration::compatibleUsing($this->query(...), $p);
+        $this->reclamationsReady = EquipmentReclamationSchemaMigration::compatibleUsing($this->query(...), $p)
+            && \FMonitor2\InstallationProcess\OsTicketSchemaMigration::compatibleUsing($this->query(...), $p);
+        $this->decisions = $this->reclamationsReady ? self::group($this->batches(MariaDbEquipmentReclamations::decisionQuery($p,'{ids}'), $cases), 'installation_case_id') : [];
         if ($this->reclamationsReady) $this->reclamations = self::group($this->batches("SELECT * FROM `{$p}fm2_equipment_reclamations` WHERE installation_case_id IN({ids}) ORDER BY id", $cases), 'installation_case_id');
     }
 
@@ -136,6 +139,6 @@ final class MariaDbPremiumInputRows
     public function reclamations(int $case): array
     {
         if (!$this->reclamationsReady) throw new \DomainException('STORAGE_UNAVAILABLE');
-        return MariaDbEquipmentReclamations::evidenceFromRows($case,$this->reclamations[$case]??[]);
+        return MariaDbEquipmentReclamations::evidenceFromRows($case,$this->reclamations[$case]??[],$this->decisions[$case]??[]);
     }
 }

@@ -40,7 +40,7 @@ try {
   });
   const tabs = page.getByRole("tab"),
     count = await tabs.count();
-  check(count === 4, "four tabs");
+  check(count === 5, "five tabs with reclamation access");
   check(await page.locator(".fm2-sidebar").isVisible(), "production sidebar");
   check(
     await page.evaluate(
@@ -93,9 +93,35 @@ try {
       .count()) === 0,
     "readiness excludes passport technical data",
   );
-  if (count === 4) {
+  // The passport and sidebar can leave a narrow workspace even on desktop.
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [440, 584, 621, 720]) {
+    const problems = await page.locator('#object-panel-readiness').evaluate((panel, size) => {
+      const sections = panel.querySelectorAll('.fm2-readiness-timing, .fm2-readiness-summary');
+      const original = Array.from(sections, section => section.style.inlineSize);
+      sections.forEach(section => { section.style.inlineSize = `${size}px`; });
+      const errors = [];
+      try {
+        for (const label of ['Начало работ', 'Дата ПТО', 'Оригинал распоряжения']) {
+          const term = Array.from(panel.querySelectorAll('dt')).find(dt => dt.textContent === label);
+          if (!term && label === 'Начало работ') continue; // Pre-opening fixture has no actual start.
+          if (!term) { errors.push(label); continue; }
+          for (const cell of [term, term.nextElementSibling]) {
+            if (cell.offsetHeight > parseFloat(getComputedStyle(cell).lineHeight) + 1 || cell.scrollWidth > cell.clientWidth + 1) errors.push(label);
+          }
+        }
+        const transfer = panel.querySelector('.fm2-deadline-transfer');
+        if (transfer && transfer.scrollWidth > transfer.clientWidth + 1) errors.push('transfer');
+      } finally {
+        sections.forEach((section, i) => { section.style.inlineSize = original[i]; });
+      }
+      return errors;
+    }, width);
+    check(!problems.length, `readiness ${width}px: ${problems.join(', ')}`);
+  }
+  if (count === 5) {
     const state = async (active, label) => {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < count; i++) {
         const control = await tabs.nth(i).getAttribute("aria-controls"),
           panel = page.locator("#" + control),
           on = i === active;
@@ -114,7 +140,7 @@ try {
         check((await panel.isVisible()) === on, label + " visible " + i);
       }
     };
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < count; i++) {
       const id = await tabs.nth(i).getAttribute("id"),
         control = await tabs.nth(i).getAttribute("aria-controls");
       check(Boolean(id && control), "tab ids " + i);
@@ -125,6 +151,30 @@ try {
       );
     }
     await state(0, "initial");
+    await page.locator('[data-claims-open]').click();
+    await state(1, 'summary');
+    const opener = page.locator('[data-assess]');
+    for (const width of [1440, 1100, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const cells = page.locator('#equipment-reclamations tbody td');
+      check(await cells.count() === 6 && await cells.evaluateAll(items => items.every(cell => {
+        const box = cell.getBoundingClientRect();
+        return box.width && box.height && box.right <= innerWidth + 1 && cell.scrollWidth <= cell.clientWidth + 1;
+      })), 'visible claim fields ' + width);
+    }
+    await opener.press('Enter');
+    const modal = page.locator('dialog[open]');
+    await modal.locator('[value="yes"]').check();
+    const days = modal.locator('[name=delayDays]');
+    await days.fill('4');
+    await modal.locator('[name=note]').fill('Ожидание');
+    await modal.locator('[value="no"]').check();
+    check(await days.isDisabled(), 'no residual days');
+    await page.keyboard.press('Escape');
+    await opener.press('Enter');
+    check(await days.isDisabled() && !(await modal.locator('[name=note]').inputValue()), 'cancel resets draft');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await tabs.nth(1).click();
     await state(1, "click");
     await page.keyboard.press("ArrowRight");
@@ -134,7 +184,7 @@ try {
     await page.keyboard.press("Home");
     await state(0, "Home");
     await page.keyboard.press("End");
-    await state(3, "End");
+    await state(count - 1, "End");
   }
   check(
     (await page.locator(".shlz-document-row").count()) > 0,
@@ -147,9 +197,9 @@ try {
     ),
     "mobile overflow",
   );
-  if (count === 4) {
-    await tabs.nth(3).scrollIntoViewIfNeeded();
-    check(await tabs.nth(3).isVisible(), "mobile last tab");
+  if (count === 5) {
+    await tabs.last().scrollIntoViewIfNeeded();
+    check(await tabs.last().isVisible(), "mobile last tab");
   }
   await context.close();
   const noJs = await browser.newContext({

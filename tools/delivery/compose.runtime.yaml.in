@@ -165,6 +165,9 @@ services:
     <<: *app
     command: ["php", "bin/yii", "jobs/worker", "--interactive=0"]
     environment:
+      FMONITOR_OSTICKET_ENABLED: "${FMONITOR_OSTICKET_ENABLED:-0}"
+      FMONITOR_OSTICKET_USERNAME: "${FMONITOR_OSTICKET_USERNAME:-}"
+      FMONITOR_OSTICKET_PASSWORD: "${FMONITOR_OSTICKET_PASSWORD:-}"
       FMONITOR_ERP_FACTORY_RUNTIME_CONFIG_FILE: /home/fmonitor/.local/state/fmonitor2/factory-number/runtime.json
       <<: [*runtime-environment, *jobs-erp-environment]
       FMONITOR_BITRIX_ORDER_DOCUMENT_ROOT_ID: "${FMONITOR_BITRIX_ORDER_DOCUMENT_ROOT_ID:-}"
@@ -210,6 +213,7 @@ services:
     <<: *app
     command: ["php", "bin/yii", "jobs/scheduler", "--interactive=0"]
     environment:
+      FMONITOR_OSTICKET_ENABLED: "${FMONITOR_OSTICKET_ENABLED:-0}"
       FMONITOR_ERP_FACTORY_RUNTIME_CONFIG_FILE: /home/fmonitor/.local/state/fmonitor2/factory-number/runtime.json
       <<: [*runtime-environment, *jobs-erp-environment]
       FMONITOR_RUNTIME_ENV: production

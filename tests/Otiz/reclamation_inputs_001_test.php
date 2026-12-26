@@ -9,6 +9,7 @@ $f=null;$yii=null;
 try{
  $f=new InspectionFixture(dirname(__DIR__,2));$h=$f->http;$db=$h->db;$p=$h->p;
  FMonitor2\Tests\Support\DeadlineCertificateFixture::grants($db,$p);
+ FMonitor2\Tests\Support\DeadlineCertificateFixture::grantReclamationAdmin($db,$p);
  FMonitor2\Tests\Support\OtizContractFixture::seed($h,20);
  $h->start();$fk=[];$h->login($fk);assertSameValue(303,$h->selection($fk,ids:[7001,7002])['status'],'selected crew');
  $metadata=['csrfToken'=>$h->token($fk),'requestId'=>'62626262-0000-4000-8000-000000000001','mode'=>'initial','appendixStartDate'=>'2026-09-10','externalDocumentNumber'=>'DO-RECL-001','rootOriginalId'=>null,'targetRevisionId'=>null,'expectedCurrentRevisionId'=>null,'correctionReason'=>null,'originalFilename'=>'signed.pdf'];

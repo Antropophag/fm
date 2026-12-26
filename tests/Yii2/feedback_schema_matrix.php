@@ -11,8 +11,8 @@ $repeat = FMonitor2\InstallationProcess\CanonicalMigrationApplication::run($f->d
 assertSameValue(CurrentProductionSchemaContract::replayNestedResult(), [$repeat['exitCode'], $repeat['result']], 'populated schema replay');
 assertSameValue($before, feedbackFacts($f), 'schema replay preserves archived feedback');
 $actual=array_column($f->db->query('SHOW TABLES')->fetch_all(MYSQLI_NUM),0);sort($actual);
-assertSameValue($actual,FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV48::tables($f->p),'backup includes exact current inventory');
-$auto=array_column($f->db->query('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND AUTO_INCREMENT IS NOT NULL ORDER BY BINARY TABLE_NAME')->fetch_all(MYSQLI_ASSOC),'TABLE_NAME');assertSameValue($auto,FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV48::autoIncrement($f->p),'backup AI inventory');
+assertSameValue($actual,FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV49::tables($f->p),'backup includes exact current inventory');
+$auto=array_column($f->db->query('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND AUTO_INCREMENT IS NOT NULL ORDER BY BINARY TABLE_NAME')->fetch_all(MYSQLI_ASSOC),'TABLE_NAME');assertSameValue($auto,FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV49::autoIncrement($f->p),'backup AI inventory');
 foreach (['tables', 'autoIncrement'] as $inventory) {
     $v24 = FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV24::$inventory($f->p);
     $v25 = FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV25::$inventory($f->p);

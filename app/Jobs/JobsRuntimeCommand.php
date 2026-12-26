@@ -18,7 +18,8 @@ final class JobsRuntimeCommand
         try{
             $prefix=$config->prefix();if(!JobsSchemaMigration::isReady($db,$prefix))throw new \RuntimeException('JOBS_UNAVAILABLE');
             $session=new MariaDbJobsSession($db,$prefix);$clock=$session->now(...);
-            $queue=new MariaDbJobQueue($db,$prefix,null,null,['installer-utilization.capture'=>[1],'workforce.sync'=>[1],'outbox.dispatch'=>[1],'bitrix.order-document-links.sync'=>[1],'weekly-fkr-report.generate'=>[1],'erp.equipment-facts.sync'=>[1],'erp.factory-number.reconcile'=>[1],MariaDbLegacyChecklistScheduler::JOB_TYPE=>[1]]);
+            $queue=new MariaDbJobQueue($db,$prefix,null,null,['installer-utilization.capture'=>[1],'workforce.sync'=>[1],'outbox.dispatch'=>[1],'bitrix.order-document-links.sync'=>[1],'weekly-fkr-report.generate'=>[1],'erp.equipment-facts.sync'=>[1],'erp.factory-number.reconcile'=>[1],
+                MariaDbLegacyChecklistScheduler::JOB_TYPE=>[1],MariaDbOsTicketScheduler::JOB_TYPE=>[1]]);
             $operator=new MariaDbOperatorJobs($db,$prefix,static fn(string $authority): bool=>$authority==='deployment-operator');
             $options=$request->options;
             switch($request->mode){
@@ -44,11 +45,13 @@ final class JobsRuntimeCommand
                         new MariaDbWorkerHeartbeat($db,$prefix),$clock,'scheduler:'.$instance,
                         $smtpConfigured?new MariaDbWeeklyFkrScheduler($db,$prefix):null,new MariaDbEquipmentFactsScheduler($db,$prefix),new MariaDbInstallerUtilizationScheduler($db,$prefix),$config->erpFactoryNumberScopeKey()===null?null:new MariaDbFactoryNumberDailyScheduler($db,$prefix,$config->erpFactoryNumberScopeKey()),
                         $config->legacyChecklistSyncEnabled()?new MariaDbLegacyChecklistScheduler($db,$prefix):null,
-                        OtizDisplayScheduler::fromEnvironment(dirname(__DIR__,2).'/bin/yii')))->run();
+                        OtizDisplayScheduler::fromEnvironment(dirname(__DIR__,2).'/bin/yii'),
+                        $config->osTicketEnabled()?new MariaDbOsTicketScheduler($db,$prefix):null))->run();
                     return [$result['exitCode'],$result];
                 case 'worker':
                     $command=static fn(array $job): array=>[PHP_BINARY,dirname(__DIR__,2).'/bin/fmonitor2-job-handler.php'];
-                    $registry=['installer-utilization.capture'=>[1=>$command],'workforce.sync'=>[1=>$command],'outbox.dispatch'=>[1=>$command],'bitrix.order-document-links.sync'=>[1=>$command],'weekly-fkr-report.generate'=>[1=>$command],'erp.equipment-facts.sync'=>[1=>$command],'erp.factory-number.reconcile'=>[1=>$command],MariaDbLegacyChecklistScheduler::JOB_TYPE=>[1=>$command]];
+                    $registry=['installer-utilization.capture'=>[1=>$command],'workforce.sync'=>[1=>$command],'outbox.dispatch'=>[1=>$command],'bitrix.order-document-links.sync'=>[1=>$command],'weekly-fkr-report.generate'=>[1=>$command],'erp.equipment-facts.sync'=>[1=>$command],'erp.factory-number.reconcile'=>[1=>$command],
+                        MariaDbLegacyChecklistScheduler::JOB_TYPE=>[1=>$command],MariaDbOsTicketScheduler::JOB_TYPE=>[1=>$command]];
                     $result=(new JobWorkerProcess($queue,new MariaDbWorkerHeartbeat($db,$prefix),$registry,$clock,
                         'worker:'.$instance,1,1_000_000,55))->run();return [$result['exitCode'],$result];
             }

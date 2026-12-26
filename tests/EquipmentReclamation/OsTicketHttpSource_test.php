@@ -1,0 +1,114 @@
+<?php
+declare(strict_types=1);
+
+use FMonitor2\EquipmentReclamation\OsTicketClient;
+
+require dirname(__DIR__).'/bootstrap.php';
+
+// Synthetic staff responses only. The transport never opens a connection.
+function sourceResponses(): array
+{
+    $card = '<title>Заявка #00A7</title><table>
+        <tr><th>Статус:</th><td>Открыта</td><th>Дата создания:</th><td>01.03.2026 02:05</td></tr>
+        <tr><td>Категория заявки:</td><td>Рекламации</td></tr>
+        <tr><th>Зав.номер лифта XXXXX.XX:</th><td>00002.01, 00001.02</td></tr>
+        <tr><td>Тип несоответствия:</td><td>Замена &amp; проверка</td></tr>
+        <tr><th>Контакт:</th><td>discard</td></tr></table>';
+    $dates = '';
+    foreach (range(1, 6) as $index) $dates .= '<input class="dp" name="day_'.$index.'">';
+    $field = '<input name="enabled_8" value="1" type="checkbox"><select name="mode_7"><option value="between">диапазон</option></select>'.$dates;
+    $responses = [
+        'GET login.php' => '<input type="hidden" name="__CSRFToken__" value="login-test">',
+        'POST login.php' => '{"status":302}',
+        'GET tickets.php?queue=1' => '<meta name="csrf_token" content="queue-test"><a href="/scp/logout.php?auth=end-test">выход</a>',
+        'GET ajax.php/tickets/search' => '<form><input type="hidden" name="fields[]" value="topic"><input type="hidden" name="key_1" value="v"></form>',
+        'GET ajax.php/tickets/search/field/lastupdate' => json_encode(['html' => $field]),
+        'POST ajax.php/tickets/search' => '{"redirect":"tickets.php?queue=adhoc"}',
+        'GET tickets.php?queue=adhoc' => 'Показано&nbsp;1 - 1 of about 500 <a class="preview" href="/scp/tickets.php?id=51">00A7</a>
+            <a href="tickets.php?queue=151&amp;p=2">2</a>',
+        'GET tickets.php?id=51' => $card,
+        'GET tickets.php?queue=151&p=2' => 'Показано 2 - 3 of 3 <a class="preview" href="tickets.php?id=56">#008</a>
+            <a class="preview" href="tickets.php?id=59">009</a>',
+        'GET tickets.php?id=56' => strtr($card, ['00A7' => '008', 'Рекламации' => 'Общий вопрос',
+            '</table>' => '<tr><th>Последнее обновление:</th><td>02.03.2026 03:00:00</td></tr></table>']),
+        'GET tickets.php?id=59' => strtr($card, ['00A7' => '009', 'Открыта' => 'Закрыта',
+            '</table>' => '<tr><th>Последнее обновление:</th><td>02.03.2026 03:00:01</td></tr>
+            <tr><td>Дата Закрытия:</td><td>02.03.2026 03:00:01</td></tr></table>']),
+        'GET logout.php?auth=end-test' => '',
+    ];
+    return array_map(static fn(string $body) => ['status' => 200, 'body' => $body], $responses);
+}
+
+function mockSource(array $responses, array &$calls): OsTicketClient
+{
+    $http = static function (string $method, string $url, array $headers, ?string $body) use ($responses, &$calls): array {
+        $base = 'https://service.shlz.ru/scp/';
+        if (!str_starts_with($url, $base)) throw new TestFailure('Unapproved origin');
+        $key = $method.' '.substr($url, strlen($base));
+        parse_str($body ?? '', $form);
+        $calls[] = [$key, $headers, $form];
+        $response = $responses[$key] ?? throw new RuntimeException('unexpected request');
+        if ($response instanceof Throwable) throw $response;
+        return $response;
+    };
+    return new OsTicketClient('synthetic', 'demo&pass', $http);
+}
+
+$from = new DateTimeImmutable('2026-02-28 23:00:00Z');
+$until = new DateTimeImmutable('2026-03-02 00:00:00Z');
+$responses = sourceResponses();
+$calls = [];
+$client = mockSource($responses, $calls);
+$records = $client->changes($from, $until);
+$closed = $client->byId(59);
+$client->close();
+$client->close();
+assertSameValue(['00A7', '008'], array_column($records, 'number'), 'All categories, inclusive exact UTC bound; exclude later update');
+assertSameValue([
+    'number' => '00A7', 'ticketId' => 51, 'category' => 'Рекламации', 'status' => 'Открыта',
+    'reason' => 'Замена & проверка', 'createdAt' => '2026-02-28 23:05:00', 'updatedAt' => null,
+    'closedAt' => null, 'factoryNumbers' => ['00001.02', '00002.01'],
+], $records[0], 'Card without explicit Last Update, no extra data');
+assertSameValue('2026-03-02 00:00:01', $closed['closedAt'], 'Direct lookup with closure time');
+assertSameValue(true, in_array('X-Requested-With: XMLHttpRequest', $calls[1][1], true), 'AJAX login');
+assertSameValue(['__CSRFToken__'=>'login-test', 'do'=>'scplogin', 'userid'=>'synthetic', 'passwd'=>'demo&pass', 'ajax'=>'1'], $calls[1][2], 'Login form');
+assertSameValue(true, in_array('X-CSRFToken: queue-test', $calls[5][1], true), 'CSRF from staff queue');
+assertSameValue(['fields'=>['topic','lastupdate'], 'key_1'=>'v', 'enabled_8'=>'1', 'mode_7'=>'between',
+    'day_5'=>'01.03.2026', 'day_6'=>'03.03.2026'], $calls[5][2], 'Dynamic field names, Moscow dates');
+assertSameValue([...array_slice(array_keys($responses), 0, -1), 'GET tickets.php?id=59', 'GET logout.php?auth=end-test'], array_column($calls, 0), 'One session, no extra requests');
+
+$cases = [
+    ['POST login.php', ['status'=>200, 'body'=>'{"status":401,"message":"demo&pass"}'], 'OSTICKET_AUTH_FAILED'],
+    ['GET ajax.php/tickets/search/field/lastupdate', ['status'=>200,'body'=>'{"html":"gone"}'], 'OSTICKET_SCHEMA_CHANGED'],
+    ['POST ajax.php/tickets/search', ['status'=>302, 'location'=>'https://invalid.test/scp/tickets.php?queue=adhoc', 'body'=>''], 'OSTICKET_SCHEMA_CHANGED'],
+    ['GET tickets.php?queue=adhoc', ['status'=>200, 'body'=>'<form>login-test</form>'], 'OSTICKET_SCHEMA_CHANGED'],
+    ['GET tickets.php?queue=adhoc', ['status'=>200, 'body'=>'Показано 1 - 1 of about 500 <a class="preview" href="tickets.php?id=51">00A7</a>'], 'OSTICKET_INCOMPLETE'],
+    ['GET tickets.php?id=51', $responses['GET tickets.php?id=56'], 'OSTICKET_ID_CONFLICT'],
+    ['GET tickets.php?queue=151&p=2', new RuntimeException('queue-test'), 'OSTICKET_HTTP_FAILED'],
+    ['GET tickets.php?queue=151&p=2', ['status'=>302, 'location'=>'/scp/login.php', 'body'=>''], 'OSTICKET_HTTP_FAILED'],
+    ['GET tickets.php?queue=151&p=2', ['status'=>200, 'body'=>str_repeat('x', 4194305)], 'OSTICKET_HTTP_FAILED'],
+    ['GET tickets.php?queue=151&p=2', $responses['GET tickets.php?queue=adhoc'], 'OSTICKET_INCOMPLETE'],
+    ['GET tickets.php?id=56', ['status'=>200, 'body'=>'<title>Заявка #008</title>'], 'OSTICKET_SCHEMA_CHANGED'],
+];
+foreach ($cases as [$key, $response, $error]) {
+    $calls = [];
+    $client = mockSource([$key => $response] + $responses, $calls);
+    try {
+        $client->changes($from, $until);
+        throw new TestFailure('Unexpected success: '.$key);
+    } catch (DomainException $e) {
+        assertSameValue($error, $e->getMessage(), 'Only safe diagnostics for '.$key);
+        assertSameValue(null, $e->getPrevious(), 'No underlying credentials in exception chain');
+    } finally {
+        $client->close();
+    }
+    assertSameValue($key === 'POST login.php' ? $key : 'GET logout.php?auth=end-test', end($calls)[0], 'Terminate on failure');
+}
+$calls = [];
+$client = mockSource([
+    'POST ajax.php/tickets/search' => ['status'=>302, 'location'=>'/scp/tickets.php?queue=adhoc', 'body'=>''],
+    'GET tickets.php?queue=adhoc' => ['status'=>200,'body'=>'Показано 0 - 0 of 0'],
+] + $responses, $calls);
+assertSameValue([], $client->changes($from, $until), 'Explicit empty range');
+$client->close();
+echo "PASS osTicket HTTP source (offline)\n";
