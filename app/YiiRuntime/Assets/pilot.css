@@ -1781,22 +1781,31 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 .fm2-schedule-button { display: inline-grid; inline-size: 40px; min-inline-size: 40px; block-size: 40px; padding: 0; place-items: center; }
 .fm2-schedule-button :is(svg, img) { inline-size: 19px; block-size: 19px; }
 .fm2-inspection-notice { margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; background: #e8f3ea; color: #285f38; font-size: 14px; font-weight: 600; }
-.fm2-inspection-dialog { inline-size: min(480px,calc(100vw - 32px)); padding: 0; border: 0; border-radius: 16px; background: transparent; color: #0b1623; }
+.fm2-inspection-dialog { --inspection-inset: var(--shlz-source-spacing-24); }
 .fm2-inspection-dialog [hidden] { display: none !important; }
-.fm2-inspection-dialog::backdrop { background: rgba(12,24,41,.52); }
-.fm2-inspection-dialog__surface { display: grid; max-block-size: calc(100dvh - 32px); grid-template-rows: auto minmax(0,1fr) auto; overflow: hidden; border-radius: 16px; background: #fff; box-shadow: 0 24px 64px rgba(19,34,56,.24); }
-.fm2-inspection-dialog header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 22px 14px; border-block-end: 1px solid #edf0f4; }
-.fm2-inspection-dialog h2 { margin: 0; font-size: 22px; letter-spacing: -.02em; }
-.fm2-inspection-dialog header p { margin: 5px 0 0; color: #5d6b7d; font-size: 13px; }
-.fm2-inspection-dialog header button { display: grid; flex: 0 0 44px; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: 50%; background: #f2f4f7; color: #536174; font-size: 26px; cursor: pointer; place-items: center; }
-.fm2-inspection-dialog__body { min-block-size: 0; padding: 18px 22px 24px; overflow-y: auto; overscroll-behavior: contain; }
+.fm2-inspection-dialog :is(.shlz-modal__header, .shlz-modal__body, .shlz-modal__footer) { padding-inline: var(--inspection-inset); }
+.fm2-inspection-dialog .shlz-modal__title { font-size: var(--shlz-semantic-typography-role-overlay-title-size); line-height: var(--shlz-semantic-typography-role-overlay-title-line-height); }
+.fm2-inspection-dialog .shlz-modal__body { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; padding-block: var(--inspection-inset); border-block: 1px solid var(--shlz-semantic-color-border-default); }
+.fm2-inspection-dialog .shlz-date-field { inline-size: 100%; }
+.fm2-inspection-dialog .fm2-date-picker .shlz-date-picker__popover { inline-size: min(280px, calc(100vw - 24px)); min-inline-size: 0; }
+.fm2-inspection-dialog p { margin: 0; overflow-wrap: anywhere; }
+.fm2-inspection-dialog [data-inspection-hint] { color: var(--shlz-semantic-color-text-supporting-accessible); font-size: 13px; }
 .fm2-inspection-dialog .shlz-date-field__input { appearance: none; border: 0; outline: 0; background: transparent; box-shadow: none; }
-.fm2-inspection-dialog footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px 20px; border-block-start: 1px solid #edf0f4; }
+
 .fm2-control-row--planned { background: #f5f8ff; }
 .fm2-planned-inspection { display: inline-flex; align-items: center; gap: 7px; margin-block-end: 7px; color: #253d98; font-size: 12px; font-weight: 600; }
 .fm2-planned-inspection :is(svg, img) { inline-size: 16px; block-size: 16px; }
 @media (max-width: 900px) { .fm2-inspection-action { min-inline-size: 0; } }
-@media (max-width: 680px) { .fm2-inspection-dialog { position: fixed; inset: auto 8px max(8px,env(safe-area-inset-bottom)); inline-size: auto; max-inline-size: none; max-block-size: calc(100vh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-block-size: calc(100svh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-block-size: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); margin: 0; border-radius: 18px; } .fm2-inspection-dialog__surface { max-block-size: calc(100vh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-block-size: calc(100svh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-block-size: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); } .fm2-inspection-dialog footer { display: grid; grid-template-columns: 1fr; padding-block-end: max(16px,env(safe-area-inset-bottom)); } .fm2-inspection-dialog footer [data-inspection-close] { display: none; } .fm2-inspection-dialog footer .shlz-button { inline-size: 100%; min-block-size: 48px; } .fm2-queue-table .fm2-inspection-action { display: block; margin-block-start: 12px; } }
+@media (max-width: 680px) {
+  dialog.fm2-inspection-dialog { --inspection-inset: var(--shlz-source-spacing-16); position: fixed; inset: auto 8px max(8px, env(safe-area-inset-bottom)); inline-size: auto; margin: 0; }
+  .fm2-inspection-dialog .shlz-modal__surface { max-block-size: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .fm2-inspection-dialog .shlz-date-field__control { min-block-size: 44px; }
+  /* The picker places the popover with inline viewport coordinates. Center it on narrow sheets. */
+  .fm2-inspection-dialog .shlz-date-picker__popover { left: 50% !important; translate: -50% 0; }
+  .fm2-inspection-dialog footer [data-inspection-close] { display: none; }
+  .fm2-inspection-dialog footer .shlz-button { inline-size: 100%; min-block-size: 48px; }
+  .fm2-queue-table .fm2-inspection-action { display: block; margin-block-start: 12px; }
+}
 
 /* Construction-control queue */
 .fm2-control-queue { display: grid; min-inline-size: 0; max-inline-size: 100%; gap: 20px; color: #0b1623; }
@@ -1851,6 +1860,7 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 
 /* One ring per compound field, inside its rounded edge even in clipped toolbars. */
 .shlz-scope .fm2-shell :is(.shlz-field__control, .shlz-date-field__control):focus-within,
+.shlz-scope .fm2-inspection-dialog .shlz-date-field__control:focus-within,
 .shlz-scope .shlz-field__control:focus-within,
 .shlz-scope .shlz-field--visual-focus .shlz-field__control {
   background: var(--fm2-surface);
@@ -2253,7 +2263,7 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 /* Unified Yii visual contracts: tables, filters, overlays and compact forms. */
 .shlz-scope .shlz-button{white-space:nowrap;overflow-wrap:normal}
 .fm2-user-toolbar>.shlz-button{min-inline-size:120px;padding-inline:18px}
-.fm2-confirm-dialog .shlz-modal__surface,.fm2-installer-dialog .shlz-modal__surface,.fm2-inspection-dialog .shlz-modal__surface{background:#fff}
+.fm2-confirm-dialog .shlz-modal__surface,.fm2-installer-dialog .shlz-modal__surface{background:#fff}
 .fm2-confirm-dialog :is(.shlz-modal__header,.shlz-modal__body,.shlz-modal__footer){padding-inline:24px}
 .fm2-confirm-dialog .shlz-modal__header{padding-block:22px 12px}.fm2-confirm-dialog .shlz-modal__body{padding-block:0 20px}.fm2-confirm-dialog .shlz-modal__footer{gap:10px;padding-block:14px 20px}
 .fm2-certificate-heading+.fm2-panel{max-inline-size:900px;padding:24px;background:#fff}

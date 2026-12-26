@@ -26,7 +26,11 @@ foreach (['data-bulk-dialog', 'data-reason-dialog', 'data-installer-dialog'] as 
 }
 $expect(!str_contains($checklist, 'class="fm2-toast"'), 'V08 checklist does not own a local common toast primitive');
 
-$objects = $view('objects.php');
+foreach (['objects.php', 'construction-control.php'] as $entry) {
+    $source = $view($entry);
+    $expect(substr_count($source, '/_inspection-dialog.php') === 1 && !str_contains($source, 'data-inspection-dialog'), "$entry: use the common inspection dialog once");
+}
+$objects = $view('_inspection-dialog.php');
 $expect(preg_match('/<dialog[^>]*class="[^"]*shlz-modal[^"]*"[^>]*data-inspection-dialog/u', $objects) === 1, 'V08 inspection dialog uses public modal');
 
 // Discover new templates automatically. Native selects belong only to the shared
