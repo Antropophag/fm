@@ -7,7 +7,9 @@ const c = JSON.parse(fs.readFileSync(process.argv[2], "utf8")),
     mode = c.mode || "populated",
     evidence = { mode, viewports: {}, screenshots: {} };
   try {
-    for (const width of [1440, 1201, 1200, 1051, 900, 681, 680, 390]) {
+    const widths = [1440, 1201, 1200, 1051, 900, 681, 680, 390];
+    if (mode === 'populated') widths.push(1024, 768, 320);
+    for (const width of widths) {
       const context = await browser.newContext({
           viewport: { width, height: 1000 },
         }),
@@ -183,6 +185,21 @@ const c = JSON.parse(fs.readFileSync(process.argv[2], "utf8")),
       if (mode !== "error" && geometry.widgets !== 4)
         throw new Error("widget count " + geometry.widgets);
       if (mode === "populated") {
+        const metricsOk = await page.evaluate(() => {
+          const metrics = [...document.querySelectorAll('a.shlz-chart-widget.fm2-dashboard-metric')];
+          return metrics.length === 4 && metrics.every(metric => {
+            const title = metric.querySelector('.shlz-chart-widget__header');
+            const value = metric.querySelector('.fm2-dashboard-value');
+            const note = metric.querySelector('.fm2-dashboard-basis');
+            const box = metric.getBoundingClientRect();
+            return title.getBoundingClientRect().bottom <= value.getBoundingClientRect().top &&
+              value.getBoundingClientRect().bottom <= note.getBoundingClientRect().top &&
+              note.getBoundingClientRect().bottom <= box.bottom - 15 &&
+              parseFloat(getComputedStyle(value).fontSize) >= 38 &&
+              (innerWidth > 680 || box.height <= 180);
+          });
+        });
+        if (!metricsOk) throw Error(`KPI spacing or typography at ${width}px`);
         const nonzero = geometry.marks.filter((mark) => mark.value > 0);
         const zeros = geometry.marks.filter((mark) => mark.value === 0);
         const kpiRows = Object.values(Object.groupBy(geometry.kpis,(item)=>Math.round(item.rowY)));

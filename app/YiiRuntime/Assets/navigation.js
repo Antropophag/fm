@@ -5,6 +5,20 @@ import { DatePickerController } from '/pilot/assets/shlz-behaviors.js';
 
 enhanceCalendarGrids(document);
 enhanceTabs(document);
+
+// Keep the current section visible when the mobile rail has more links than fit.
+const currentLink = document.querySelector('.fm2-primary-nav [aria-current="page"]');
+if (currentLink) {
+  const rail = currentLink.closest('.fm2-primary-nav');
+  new ResizeObserver(() => {
+    if (rail.scrollWidth <= rail.clientWidth) return;
+    const link = currentLink.getBoundingClientRect();
+    const bounds = rail.getBoundingClientRect();
+    if (link.left < bounds.left || link.right > bounds.right) {
+      rail.scrollLeft += (link.left + link.right - bounds.left - bounds.right) / 2;
+    }
+  }).observe(rail);
+}
 export const enhanceDatePickers = (root = document) => {
   for (const nativeDate of root.querySelectorAll('input[type="date"][name]')) {
     // The payment dialog owns its picker placement and close lifecycle.
