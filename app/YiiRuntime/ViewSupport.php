@@ -111,11 +111,11 @@ final class ViewSupport
             . '<input type="hidden" name="' . $encode($name) . '" value="' . $encode($value) . '" disabled' . $inputData . '><span class="shlz-' . $choice . '-fallback">' . $native . '</span></div>';
     }
 
-    public static function pagination(string $path,int $current,int $pages,int $total,int $pageSize,array $query,string $label):string
+    public static function pagination(string $path,int $current,int $pages,int $total,int $pageSize,array $query,string $label,string $pageKey='page'):string
     {
         if($pages<=1||$current<1||$current>$pages||$pageSize<1)return '';
         $encode=static fn(string$value):string=>htmlspecialchars($value,ENT_QUOTES|ENT_SUBSTITUTE|ENT_HTML5,'UTF-8');
-        $href=static function(int$page)use($path,$query,$encode):string{$values=$query;$values['page']=$page;return $encode($path.'?'.http_build_query($values,'','&',PHP_QUERY_RFC3986));};
+        $href=static function(int$page)use($path,$query,$encode,$pageKey):string{$values=$query;$values[$pageKey]=$page;return $encode($path.'?'.http_build_query($values,'','&',PHP_QUERY_RFC3986));};
         $icon=static fn(string$name):string=>'<img class="shlz-pagination__icon" src="/pilot/assets/shlz-icons/'.$name.'.svg" alt="">';
         $items='<li>'.($current>1?'<a class="shlz-pagination__item" rel="prev" href="'.$href($current-1).'" aria-label="Предыдущая страница">'.$icon('arrow-left-md').'</a>':'<span class="shlz-pagination__item shlz-pagination__item--disabled" aria-disabled="true">'.$icon('arrow-left-md').'<span class="shlz-visually-hidden">Предыдущая страница недоступна</span></span>').'</li>';
         $window=[1];for($page=max(2,$current-1);$page<=min($pages-1,$current+1);$page++)$window[]=$page;if($pages>1)$window[]=$pages;$window=array_values(array_unique($window));$previous=0;
