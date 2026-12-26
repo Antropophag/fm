@@ -81,6 +81,7 @@ try {
     $duringBefore = $fixture->facts();
     $duringWork = $fixture->request('GET', '/pilot/objects/4512', [], $manager);
     $check(200, $duringWork['status'], 'opened card with pending replacement');
+    $check(true, str_contains($duringWork['body'], '<dt>Форма организации труда</dt><dd>Индивидуальная</dd>'), 'form comes from applied order, not pending replacement');
     foreach (['Действующая бригада', 'Монтажник 7001', 'Распоряжение ФН82 без оригинала', 'Монтажник 7002'] as $text) {
         $check(true, str_contains($duringWork['body'], $text), 'applied and pending are separate ' . $text);
     }

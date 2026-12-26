@@ -14,51 +14,55 @@ trait MariaDbNativePremiumInputsEvidence
             $this->issue($issues, "CREW_EVIDENCE_ABSENT");
             return [null, []];
         }
-        $r = null;
-        $effectiveDate = null;
-        $start = null;
-        foreach ($applications as $application) {
-            $start = $this->rows->assignmentStarts[$application['original_revision_id']][0] ?? null;
+        $current = null;
+        $assignments = [];
+        // Descending application sequence: retain the latest proven order per installer,
+        // including former contributors absent from the current roster.
+        foreach ($applications as $r) {
+            $start = $this->rows->assignmentStarts[$r['original_revision_id']][0] ?? null;
             if ($start !== null && (
                 (int) $start['installation_case_id'] !== $case ||
                 (int) $start['object_id'] !== $object ||
-                (int) $start['assignment_order_id'] !== (int) $application['assignment_order_id'] ||
+                (int) $start['assignment_order_id'] !== (int) $r['assignment_order_id'] ||
                 $start['pdf_sha256'] !== $start['original_pdf_sha256'] ||
                 (int) $start['byte_size'] !== (int) $start['original_byte_size'] ||
                 $start['document_date'] !== $start['original_document_date']
             )) {
+                if ($current !== null) break;
                 $this->issue($issues, 'COMPOSITION_EVIDENCE_INVALID');
                 return [null, []];
             }
             // Signed appendix start is effective time; the technical document date
             // on this upload path can be the later submission date.
-            $effectiveDate = $start['appendix_start_date'] ?? $application['document_date'];
-            if (!$this->date($effectiveDate)) {
+            $effectiveDate = $start['appendix_start_date'] ?? $r['document_date'];
+            try {
+                if (!$this->date($effectiveDate)) throw new \RuntimeException();
+                if ($effectiveDate > $reportDate) continue;
+                $s = json_decode((string) $r['selected_snapshot_json'], true, 512, JSON_THROW_ON_ERROR);
+                if ((int) $r['object_id'] !== $object || !is_array($s) ||
+                    array_keys($s) !== ['selectedInstallers', 'selectedEngineer']) {
+                    throw new \RuntimeException();
+                }
+                YiiObjectCardApplicationIntegrity::validateComposition($r, $s);
+            } catch (\Throwable) {
+                // Older optional display evidence must not change premium admission.
+                if ($current !== null) break;
                 $this->issue($issues, 'COMPOSITION_EVIDENCE_INVALID');
                 return [null, []];
             }
-            if ($effectiveDate <= $reportDate) {
-                $r = $application;
-                break;
+            $current ??= [$r, $start, $effectiveDate];
+            $assignment = [
+                'applicationId' => (int) $r['application_id'],
+                'number' => $start['external_document_number'] ?? null,
+                'date' => $r['document_date'],
+                'form' => count($s['selectedInstallers']) === 1 ? 'individual' : 'brigade',
+            ];
+            foreach ($s['selectedInstallers'] as $installer) {
+                $assignments[(int) $installer['tabId']] ??= $assignment;
             }
         }
-        // A later order does not prove an earlier roster. Historical participation
-        // must instead be supported by the dated per-work attribution evidence.
-        if ($r === null) return [null, []];
-        try {
-            $s = json_decode((string) $r["selected_snapshot_json"], true, 512, JSON_THROW_ON_ERROR);
-            if (
-                (int) $r["object_id"] !== $object ||
-                !is_array($s) ||
-                array_keys($s) !== ["selectedInstallers", "selectedEngineer"]
-            ) {
-                throw new \RuntimeException();
-            }
-            YiiObjectCardApplicationIntegrity::validateComposition($r, $s);
-        } catch (\Throwable) {
-            $this->issue($issues, "COMPOSITION_EVIDENCE_INVALID");
-            return [null, []];
-        }
+        if ($current === null) return [null, []];
+        [$r, $start, $effectiveDate] = $current;
         return [
             [
                 "applicationId" => (int) $r["application_id"],
@@ -75,7 +79,7 @@ trait MariaDbNativePremiumInputsEvidence
                     $r,
                 ),
             ],
-            $s["selectedInstallers"],
+            $assignments,
         ];
     }
     private function completion(int $case, array &$issues): array

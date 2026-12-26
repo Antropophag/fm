@@ -57,6 +57,7 @@ body:has(.fm2-address-register) { overflow: hidden; }
   .fm2-main:has(> .fm2-address-register) { block-size: calc(100dvh - 64px - env(safe-area-inset-bottom)); padding-bottom: 16px; }
   .fm2-address-register { gap: 16px; }
   .fm2-register-title { gap: 4px 12px; }
-  .fm2-register-tools { inline-size: 100%; }
+  .fm2-register-tools { inline-size: 100%; flex-wrap: wrap; }
+  .fm2-register-tools > [data-register-export].shlz-button { flex-basis: 100%; }
   .fm2-register-tools > .shlz-button { flex: 1; }
 }

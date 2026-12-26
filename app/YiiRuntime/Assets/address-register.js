@@ -102,6 +102,12 @@ if (root) {
       }
       if (!response.ok || !Number.isInteger(result.revision) || !Array.isArray(result.visible) || result.layoutVersion !== 2) throw new Error('save failed');
       persisted = result;
+      const download = root.querySelector('[data-register-export]');
+      if (download) {
+        const url = new URL(download.href);
+        url.searchParams.set('excel', String(result.revision));
+        download.href = url.href;
+      }
       root.querySelector('[data-register-state]').textContent = JSON.stringify(result);
       apply(persisted);
       notice.textContent = 'Вид сохранён';

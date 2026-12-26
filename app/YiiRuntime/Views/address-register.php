@@ -36,6 +36,9 @@ ViewSupport::begin($this, 'Адресный перечень', $identity, 'addre
         <div class="fm2-register-tools">
             <button class="shlz-button" type="button" data-register-filter-open data-shlz-drawer-trigger="register-filters"><?=MainNavigation::icon('filter','shlz-button__icon')?>Фильтры<?php if($status!==''):?><span class="fm2-register-filter-count">1</span><?php endif?></button>
             <button class="shlz-button" type="button" data-register-open data-shlz-drawer-trigger="register-columns"><?=MainNavigation::icon('settings','shlz-button__icon')?>Колонки</button>
+            <?php if ($objects !== []): ?>
+                <a class="shlz-button" data-register-export href="/pilot/address-register?<?=Html::encode(http_build_query(['q'=>$q,'status'=>$status,'excel'=>$preferences['revision']]))?>" title="Все найденные объекты, только выбранные колонки">Скачать Excel</a>
+            <?php endif ?>
         </div>
     </div>
     <?php if($q!==''||$status!==''):?><div class="fm2-register-applied"><span><?=Html::encode($status!==''?$statuses[$status]:'Все стадии')?><?=$q!==''?' · '.Html::encode($q):''?></span><a class="shlz-link" href="/pilot/address-register">Сбросить</a></div><?php endif?>

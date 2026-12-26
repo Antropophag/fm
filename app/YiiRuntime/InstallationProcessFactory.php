@@ -22,7 +22,7 @@ final class InstallationProcessFactory
     public static function addressRegister(Connection $db,string $prefix,string $legacyPrefix):MariaDbAddressRegister
     {
         $projection=new MariaDbYiiObjectQueueProjection($db,$prefix);
-        return new MariaDbAddressRegister($db,$prefix,$legacyPrefix,$projection);
+        return new MariaDbAddressRegister($db,$prefix,$legacyPrefix,$projection,new \FMonitor2\Otiz\MariaDbPremiumInputRows($db,$prefix));
     }
 
     public static function dashboard(Connection $db, string $prefix, string $legacyPrefix): YiiOperationalDashboard
