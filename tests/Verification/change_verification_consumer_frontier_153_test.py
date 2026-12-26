@@ -352,6 +352,18 @@ class ConsumerFrontier(unittest.TestCase):
                                "--plan", "plan.json")
         self.assertEqual(0, checked.returncode, checked.stderr)
 
+    def test_repository_policy_routes_queue_and_claim_to_jobs_runtime(self):
+        self.use_repository_policy()
+        (self.root / "app/Jobs").mkdir()
+        paths = ["app/Jobs/MariaDbJobQueue.php", "app/Jobs/JobHandlerClaim.php"]
+        result = self.build(paths)
+        self.assertEqual(0, result.returncode, result.stderr)
+        runtime = "durable-background-jobs-runtime"
+        expansions = self.expansions()
+        for path in paths:
+            self.assertIn(self.production_expected(path, runtime, [runtime],
+                                                   "tests/Jobs/worker_protocol_001_test.php"), expansions)
+
     def test_n_repository_policy_has_distinct_bounded_capabilities(self):
         self.use_repository_policy()
         catalogue = "app/InstallationProcess/ProductionPilotMigrationCatalogue.php"
