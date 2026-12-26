@@ -111,4 +111,24 @@ $client = mockSource([
 ] + $responses, $calls);
 assertSameValue([], $client->changes($from, $until), 'Explicit empty range');
 $client->close();
+// The staff queue can estimate 500 hits even when only one row exists.
+$estimated = static fn(int $first,string $rows):array => ['status'=>200,'body'=>
+    '<table class="list queue tickets"><thead><tr><th>Заявка</th></tr></thead><tbody>'.$rows.'</tbody><tfoot><tr><td>Выбрать</td></tr></tfoot></table>'.
+    'Показано '.$first.' - '.($first+24).' of about 500 <a href="tickets.php?queue=151&amp;p=2">2</a><a href="tickets.php?queue=151&amp;p=3">3</a>'];
+$row='<tr><td><a class="preview" href="tickets.php?id=51">00A7</a></td></tr>';
+foreach (['short','empty','missing-link','truncated','unexpected-row','wrong-range'] as $case) {
+    $calls=[];
+    $first=match($case){'empty'=>'','missing-link'=>'<tr><td>changed</td></tr>',default=>$row};
+    $second=$estimated($case==='wrong-range'?51:26,$case==='unexpected-row'?$row:'');
+    if ($case==='truncated') $second['body']='Показано 26 - 50 of about 500';
+    $client=mockSource(['GET tickets.php?queue=adhoc'=>$estimated(1,$first),'GET tickets.php?queue=151&p=2'=>$second]+$responses,$calls);
+    try {
+        $result=$client->changes($from,$from);
+        assertSameValue(true,in_array($case,['short','empty'],true),'reject incomplete queue '.$case);
+        assertSameValue($case==='empty'?[]:['00A7'],array_column($result,'number'),'estimated '.$case);
+        if ($case==='short') assertSameValue(true,in_array('GET tickets.php?queue=151&p=2',array_column($calls,0),true),'verify empty following page');
+    } catch (DomainException $e) {
+        assertSameValue(false,in_array($case,['short','empty'],true),'valid estimated page '.$case);
+    } finally {$client->close();}
+}
 echo "PASS osTicket HTTP source (offline)\n";
