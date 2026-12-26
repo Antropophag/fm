@@ -354,6 +354,11 @@ export_config(){
 HYBRID=false
 source "$ROOT/deploy/production/hybrid.sh"
 source "$ROOT/deploy/production/nightly.sh"
+
+rotate_after_success(){
+  python3 "$ROOT/deploy/production/rotate.py" "$FMONITOR_BACKUP_ROOT" \
+    "$FMONITOR_DEPLOY_STATE_DIR" "$COMPOSE_PROJECT_NAME" "${1##*/}"
+}
 source "$ROOT/deploy/production/public-route.sh"
 dc(){
   if [[ $HYBRID == true ]]; then
@@ -373,7 +378,13 @@ lock(){
   mode=$(stat -c '%a' "$FMONITOR_DEPLOY_STATE_DIR" 2>/dev/null || stat -f '%Lp' "$FMONITOR_DEPLOY_STATE_DIR"); owner=$(stat -c '%u' "$FMONITOR_DEPLOY_STATE_DIR" 2>/dev/null || stat -f '%u' "$FMONITOR_DEPLOY_STATE_DIR")
   [[ $mode == 700 && $owner == "$(id -u)" ]] || fail FMONITOR_DEPLOY_STATE_DIR
   LOCK="/tmp/${COMPOSE_PROJECT_NAME}.lock"
-  (umask 077; mkdir "$LOCK") 2>/dev/null || { note 'Production operation already running.' >&2; exit 75; }
+  local retries=${1:-0}
+  until (umask 077; mkdir "$LOCK") 2>/dev/null; do
+    if (( retries == 0 )); then note 'Production operation already running.' >&2; exit 75; fi
+    note 'Production operation already running; retrying nightly backup in 30s.' >&2
+    retries=$((retries - 1))
+    sleep 30
+  done
   trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
   hybrid_load
 }
