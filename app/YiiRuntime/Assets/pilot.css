@@ -1507,6 +1507,23 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 .fm2-user-table :is(th, td) { padding-inline: 16px; }
 .fm2-role-stack { display: flex; flex-wrap: wrap; gap: 10px 8px; align-items: center; padding-block: 4px; }
 .fm2-role-stack form { margin: 0; }
+.fm2-user-dialog { --editor-inset: var(--shlz-source-spacing-24); }
+.fm2-user-dialog :is(.shlz-modal__header, .shlz-modal__body, .shlz-modal__footer) { padding-inline: var(--editor-inset); }
+.fm2-user-dialog .shlz-modal__title { font-size: var(--shlz-semantic-typography-role-overlay-title-size); line-height: var(--shlz-semantic-typography-role-overlay-title-line-height); }
+.fm2-user-dialog .shlz-modal__body { border-block: 1px solid var(--shlz-semantic-color-border-default); padding-block: var(--editor-inset); overflow-wrap: anywhere; }
+.fm2-user-dialog .fm2-page-header { display: block; margin: 0; padding: 0; }
+.fm2-user-dialog :is(h1, [data-user-editor] h2) { margin: 0; font-size: 16px; font-weight: 600; line-height: 22px; }
+.fm2-user-dialog [data-user-editor] h2 { margin-block: 20px 8px; }
+.fm2-user-dialog .fm2-page-header p { color: var(--shlz-semantic-color-text-supporting-accessible); }
+.fm2-user-dialog .fm2-role-stack { padding: 0; gap: 12px 8px; }
+.fm2-user-dialog [data-user-editor] form:not(.fm2-role-chip) { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; inline-size: 100%; margin: 0; }
+.fm2-user-dialog .shlz-field { flex: 1 1 180px; min-inline-size: 0; }
+.fm2-user-dialog .fm2-access-list { display: grid; gap: 4px; margin: 0; padding-inline-start: 20px; }
+.fm2-user-dialog .fm2-access-list strong { font-weight: 400; }
+@media (max-width: 480px) {
+  .fm2-user-dialog { --editor-inset: var(--shlz-source-spacing-16); }
+  .fm2-user-dialog [data-user-editor] :is(.shlz-field, .shlz-button) { flex-basis: 100%; inline-size: 100%; }
+}
 .fm2-role-chip { max-inline-size: 100%; }
 .fm2-role-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fm2-role-chip .shlz-tag__icon { fill: none; stroke: currentcolor; stroke-linecap: round; stroke-width: 1.5; }
