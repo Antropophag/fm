@@ -5,6 +5,13 @@ namespace FMonitor2\Otiz;
 
 final class ReclamationDeadline
 {
+    /** Signed calendar days for the card only. Do not change the stored calculation evidence. */
+    public static function certificateShift(?string $normativeDeadline, string $certificateDeadline): ?int
+    {
+        if ($normativeDeadline === null) return null;
+        return (int) self::dateObject($normativeDeadline)->diff(self::dateObject($certificateDeadline))->format('%r%a');
+    }
+
     public static function resolve(?string $normativeDeadline, ?array $certificate, array $reclamationEvidence): array
     {
         $normative = $normativeDeadline === null ? null : self::date($normativeDeadline);

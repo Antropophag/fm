@@ -15,6 +15,7 @@ try {
     $db = $h->db;
     $p = $h->p;
     DeadlineCertificateFixture::grants($db,$p);
+    DeadlineCertificateFixture::grantReclamationAdmin($db,$p);
     ContractNormFixture::amend($db,$p,20);
     $f->open([7001,7002],'2026-09-10');
     $env = $h->environment();

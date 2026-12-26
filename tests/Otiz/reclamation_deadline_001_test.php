@@ -8,6 +8,15 @@ $items=[];foreach([3,4]as$i=>$days)$items[]=['id'=>$i+1,'installationCaseId'=>61
 $claims=['items'=>$items,'totalDays'=>7,'source'=>$source];
 $r=ReclamationDeadline::resolve('2026-09-29',null,$claims);
 assertSameValue(['2026-09-29','normative',7,'2026-10-06'],[$r['baseDeadline'],$r['baseBasis'],$r['reclamationDays'],$r['effectiveDeadline']],'two claims extend normative deadline');
+$four=['items'=>[$items[1]],'totalDays'=>4,'source'=>$source];
+foreach (['2026-12-01'=>9,'2026-12-03'=>7,'2026-12-10'=>0,'2026-12-11'=>-1] as $start=>$shift) {
+    $base=\FMonitor2\Otiz\ContractualReplacementPeriod::allowanceFinish($start,30);
+    if ($shift===9) assertSameValue('2027-01-03',ReclamationDeadline::resolve($base,null,$four)['effectiveDeadline'],'normative plus four');
+    $replacement=['newDeadline'=>'2027-01-08','certificateDate'=>'2026-12-20','source'=>$source];
+    assertSameValue($shift,ReclamationDeadline::certificateShift($base,$replacement['newDeadline']),'signed shift from actual start');
+    assertSameValue('2027-01-12',ReclamationDeadline::resolve($base,$replacement,$four)['effectiveDeadline'],'certificate replaces baseline');
+}
+assertSameValue(null,ReclamationDeadline::certificateShift(null,'2027-01-08'),'no invented shift without norm');
 $certificate=['newDeadline'=>'2026-10-08','certificateDate'=>'2026-09-25','source'=>$source];
 $r=ReclamationDeadline::resolve('2026-09-29',$certificate,$claims);
 assertSameValue(['2026-10-08','certificate','2026-10-15'],[$r['baseDeadline'],$r['baseBasis'],$r['effectiveDeadline']],'owner rule certificate plus all claim days');

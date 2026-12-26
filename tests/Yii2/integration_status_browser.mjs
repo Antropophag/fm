@@ -15,14 +15,17 @@ try {
     page.setDefaultTimeout(5000);
     await page.goto(base);
     await page.evaluate(()=>document.fonts.ready);
-    assert.equal(await page.getByRole('tab').count(),6);
-    assert.equal(await page.locator('.fm2-monitor-line .shlz-status').count(),5);
+    assert.equal(await page.getByRole('tab').count(),7);
+    assert.equal(await page.locator('.fm2-monitor-line .shlz-status').count(),6);
     assert.equal(await page.locator('.fm2-monitor-line .shlz-status--pink').count(),2);
     assert.equal(await page.locator('.fm2-processes .shlz-status').count(),2);
     const capture = async name => {
       if (input.artifacts) await page.screenshot({path:`${input.artifacts}/${name}-${width}.png`,fullPage:true});
     };
     await capture('integrations');
+    await page.locator('#tab-osticket').click();
+    assert.match(await page.locator('#panel-osticket').innerText(),/Нужен импорт CSV/);
+    await page.locator('#tab-documents').click();
     for (const source of ['addresses','mail']) {
       await page.locator('#tab-'+source).click();
       const panel = page.locator('#panel-'+source);

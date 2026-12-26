@@ -85,7 +85,7 @@ final class ObjectCardController extends PreopeningController
             $canAssignEngineer=$canSelect;
             $canOpen=$this->cap('installation.open');
             $canReadDeadlineCertificate=$this->cap('deadline_certificate.read');
-            $canWriteReclamation=$this->cap('deadline_certificate.write');
+            $canWriteReclamation=$canReadDeadlineCertificate && $this->cap('deadline_certificate.write') && $this->cap('access.administer');
             if(Yii::$app->request->getIsGet()||Yii::$app->request->getIsHead())ReadOnlySession::release();
             $card = InstallationProcessFactory::card(
                 Yii::$app->db,
@@ -103,7 +103,7 @@ final class ObjectCardController extends PreopeningController
             $completionQuery = new MariaDbYiiCompletionQuery(Yii::$app->db, (string) getenv('FMONITOR_PROCESS_TABLE_PREFIX'));
             $completion = $completionQuery->read($id);
             $deadlineCertificate = null;
-            $reclamations=null;$reclamationDeadline=null;
+            $reclamations=null;$reclamationDeadline=null;$normativeDeadline=null;$ticketRegister=null;
             if ($canReadDeadlineCertificate) {
                 $deadlineResources = new PreopeningResources(Yii::$app->db);
                 try {
@@ -127,9 +127,14 @@ final class ObjectCardController extends PreopeningController
                         throw new \RuntimeException('Deadline certificate evidence unavailable.', 0, $error);
                     }
                     try {
-                        $reclamationService=new EquipmentReclamations($deadlineResources->db,$deadlineResources->prefix,static fn():string=>gmdate('Y-m-d\TH:i:s\Z'));
-                        $reclamations=$reclamationService->read($actor,(int)$deadlineObject['caseId']);
-                        $normativeDeadline=null;
+                        $reclamationService=new EquipmentReclamations($deadlineResources->db,$deadlineResources->prefix,static fn():string=>gmdate('Y-m-d\TH:i:s\Z'),(string)getenv('FMONITOR_LEGACY_TABLE_PREFIX'));
+                        $deadlineResources->db->begin_transaction(MYSQLI_TRANS_START_READ_ONLY);
+                        try {
+                            $reclamations=$reclamationService->read($actor,(int)$deadlineObject['caseId']);
+                            $ticketRegister=$reclamationService->readRegister($actor,(int)$deadlineObject['caseId']);
+                        } finally {
+                            $deadlineResources->db->rollback();
+                        }
                         if(is_string($card['actualStartDate']??null)&&is_int($card['contractNorm']['days']??null))try{$normativeDeadline=ContractualReplacementPeriod::allowanceFinish($card['actualStartDate'],$card['contractNorm']['days']);}catch(\Throwable){}
                         $certificateEvidence=$deadlineService->currentEvidence((int)$deadlineObject['caseId']);
                         if($normativeDeadline!==null||$certificateEvidence!==null)$reclamationDeadline=ReclamationDeadline::resolve($normativeDeadline,$certificateEvidence,$reclamations);
@@ -161,7 +166,10 @@ final class ObjectCardController extends PreopeningController
                 'canReadDeadlineCertificate' => $canReadDeadlineCertificate,
                 'deadlineCertificate' => $deadlineCertificate,
                 'reclamations'=>$reclamations,'reclamationDeadline'=>$reclamationDeadline,'canWriteReclamation'=>$canWriteReclamation,
-                'initialTab' => Yii::$app->request->get('tab') === 'team' ? 'team' : 'readiness',
+                'ticketRegister'=>$ticketRegister, 'normativeDeadline'=>$normativeDeadline,
+                'initialTab' => match (Yii::$app->request->get('tab')) {
+                    'team'=>'team', 'claims'=>$canReadDeadlineCertificate?'claims':'readiness', default=>'readiness',
+                },
                 // Completion capabilities are not yet in the canonical RBAC registry; grants() is the existing exact active-grant read seam.
                 'canRecordPto' => $card['completionWritable'] && $identityStore->grants($actor, 'installation.completion.pto.record'),
                 'canRecordDeclaration' => $card['completionWritable'] && $identityStore->grants($actor, 'installation.completion.declaration.record'),

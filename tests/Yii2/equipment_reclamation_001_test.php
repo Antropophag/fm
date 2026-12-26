@@ -11,6 +11,9 @@ try{
  $service=new EquipmentReclamations($db,$p,static fn()=>'2026-11-26T12:00:00Z');
  $first=['requestId'=>'51515151-0000-4000-8000-000000000001','installationCaseId'=>6101,'actorId'=>18,'number'=>'РЕК-<001>','delayDays'=>3];
  assertSameValue(0,$service->read(18,6101)['totalDays'],'real empty register');
+ $denied=false;try{$service->add($first);}catch(DomainException $e){$denied=$e->getMessage()==='FORBIDDEN';}
+ assertSameValue(true,$denied,'certificate writer without administration cannot record delays');
+ FMonitor2\Tests\Support\DeadlineCertificateFixture::grantReclamationAdmin($db,$p);
  $added=$service->add($first);assertSameValue('added',$added['status'],'add first claim');
  $rows=$f->rows('fm2_equipment_reclamations');assertSameValue(1,count($rows),'one durable claim');
  assertSameValue('replayed',$service->add($first)['status'],'same request replay');assertSameValue($rows,$f->rows('fm2_equipment_reclamations'),'replay never duplicates');

@@ -80,6 +80,17 @@ $canUpload = $canUpload ?? false;
 $reclamations = $reclamations ?? null;
 $reclamationDeadline = $reclamationDeadline ?? null;
 $canWriteReclamation = $canWriteReclamation ?? false;
+$claims = $ticketRegister['tickets'] ?? [];
+$pendingClaims = count(array_filter($claims, static fn(array $item): bool => $item['days'] === null));
+$plural = static function(int $n, string $single='день', string $few='дня', string $many='дней'): string {
+    $word = match (true) {
+        $n%100>=11 && $n%100<=14 => $many,
+        $n%10===1 => $single,
+        in_array($n%10,[2,3,4],true) => $few,
+        default => $many,
+    };
+    return $n.' '.$word;
+};
 $pendingComposition = $pendingComposition ?? null;
 $orderId = $confirmedOriginal['orderId'] ?? null;
 $size = static fn (int $bytes): string => $bytes < 1024
@@ -245,6 +256,9 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
         <div class="shlz-tabs fm2-object-tabs" data-shlz-tabs>
             <div class="shlz-tabs__list" role="tablist" aria-label="Разделы карточки объекта">
                 <button class="shlz-tabs__tab" id="object-tab-readiness" type="button" role="tab" aria-selected="<?= $initialTab === 'readiness' ? 'true' : 'false' ?>" aria-controls="object-panel-readiness"<?= $initialTab === 'readiness' ? '' : ' tabindex="-1"' ?>>Сроки и готовность</button>
+                <?php if ($reclamations !== null): ?>
+                <button class="shlz-tabs__tab" id="object-tab-claims" type="button" role="tab" aria-selected="<?= $initialTab==='claims'?'true':'false' ?>" aria-controls="object-panel-claims"<?= $initialTab==='claims'?'':' tabindex="-1"' ?>>Рекламации (<?= count($claims) ?>)</button>
+                <?php endif ?>
                 <button class="shlz-tabs__tab" id="object-tab-team" type="button" role="tab" aria-selected="<?= $initialTab === 'team' ? 'true' : 'false' ?>" aria-controls="object-panel-team"<?= $initialTab === 'team' ? '' : ' tabindex="-1"' ?>>Команда</button>
                 <button class="shlz-tabs__tab" id="object-tab-documents" type="button" role="tab" aria-selected="false" aria-controls="object-panel-documents" tabindex="-1">Документы</button>
                 <button class="shlz-tabs__tab" id="object-tab-history" type="button" role="tab" aria-selected="false" aria-controls="object-panel-history" tabindex="-1">История</button>
@@ -282,8 +296,31 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                             <div><dt>Дата ПТО</dt><dd><?= $completion['pto_act'] !== null ? '<time datetime="' . Html::encode($completion['pto_act']['date']) . '">' . $date($completion['pto_act']['date']) . '</time>' : 'Не указана' ?></dd></div>
                         </dl><?php if (!$opened): ?><p>Работы ещё не открыты.</p><?php endif ?></section>
                     </div>
+                    <?php if ($reclamations !== null): ?>
+                    <div class="fm2-otiz-deadline">
+                        <strong>Срок для ОТиЗ</strong>
+                        <strong><?= $reclamationDeadline ? $date($reclamationDeadline['effectiveDeadline']) : 'Пока не определён' ?></strong>
+                        <small>
+                            <?php if ($normativeDeadline !== null): ?><span>По нормативу <?= $date($normativeDeadline) ?></span><?php endif ?>
+                            <?php if (($reclamationDeadline['baseBasis']??null)==='certificate'): ?>
+                                <?php if ($normativeDeadline!==null):
+                                    $shift=\FMonitor2\Otiz\ReclamationDeadline::certificateShift($normativeDeadline,$reclamationDeadline['baseDeadline']); ?>
+                                    <span>По справке <?= $shift===0?'без изменения':(($shift>0?'+':'−').$plural(abs($shift))) ?></span>
+                                <?php else: ?><span>По справке <?= $date($reclamationDeadline['baseDeadline']) ?></span><?php endif ?>
+                            <?php endif ?>
+                            <?php if ($reclamations['totalDays']>0): ?><span>По рекламациям +<?= $plural($reclamations['totalDays']) ?></span><?php endif ?>
+                        </small>
+                    </div>
+                    <?php endif ?>
                     <?php if ($canReadDeadlineCertificate): ?><section class="fm2-deadline-transfer" aria-labelledby="deadline-transfer-title"><div><h3 id="deadline-transfer-title">Перенос срока</h3><small>Для расчёта ОТиЗ</small></div><div class="fm2-deadline-transfer__value"><?php if ($deadlineCertificate !== null): ?><time datetime="<?= Html::encode($deadlineCertificate['newDeadline']) ?>"><?= $date($deadlineCertificate['newDeadline']) ?></time><a class="shlz-link" href="/pilot/objects/<?= (int) $id ?>/deadline-certificates/<?= (int) $deadlineCertificate['id'] ?>/pdf">Справка, редакция <?= (int) $deadlineCertificate['revisionNumber'] ?></a><?php else: ?><span>Перенос не оформлен</span><?php endif ?></div><a class="shlz-button shlz-button--secondary" href="/pilot/objects/<?= (int) $id ?>/deadline-certificates">Справки о переносе срока</a></section><?php endif ?>
-                    <?php if ($reclamations !== null): ?><section class="fm2-reclamations" id="equipment-reclamations" aria-labelledby="equipment-reclamations-title"><div class="fm2-reclamations__head"><div><h3 id="equipment-reclamations-title">Рекламации по оборудованию</h3><small>Задержка добавляется к сроку для расчёта просрочки</small></div><?php if($canWriteReclamation):?><details><summary class="shlz-button shlz-button--secondary">Добавить рекламацию</summary><form method="post" action="/pilot/objects/<?= (int)$id ?>/reclamations"><?=Html::hiddenInput('_csrf',$csrf)?><?=Html::hiddenInput('requestId',ViewSupport::uuid())?><label class="shlz-field"><span class="shlz-field__label">Номер рекламации</span><span class="shlz-field__control"><input class="shlz-input" name="number" maxlength="255" required></span></label><label class="shlz-field"><span class="shlz-field__label">Дней задержки</span><span class="shlz-field__control"><input class="shlz-input" type="number" name="delayDays" min="1" max="65535" step="1" required></span></label><button class="shlz-button shlz-button--primary" type="submit">Добавить</button></form></details><?php endif?></div><?php if($reclamations['items']===[]):?><p class="fm2-reclamations__empty">Рекламаций нет.</p><?php else:?><ul><?php foreach($reclamations['items']as$reclamation):?><li><strong><?=Html::encode($reclamation['number'])?></strong><span>+<?=(int)$reclamation['delayDays']?> календарных дней</span></li><?php endforeach?></ul><?php endif?><div class="fm2-reclamations__total"><span>Итого задержка: <strong><?=(int)$reclamations['totalDays']?> дней</strong></span><?php if (is_array($reclamationDeadline)): ?><span><?= $reclamationDeadline['baseBasis'] === 'certificate' ? 'Срок по справке' : 'Срок по нормативу' ?>: <strong><?= $date($reclamationDeadline['baseDeadline']) ?></strong></span><?php endif ?><span>ОТиЗ. Срок для расчёта просрочки: <strong><?=is_array($reclamationDeadline)?$date($reclamationDeadline['effectiveDeadline']):'Пока не определён'?></strong></span></div></section><?php endif ?>
+                    <?php if ($reclamations!==null): ?>
+                    <div class="fm2-claim-summary">
+                        <a class="shlz-link" data-claims-open href="/pilot/objects/<?= (int)$id ?>?tab=claims#equipment-reclamations"><?= $plural(count($claims),'рекламация','рекламации','рекламаций') ?></a>
+                        <?php if ($pendingClaims): ?><span>Не оценено: <?= $pendingClaims ?></span><?php endif ?>
+                        <?php if (!empty($ticketRegister['sync']['failure'])): ?><span>Не удалось обновить osTicket</span><?php endif ?>
+                        <span>Задержка: <strong><?= $plural($reclamations['totalDays']) ?></strong></span>
+                    </div>
+                    <?php endif ?>
                 </div>
                 <div class="fm2-tab-section fm2-readiness-summary">
                     <h2>Готовность</h2>
@@ -294,6 +331,7 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                 </div>
                 <?php if ($opened) require __DIR__ . '/completion.php'; ?>
             </section>
+            <?php if ($reclamations!==null) require __DIR__.'/_object-reclamations.php'; ?>
             <section class="shlz-tabs__panel fm2-object-tab-panel" id="object-panel-team" role="tabpanel" aria-labelledby="object-tab-team"<?= $initialTab === 'team' ? '' : ' hidden' ?>>
                 <div class="fm2-tab-section">
                     <h2>Монтажники</h2>

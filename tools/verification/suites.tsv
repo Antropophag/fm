@@ -49,6 +49,7 @@ db	php	tests/AssignmentOrderComposition/selection_picker_view_manual_test.php	in
 db	php	tests/AssignmentOrderComposition/selection_unknown_employment_manual_pilot_test.php	integration
 db	php	tests/AssignmentOrderComposition/template_generation_001_test.php	integration
 db	php	tests/AssignmentOrderComposition/template_generation_boundaries_001_test.php	integration
+db	php	tests/EquipmentReclamation/osticket_register_001_test.php	integration
 db	php	tests/IdentityAccess/email_password_migration_001_test.php	integration
 db	php	tests/IdentityAccess/email_password_schema_001_test.php	integration
 db	php	tests/IdentityAccess/legacy_identity_link_001_test.php	integration
@@ -195,6 +196,7 @@ db	php	tests/Jobs/jobs_schema_check_literals_001_test.php	integration
 db	php	tests/Jobs/legacy_workforce_once_delegation_001_test.php	integration
 db	php	tests/Jobs/operator_health_001_test.php	integration
 db	php	tests/Jobs/optional_smtp_cli_001_test.php	integration
+db	php	tests/Jobs/osticket_sync_001_test.php	integration
 db	php	tests/Jobs/outbox_delivery_lifecycle_001_test.php	integration
 db	php	tests/Jobs/transactional_outbox_001_test.php	integration
 db	php	tests/Jobs/worker_grace_expiry_001_test.php	integration
@@ -521,6 +523,8 @@ unit	python3	tests/Deployment/yii2_imports_workforce_package_001_test.py	unit
 unit	python3	tests/Deployment/yii2_local_data_bootstrap_001_test.py	unit
 unit	python3	tests/Deployment/yii2_local_integration_config_001_test.py	unit
 unit	python3	tests/Deployment/yii2_workforce_sync_package_001_test.py	unit
+unit	php	tests/EquipmentReclamation/OsTicketHttpSource_test.php	unit
+unit	php	tests/EquipmentReclamation/OsTicketSource_test.php	unit
 unit	php	tests/IdentityAccess/erp_factory_number_permission_001_test.php	unit
 unit	php	tests/InspectionEvidence/photo_capacity_thumbnail_001_test.php	unit
 unit	php	tests/InspectionEvidence/production_performance_thumbnail_001_test.php	unit
@@ -703,6 +707,7 @@ unit	python3	tests/Verification/fast_lane_118_classification_test.py	unit
 unit	python3	tests/Verification/fixture_reachability_001_test.py	unit
 unit	python3	tests/Verification/flaky_detection_001_test.py	unit
 unit	python3	tests/Verification/focused_check_cache_180_test.py	governance
+unit	php	tests/Verification/integration_monitor_001_test.php	governance
 unit	python3	tests/Verification/local_docker_storage_budget_001_test.py	governance
 unit	node	tests/Verification/original_upload_client_001_test.mjs	unit
 unit	python3	tests/Verification/quality_graph_current_report_001_test.py	unit

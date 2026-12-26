@@ -66,6 +66,10 @@ final readonly class JobsRuntimeConfiguration
     {
         return JobValues::text($this->environment['FMONITOR_PROCESS_TABLE_PREFIX']??null,'/^[A-Za-z0-9_]{0,25}$/D');
     }
+    public function osTicketEnabled(): bool
+    {
+        return ($this->environment['FMONITOR_OSTICKET_ENABLED'] ?? null) === '1';
+    }
     public function legacyChecklistSyncEnabled(): bool
     {
         $flag = 'FMONITOR_LEGACY_CHECKLIST_SYNC_ENABLED';

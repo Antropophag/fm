@@ -127,6 +127,7 @@
         "app/YiiRuntime/FeedbackApplication.php",
         "app/YiiRuntime/InstallationProcessFactory.php",
         "app/YiiRuntime/IntegrationInfrastructure.php",
+        "app/YiiRuntime/IntegrationMonitor.php",
         "app/YiiRuntime/LegacyImportConsole.php",
         "app/YiiRuntime/MainNavigation.php",
         "app/YiiRuntime/OtizEvidenceHtml.php",
@@ -485,6 +486,7 @@
         "app/Jobs/MariaDbMailStatusRead.php",
         "app/YiiRuntime/IntegrationInfrastructure.php",
         "app/Jobs/MariaDbProcessSignals.php",
+        "app/YiiRuntime/IntegrationMonitor.php",
         "app/YiiRuntime/Controllers/IntegrationStatusController.php",
         "app/YiiRuntime/Views/integration-diagnostics.php",
         "app/YiiRuntime/Views/integration-run.php",
@@ -496,7 +498,8 @@
         "tests/Yii2/yii2_address_reconciliation_read_test.php",
         "tests/Yii2/yii2_mail_status_read_test.php",
         "tests/Yii2/yii2_integration_run_read_test.php",
-        "tests/Yii2/yii2_integration_status_001_test.php"
+        "tests/Yii2/yii2_integration_status_001_test.php",
+        "tests/Verification/integration_monitor_001_test.php"
       ],
       "consumers": []
     },
@@ -694,6 +697,7 @@
       "patterns": [
         "app/InspectionEvidence/MariaDbLegacyChecklistSync.php",
         "app/Jobs/MariaDbLegacyChecklistScheduler.php",
+        "app/Jobs/MariaDbHourlySyncSchedule.php",
         "app/Jobs/LegacyChecklistSyncJobHandler.php"
       ],
       "verifiers": [
@@ -1233,11 +1237,23 @@
         "app/EquipmentReclamation/**",
         "app/InstallationProcess/EquipmentReclamationSchemaMigration.php",
         "app/InstallationProcess/MariaDbEquipmentReclamations.php",
+        "app/InstallationProcess/MariaDbOsTicket*.php",
+        "app/InstallationProcess/OsTicketSchemaMigration.php",
+        "app/Jobs/MariaDbOsTicketScheduler.php",
+        "app/Jobs/OsTicketSyncJobHandler.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV49.php",
+        "app/YiiRuntime/Views/_object-reclamations.php",
+        "app/YiiRuntime/Views/equipment-reclamation-error.php",
+        "bin/fmonitor2-osticket.php",
         "app/Otiz/ReclamationDeadline.php",
         "app/YiiRuntime/Controllers/EquipmentReclamationController.php"
       ],
       "verifiers": [
         "tests/Yii2/equipment_reclamation_001_test.php",
+        "tests/EquipmentReclamation/OsTicketHttpSource_test.php",
+        "tests/EquipmentReclamation/OsTicketSource_test.php",
+        "tests/EquipmentReclamation/osticket_register_001_test.php",
+        "tests/Jobs/osticket_sync_001_test.php",
         "tests/Otiz/reclamation_deadline_001_test.php",
         "tests/Otiz/reclamation_inputs_001_test.php",
         "tests/Runtime/order_reclamation_schema_001_test.php"

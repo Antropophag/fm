@@ -1,12 +1,14 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
+require dirname(__DIR__).'/Support/AddressRegisterPredecessorFixture.php';
 use FMonitor2\Tests\Support\IdentityRegistryTestDatabase as Database;
 use FMonitor2\InstallationProcess\CanonicalMigrationApplication as Runner;
 use FMonitor2\InstallationProcess\ProductionPilotMigrationCatalogue as Catalogue;
 use FMonitor2\InstallationProcess\AssignmentOrderOriginalStartSchemaMigration as Start;
 use FMonitor2\InstallationProcess\AssignmentOrderOriginalExternalNumberSchemaMigration as Number;
 use FMonitor2\InstallationProcess\EquipmentReclamationSchemaMigration as Claims;
+use FMonitor2\Runtime\MariaDbRuntimeReadiness;
 use FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV41 as V41;
 use FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV42 as V42;
 use FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV43 as V43;
@@ -23,28 +25,59 @@ $tests = [
     assertSameValue(null,$new['external_document_number'],'historical number stays unknown');
     assertSameValue(true,Start::isCompleteCompatible($db,$p),'v39 accepts valid additive42');
     $result=Runner::run($db,$p,Catalogue::migrations());
-    assertSameValue([0,48],[$result['exitCode'],$result['result']['schemaVersion']??null],'canonical upgrade reaches46');
+    assertSameValue([0,49],[$result['exitCode'],$result['result']['schemaVersion']??null],'canonical upgrade reaches current frontier');
     $before=$f->allState();$again=Runner::run($db,$p,Catalogue::migrations());
-    assertSameValue([0,48,[]],[$again['exitCode'],$again['result']['schemaVersion']??null,$again['result']['appliedVersions']??null],'48 replay');
+    assertSameValue([0,49,[]],[$again['exitCode'],$again['result']['schemaVersion']??null,$again['result']['appliedVersions']??null],'current replay');
     assertSameValue($before,$f->allState(),'replay changes no facts or schema');
  },
- 'deep readiness requires external number' => static function(Database $f): void {
+ 'osTicket upgrade preserves manual delays and rejects schema drift' => static function(Database $f): void {
+    $db = $f->connection;
+    $p = $f->prefix;
+    $catalogue = Catalogue::migrations();
+    $previous = Runner::run($db, $p, array_slice($catalogue, 0, 48, true));
+    assertSameValue(48, $previous['result']['schemaVersion'] ?? null, 'v48 predecessor');
+    $manual = AddressRegisterPredecessorFixture::seed($db, $p, 501);
+    $before = $f->allState();
+    $upgrade = Runner::run($db, $p, $catalogue);
+    assertSameValue(['ok'=>true, 'schemaVersion'=>49, 'appliedVersions'=>[49]], $upgrade['result'], 'only osTicket added');
+    $after = $f->allState();
+    assertSameValue($before, array_intersect_key($after, $before), 'all predecessor facts and DDL preserved');
+    assertSameValue($manual, AddressRegisterPredecessorFixture::snapshot($db, $p), 'manual delays and counters unchanged');
+    assertSameValue([
+        $p.'fm2_osticket_decisions', $p.'fm2_osticket_numbers', $p.'fm2_osticket_sync', $p.'fm2_osticket_versions',
+    ], array_keys(array_diff_key($after, $before)), 'only prefixed registry tables created');
+    $repeat = Runner::run($db, $p, $catalogue);
+    assertSameValue(['ok'=>true, 'schemaVersion'=>49, 'appliedVersions'=>[]], $repeat['result'], 'v49 replay');
+    assertSameValue($after, $f->allState(), 'replay leaves manual history intact');
+    $db->query("ALTER TABLE `{$p}fm2_osticket_numbers` DROP INDEX by_factory");
+    $damaged = $f->allState();
+    $conflict = Runner::run($db, $p, $catalogue);
+    assertSameValue(['exitCode'=>2, 'result'=>['ok'=>false, 'reason'=>'SCHEMA_MIGRATION_CONFLICT', 'schemaVersion'=>49]], $conflict, 'missing factory number index fails closed at v49');
+    assertSameValue($damaged, $f->allState(), 'no repair or writes on conflict');
+ },
+ 'deep readiness requires external number and both registers' => static function(Database $f): void {
     $db=$f->connection;$p=$f->prefix;
     assertSameValue(0,Runner::run($db,$p,Catalogue::migrations())['exitCode'],'current schema setup');
     $db->query('DROP TABLE other_prefix_marker');
     $env=['FMONITOR_DB_HOST'=>getenv('FMONITOR_TEST_DB_HOST')?:'127.0.0.1','FMONITOR_DB_PORT'=>getenv('FMONITOR_TEST_DB_PORT')?:'23306','FMONITOR_DB_NAME'=>$f->name,'FMONITOR_DB_USER'=>getenv('FMONITOR_TEST_DB_ADMIN_USER')?:'root','FMONITOR_DB_PASSWORD'=>getenv('FMONITOR_TEST_DB_ADMIN_PASSWORD')?:'fmonitor2_test_root_local','FMONITOR_PROCESS_TABLE_PREFIX'=>$p,'FMONITOR_LEGACY_TABLE_PREFIX'=>$p,'FMONITOR_SESSION_STATE_ROOT'=>'/tmp/claims-readiness/state','FMONITOR_SESSION_INSTANCE'=>'claims','FMONITOR_ARTIFACT_STORAGE_ROOT'=>'/tmp/claims-readiness/artifacts','FMONITOR_ORIGINAL_DB_PASSWORD_FILE'=>'/tmp/claims-readiness/password','FMONITOR_ORIGINAL_SAFE_LOG_FILE'=>'/tmp/claims-readiness/log','FMONITOR_TRUSTED_REQUEST_HOST'=>'claims.example.test','FMONITOR_TRUSTED_REQUEST_SCHEME'=>'https'];
     $config=FMonitor2\Runtime\RuntimeConfiguration::fromEnvironment($env);
-    FMonitor2\Runtime\MariaDbRuntimeReadiness::assertDeepReady($config);
+    assertSameValue(49, MariaDbRuntimeReadiness::assertDeepReady($config)['schemaVersion'], 'current startup marker');
+    $db->query("ALTER TABLE {$p}fm2_osticket_sync DROP COLUMN through_at");
+    $reason=null;try{MariaDbRuntimeReadiness::assertDeepReady($config);}catch(RuntimeException $e){$reason=$e->getMessage();}
+    assertSameValue('SCHEMA_NOT_READY',$reason,'incomplete sync schema fails readiness');
+    $db->query("DROP TABLE {$p}fm2_osticket_sync");
+    assertSameValue([49],Runner::run($db,$p,Catalogue::migrations())['result']['appliedVersions']??null,'resume interrupted registry installation');
+    MariaDbRuntimeReadiness::assertDeepReady($config);
     $db->query("ALTER TABLE {$p}fm2_assignment_order_original_starts DROP COLUMN external_document_number");
-    $reason=null;try{FMonitor2\Runtime\MariaDbRuntimeReadiness::assertDeepReady($config);}catch(RuntimeException $e){$reason=$e->getMessage();}
+    $reason=null;try{MariaDbRuntimeReadiness::assertDeepReady($config);}catch(RuntimeException $e){$reason=$e->getMessage();}
     assertSameValue('SCHEMA_NOT_READY',$reason,'missing42 rejected even with valid43');
-    Number::apply($db,$p);FMonitor2\Runtime\MariaDbRuntimeReadiness::assertDeepReady($config);
+    Number::apply($db,$p);MariaDbRuntimeReadiness::assertDeepReady($config);
     $db->query("DROP TABLE {$p}fm2_equipment_reclamations");
-    $reason=null;try{FMonitor2\Runtime\MariaDbRuntimeReadiness::assertDeepReady($config);}catch(RuntimeException $e){$reason=$e->getMessage();}
+    $reason=null;try{MariaDbRuntimeReadiness::assertDeepReady($config);}catch(RuntimeException $e){$reason=$e->getMessage();}
     assertSameValue('SCHEMA_NOT_READY',$reason,'missing43 rejected even with valid42');
-    Claims::apply($db,$p);FMonitor2\Runtime\MariaDbRuntimeReadiness::assertDeepReady($config);
+    Claims::apply($db,$p);MariaDbRuntimeReadiness::assertDeepReady($config);
     $db->query("ALTER TABLE {$p}fm2_equipment_reclamations DROP INDEX uq_equipment_reclamation_number");
-    $reason=null;try{FMonitor2\Runtime\MariaDbRuntimeReadiness::assertDeepReady($config);}catch(RuntimeException $e){$reason=$e->getMessage();}
+    $reason=null;try{MariaDbRuntimeReadiness::assertDeepReady($config);}catch(RuntimeException $e){$reason=$e->getMessage();}
     assertSameValue('SCHEMA_NOT_READY',$reason,'malformed43 unique guarantee fails readiness');
  },
  'number conflict is fail closed' => static function(Database $f): void {

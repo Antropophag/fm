@@ -1,5 +1,35 @@
 (() => {
   'use strict';
+  document.querySelector('[data-claims-open]')?.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const tab = document.getElementById('object-tab-claims');
+    if (!tab) return;
+    tab.click();
+    if (tab.getAttribute('aria-selected') !== 'true') return;
+    event.preventDefault();
+    tab.focus({preventScroll:true});
+    tab.closest('.fm2-object-tabs').scrollIntoView({block:'start'});
+  });
+  document.querySelectorAll('[data-assess]').forEach(button => {
+    const dialog = document.getElementById(button.dataset.assess);
+    const form = dialog.querySelector('form');
+    const refresh = () => {
+      const hide = form.elements.impact.value !== 'yes';
+      form.elements.delayDays.disabled = hide;
+      form.querySelector('[data-delay-field]').hidden = hide;
+    };
+    button.addEventListener('click', () => {
+      form.reset();
+      refresh();
+      dialog.showModal();
+    });
+    form.addEventListener('change', refresh);
+    dialog.querySelector('[data-cancel-delay]').addEventListener('click', () => dialog.close());
+  });
+})();
+
+(() => {
+  'use strict';
   const form = document.querySelector('[data-selection-picker]');
   if (!form) return;
   const dialog = document.querySelector('[data-installer-dialog]');

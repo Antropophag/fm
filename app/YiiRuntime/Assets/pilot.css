@@ -2786,27 +2786,104 @@ body.shlz-scope .fm2-shell [data-otiz-v2-calculation] .shlz-segment__input{inlin
 @media(min-width:1000px){.fm2-main:has(.fm2-original-history){padding-block-start:12px}.fm2-main:has(.fm2-original-history) .fm2-breadcrumb{margin-block-end:10px}}
 @media(max-width:680px){.fm2-original-history__header{display:grid;margin-block-end:12px}.fm2-original-history__context{text-align:start}.fm2-original-history__revision{gap:12px;padding:18px}.fm2-original-history__facts{grid-template-columns:minmax(0,1fr)}.fm2-original-history__revision>header{display:grid;align-items:center}.fm2-original-history__file{inline-size:100%}.fm2-original-history__actions{padding-inline:4px}}
 
+#object-panel-readiness > :is(.fm2-readiness-timing, .fm2-readiness-summary) {
+  container: readiness / inline-size;
+}
 #object-panel-readiness :is(.fm2-readiness-dates,.fm2-readiness-groups){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+#object-panel-readiness .fm2-readiness-dates {
+  grid-template-columns: minmax(380px, 1fr) minmax(0, 1fr);
+}
 #object-panel-readiness :is(.fm2-readiness-dates,.fm2-readiness-groups)>section{min-inline-size:0}
 #object-panel-readiness :is(.fm2-readiness-dates,.fm2-readiness-groups) h3{margin:0 0 10px;font-size:14px;line-height:1.35}
 #object-panel-readiness :is(.fm2-readiness-dates,.fm2-readiness-groups) dl{display:grid;gap:0;margin:0}
-#object-panel-readiness :is(.fm2-readiness-dates,.fm2-readiness-groups) dl>div{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:16px;align-items:baseline;padding-block:8px;border-block-start:1px solid var(--fm2-border)}
+#object-panel-readiness :is(.fm2-readiness-dates,.fm2-readiness-groups) dl>div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-block: 8px;
+  border-block-start: 1px solid var(--fm2-border);
+}
 #object-panel-readiness :is(.fm2-readiness-dates,.fm2-readiness-groups) dt{min-inline-size:0;color:var(--fm2-muted);font-size:13px;line-height:1.4}
 #object-panel-readiness :is(.fm2-readiness-dates,.fm2-readiness-groups) dd{min-inline-size:0;margin:0;font-size:14px;font-weight:500;line-height:1.4;text-align:end;overflow-wrap:anywhere}
 .fm2-readiness-dates section>p,.fm2-readiness-groups section>p{margin:8px 0 0;color:var(--fm2-muted);font-size:12px;line-height:1.4}
-.fm2-deadline-transfer{display:grid;grid-template-columns:minmax(150px,.65fr) minmax(220px,1fr) max-content;gap:16px 24px;align-items:center;margin-block-start:18px;padding-block-start:16px;border-block-start:1px solid var(--fm2-border)}
+.fm2-deadline-transfer{display:grid;grid-template-columns:minmax(150px,.65fr) minmax(0,1fr) max-content;gap:16px 24px;align-items:center;margin-block-start:18px;padding-block-start:16px;border-block-start:1px solid var(--fm2-border)}
 .fm2-deadline-transfer h3{margin:0;font-size:14px;line-height:1.35}
 .fm2-deadline-transfer small{display:block;margin-block-start:3px;color:var(--fm2-muted);font-size:12px}
 .fm2-deadline-transfer__value{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;min-inline-size:0;font-size:14px}
 .fm2-deadline-transfer__value time{font-weight:500}
 .fm2-deadline-transfer>.shlz-button{min-block-size:40px;white-space:nowrap}
 .fm2-readiness-opening{display:flex;flex-wrap:wrap;gap:4px 14px}
-@media(max-width:680px){#object-panel-readiness :is(.fm2-readiness-dates,.fm2-readiness-groups){grid-template-columns:minmax(0,1fr);gap:20px}.fm2-deadline-transfer{grid-template-columns:minmax(0,1fr);gap:10px}.fm2-deadline-transfer>.shlz-button{box-sizing:border-box;inline-size:100%;min-block-size:44px;justify-content:center;text-align:center}#object-panel-readiness :is(.fm2-readiness-dates,.fm2-readiness-groups) dl>div{grid-template-columns:minmax(0,1fr) auto}}
-.fm2-reclamations{display:grid;gap:12px;margin-block-start:18px;padding-block-start:16px;border-block-start:1px solid var(--fm2-border)}
+@container readiness (max-width: 579px) {
+  #object-panel-readiness :is(.fm2-readiness-dates, .fm2-readiness-groups) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+@container readiness (max-width: 650px) {
+  .fm2-deadline-transfer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+  .fm2-deadline-transfer > .shlz-button { grid-area: 1 / 2 / 3; }
+}
+@container readiness (max-width: 420px) {
+  .fm2-deadline-transfer { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .fm2-deadline-transfer > .shlz-button {
+    grid-area: auto;
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: 44px;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+  }
+}
+.fm2-claim-summary, .fm2-otiz-deadline {
+  display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 20px;
+  margin-block-start:12px; padding-block-start:12px; border-block-start:1px solid var(--fm2-border);
+}
+.fm2-claim-summary, .fm2-claim-summary .shlz-link {font-size:13px}
+.fm2-claim-summary span:last-child, .fm2-otiz-deadline strong:last-of-type {margin-inline-start:auto}
+.fm2-otiz-deadline small {display:flex; flex:1 0 100%; flex-wrap:wrap; gap:3px 20px; color:var(--fm2-muted); font-size:13px}
+.fm2-reclamations {display:grid; grid-template-columns:minmax(0,1fr); gap:12px; container:claims / inline-size}
+.fm2-reclamations .shlz-table__cell {font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+.fm2-reclamations .shlz-table__cell:first-child {padding-inline-start:0}
+.fm2-reclamations .shlz-table__cell:last-child {text-align:end; padding-inline-end:0}
+.fm2-reclamations .shlz-table__head th {block-size:36px}
+.fm2-reclamations .shlz-table__row:last-child td {border-block-end:none}
+.fm2-reclamations td .shlz-link {display:inline-flex; align-items:center; gap:4px; min-block-size:40px}
+.fm2-reclamations button.shlz-link {background:none; border:0; cursor:pointer; padding:0; font:inherit}
+.fm2-reclamations td time {white-space:nowrap}
+.fm2-reclamations td .shlz-status {white-space:normal; block-size:auto; min-block-size:28px; padding-block:4px}
+.fm2-delay-modal .shlz-modal__body {display:grid; gap:16px; padding:20px 24px; overflow:auto}
+.fm2-delay-modal .shlz-modal__body > label:not(.shlz-field) {display:flex; align-items:center; gap:10px; cursor:pointer; min-height:32px}
+.fm2-delay-modal [hidden] {display:none}
+.fm2-delay-modal :is(p,h2) {margin:0; overflow-wrap:anywhere}
+.fm2-delay-modal h2 {font-size:18px}
+.fm2-delay-modal textarea {min-height:72px; resize:vertical}
+.fm2-delay-modal .shlz-modal__footer {flex-wrap:wrap}
+@container claims (min-width:520px) and (max-width:670px) {
+  .fm2-reclamations .shlz-table__cell, .fm2-reclamations .shlz-link, .fm2-reclamations .shlz-status {font-size:12px; padding-inline:2px}
+  .fm2-reclamations .shlz-status {padding-inline:6px}
+  .fm2-reclamations .fm2-century {display:none}
+}
+@container claims (max-width:519px) {
+  .fm2-reclamations .shlz-table, .fm2-reclamations tbody {display:block}
+  .fm2-reclamations .shlz-table__head {position:absolute; clip-path:inset(50%); inline-size:1px; block-size:1px; overflow:hidden}
+  .fm2-reclamations tbody tr {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:4px 8px; padding-block:10px; border-block-start:1px solid var(--fm2-border)}
+  .fm2-reclamations .shlz-table__cell {border:0; min-block-size:0; block-size:auto; padding:0}
+  .fm2-reclamations td:nth-child(2) {text-align:end}
+  .fm2-reclamations td:is(:nth-child(3),:nth-child(4)) {grid-column:1/-1; color:var(--fm2-muted)}
+  .fm2-reclamations td[data-caption]::before {content:attr(data-caption) ': '}
+  .fm2-reclamations .fm2-reclamations__head details {min-inline-size:0; inline-size:100%}
+  .fm2-reclamations details form {grid-template-columns:minmax(0,1fr)}
+}
 .fm2-reclamations__head{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:start;justify-content:space-between}
 .fm2-reclamations h3{margin:0;font-size:14px;line-height:1.35}
 .fm2-reclamations__head small{display:block;margin-block-start:3px;color:var(--fm2-muted);font-size:12px}
-.fm2-reclamations details{min-inline-size:min(100%,420px)}
+.fm2-reclamations details[open]{min-inline-size:min(100%,420px);max-inline-size:100%}
 .fm2-reclamations summary{box-sizing:border-box;min-block-size:40px;list-style:none;cursor:pointer}
 .fm2-reclamations summary::-webkit-details-marker{display:none}
 .fm2-reclamations details[open] summary{margin-inline-start:auto}
@@ -2826,6 +2903,5 @@ body.shlz-scope .fm2-shell [data-otiz-v2-calculation] .shlz-segment__input{inlin
 .fm2-offline-object[hidden],.fm2-shell[hidden],[data-control-queue][hidden],[data-offline-shell][hidden]{display:none!important}
 
 /* Contract duration can contain words, unlike the neighboring date values. */
-#object-panel-readiness .fm2-readiness-dates dl>div:is([data-contractual-period],[data-contractual-period-missing]){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 
 .fm2-contract-norm-editor{margin-block-start:12px}.fm2-contract-norm-editor>summary{white-space:normal}.fm2-contract-norm-editor form{display:grid;gap:12px;margin-block-start:16px;min-inline-size:0}.fm2-contract-norm-editor .shlz-input{box-sizing:border-box;inline-size:100%;min-inline-size:0}.fm2-contract-norm-editor form p{margin:0;color:var(--fm2-muted);font-size:12px;line-height:1.4}

@@ -11,6 +11,7 @@ use FMonitor2\YiiRuntime\IntegrationInfrastructure;
 use FMonitor2\Jobs\MariaDbProcessSignals;
 use FMonitor2\Jobs\MariaDbMailStatusRead;
 use Throwable;
+use FMonitor2\YiiRuntime\IntegrationMonitor;
 use Yii;
 use yii\db\Connection;
 use yii\db\Query;
@@ -45,7 +46,7 @@ final class IntegrationStatusController extends PilotController
         $tab = Yii::$app->request->get('tab');
         $size = Yii::$app->request->get('pageSize');
         $this->pageSize = in_array($size, ['25','50','100'], true) ? (int)$size : 25;
-        if (!in_array($tab, ['documents', 'workforce', 'equipment', 'addresses', 'mail', 'jobs'], true)) {
+        if (!is_string($tab) || ($tab !== 'jobs' && !isset(IntegrationMonitor::SOURCES[$tab]))) {
             $tab = 'documents';
         }
         $run = Yii::$app->request->get('run');
@@ -67,6 +68,7 @@ final class IntegrationStatusController extends PilotController
             $documents = $this->safeRead(fn(): array => $documentReader->read($pages['documents']));
             $workforce = $this->safeRead(fn(): array => $this->workforce($db, $pages['workforce']));
             $equipment = $this->safeRead(fn(): array => $this->equipment($db, $pages['equipment']));
+            $osticket = $this->safeRead(fn(): array => $this->osticket($db));
             $jobs = $this->safeRead(fn(): array => $this->jobs($db, $pages['jobs']));
             $processes = $this->safeRead(fn(): array => (new MariaDbProcessSignals())->read($db, $prefix, (string) getenv('FMONITOR_SESSION_INSTANCE')));
             $reader = new MariaDbIntegrationRunRead($db, $prefix, $documentReader, $this->pageSize);
@@ -80,7 +82,7 @@ final class IntegrationStatusController extends PilotController
                 $histories[$source] = $this->safeRead(fn(): array => $reader->history($source, $pages[$source.'Runs']));
             }
             $detail = null;
-            if ($run !== null && $tab !== 'jobs') {
+            if ($run !== null && !in_array($tab, ['jobs','osticket'], true)) {
                 $detail = is_string($run) && strlen($run) <= 64
                     ? $this->safeRead(fn(): array => match ($tab) {
                         'addresses' => $addresses->detail($run, $this->page('detailPage')),
@@ -103,6 +105,7 @@ final class IntegrationStatusController extends PilotController
             'workforce' => $workforce,
             'equipment' => $equipment,
             'jobs' => $jobs,
+            'osticket' => $osticket,
             'pages' => $pages,
             'pageSize' => $this->pageSize,
         ]);
@@ -167,6 +170,34 @@ final class IntegrationStatusController extends PilotController
         }
         unset($run['receipt_json']);
         return $run;
+    }
+
+    private function osticket(Connection $db): array
+    {
+        $sync = (new Query())->addSelect(['through_at','last_success','failure'])
+            ->from($this->table('fm2_osticket_sync'))->where(['id'=>1])->one($db);
+        $job = (new Query())->addSelect(['job_id','status'])->from($this->table('fm2_jobs'))
+            ->where(['job_type'=>'osticket.sync'])->orderBy(['job_id'=>SORT_DESC])->one($db);
+        $started = (new Query())->from(['e'=>$this->table('fm2_job_events')])
+            ->innerJoin(['j'=>$this->table('fm2_jobs')], 'j.job_id=e.job_id')
+            ->where(['j.job_type'=>'osticket.sync','e.event_type'=>'claimed'])->max('e.occurred_at_utc',$db);
+        $through = $sync['through_at'] ?? null;
+        $failure = $sync['failure'] ?? null;
+        $status = match (true) {
+            getenv('FMONITOR_OSTICKET_ENABLED') !== '1' => 'disabled',
+            $failure === 'OSTICKET_AUTH_FAILED' => 'auth-paused',
+            $failure === 'OSTICKET_RESUMING' => 'pending',
+            !$through => 'bootstrap',
+            $failure !== null || ($job['status'] ?? '') === 'dead' => 'failed',
+            strtotime($through.' UTC') < time()-7200 => 'stale',
+            in_array($job['status'] ?? '', ['ready','leased','retry_scheduled'],true) => $job['status'],
+            !$started => 'imported',
+            ($job['status'] ?? '') === 'completed' && !empty($sync['last_success']) => 'completed',
+            default => 'unavailable',
+        };
+        return ['available'=>true,'attempt'=>['started_at'=>$started,'status'=>$status],
+            'success'=>['finished_at'=>$sync['last_success'] ?? null],'through'=>$through,
+            'count'=>(int)(new Query())->from($this->table('fm2_osticket_versions'))->count('DISTINCT number',$db)];
     }
 
     private function jobs(Connection $db, int $page): array
