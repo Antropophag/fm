@@ -2,8 +2,7 @@
   "use strict";
   const e = document.querySelector("[data-control-queue]");
   if (!e) return;
-  const t = [...e.querySelectorAll("[data-control-row]")],
-    o = e.querySelector("[data-control-search]"),
+  const o = e.querySelector("[data-control-search]"),
     s = e.querySelector("[data-show-completed]"),
     r = "fm2-control-queue",
     n = [...e.querySelectorAll("input[name=ownership]")],
@@ -16,7 +15,7 @@
     const e = JSON.parse(sessionStorage.getItem(r) || "null");
     e && requestAnimationFrame(() => scrollTo(0, Number(e.scrollY) || 0));
   } catch {}
-  async function l() {
+  async function showLocalStatus(root) {
     const pending =
         (await globalThis.FMonitorField?.pending(Number(e.dataset.userId))) ||
         {},
@@ -26,7 +25,7 @@
           Array.isArray(value.statuses) ? value.statuses : [],
         ]),
       );
-    for (const e of t) {
+    for (const e of root.querySelectorAll('[data-control-row]')) {
       const t = e.querySelector("[data-local-sync]");
       if (!t) continue;
       const s = o.get(e.dataset.objectId) || [],
@@ -109,9 +108,89 @@
     clearTimeout(timer);
     p.requestSubmit();
   };
-  p.addEventListener("submit", () => {
+  const surface = e.querySelector('.fm2-control-surface');
+  const dialog = document.querySelector('[data-inspection-dialog]');
+  let pendingRead;
+  let rendered = location.pathname + location.search;
+  const canRefresh = () => surface && navigator.onLine && !e.hidden &&
+    !document.querySelector('[data-field-identity-alert]') && !dialog?.open &&
+    !dialog?.hasAttribute('data-inspection-failed') && globalThis.FMonitorField?.pending;
+  function cancelRead() {
+    pendingRead?.abort();
+    pendingRead = null;
+    surface?.removeAttribute('aria-busy');
+  }
+  async function refresh(url, paging) {
+    cancelRead();
+    const request = pendingRead = new AbortController();
+    surface.setAttribute('aria-busy', 'true');
+    try {
+      await globalThis.FMonitorFieldLifecycle?.ready;
+      if (request.signal.aborted || !canRefresh()) return;
+      const response = await fetch(url, {signal:request.signal, cache:'no-store', redirect:'manual'});
+      if (!response.ok || !response.headers.get('content-type')?.startsWith('text/html')) throw new Error('Queue unavailable');
+      const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const queue = doc.querySelector('[data-control-queue]');
+      const next = queue?.querySelector('.fm2-control-surface');
+      const nextDialog = doc.querySelector('[data-inspection-dialog]');
+      const links = root => [...root.querySelectorAll('.fm2-primary-nav a')].map(a=>a.getAttribute('href')).join('\n');
+      if (!e.dataset.userId || queue?.dataset.userId !== e.dataset.userId || !next?.querySelector('[data-list-summary]') ||
+          links(doc) !== links(document) || Boolean(dialog) !== Boolean(nextDialog)) throw new Error('Queue context changed');
+      if (request.signal.aborted || !canRefresh()) return;
+      // Read local markers before showing rows. A filter must not start another sync.
+      await showLocalStatus(next);
+      if (request.signal.aborted || !canRefresh()) return;
+      if (dialog) {
+        for (const name of ['ownership', 'query', 'completed']) {
+          const selector = `input[name="${name}"]`;
+          dialog.querySelector(selector).value = nextDialog.querySelector(selector).value;
+        }
+      }
+      if (url.href !== location.href) history.pushState(null, '', url);
+      rendered = location.pathname + location.search;
+      surface.replaceChildren(...next.childNodes);
+      surface.scrollLeft = 0;
+      if (paging) {
+        surface.focus({preventScroll:true});
+        window.scrollTo(0, 0);
+      }
+    } catch {
+      if (!request.signal.aborted && !e.hidden && !document.querySelector('[data-field-identity-alert]')) {
+        rememberFocus();
+        location.assign(url);
+      }
+    } finally {
+      if (request === pendingRead) cancelRead();
+    }
+  }
+  p.addEventListener('submit', event => {
     clearTimeout(timer);
-    rememberFocus();
+    cancelRead();
+    if (event.defaultPrevented) return;
+    if (!canRefresh()) return rememberFocus();
+    const url = new URL(p.action);
+    url.search = new URLSearchParams(new FormData(p));
+    event.preventDefault();
+    forgetFocus();
+    refresh(url, false);
+  });
+  p.addEventListener('input', cancelRead);
+  document.addEventListener('click', event => {
+    const link = event.target.closest?.('a[href]');
+    if (link || event.target.closest?.('[data-inspection-action]')) cancelRead();
+    if (!link || !surface?.contains(link) || !link.matches('.shlz-pagination a') || !canRefresh() ||
+        event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+        link.target || link.origin !== location.origin || link.pathname !== location.pathname) return;
+    const url = new URL(link.href);
+    const values = new FormData(p);
+    if (['ownership','completed','query'].some(key => (values.get(key) || '') !== (url.searchParams.get(key) || ''))) return;
+    event.preventDefault();
+    refresh(url, true);
+  });
+  window.addEventListener('pagehide', cancelRead);
+  window.addEventListener('popstate', () => {
+    cancelRead();
+    if (rendered !== location.pathname + location.search) location.reload();
   });
   p.addEventListener("formdata", (event) => {
     if (o.value.trim() === "") event.formData.delete(o.name);
@@ -154,7 +233,7 @@
         if (e.hidden || document.querySelector("[data-field-identity-alert]"))
           return;
         await globalThis.FMonitorField?.syncPending(Number(e.dataset.userId));
-        await l();
+        await showLocalStatus(e);
       } catch (error) {
         const identityClosed =
           /уч[её]тная запись|войдите снова|очередь остановлена|сесс/i.test(

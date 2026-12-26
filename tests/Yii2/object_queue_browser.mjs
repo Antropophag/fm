@@ -12,6 +12,20 @@ try {
  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/pilot/login')&&r.status()===303),page.locator('[name=password]').locator('xpath=ancestor::form').locator('button[type=submit]').click()]);
  const response=await page.goto(c.origin+'/pilot/objects');check(response.status()===200,'INTENDED_RED Yii queue missing');
  await page.getByRole('heading',{name:'Объекты монтажа',exact:true}).waitFor();
+ // Compare server-rendered and enhanced layouts independently of script timing.
+ const nativeContext=await browser.newContext({javaScriptEnabled:false,storageState:await context.storageState()});
+ const native=await nativeContext.newPage();
+ await native.goto(c.origin+'/pilot/objects');
+ const status='.fm2-object-filters .shlz-select-root';
+ const rowTop=p=>p.locator('.fm2-object-identity').first().evaluate(async el=>{await document.fonts.ready;return el.getBoundingClientRect().top;});
+ for(const width of [1440,1080,390]){
+  for(const p of [native,page])await p.setViewportSize({width,height:1000});
+  check(await native.locator(status+' select').isVisible(),'native status filter available without JS');
+  check(await page.locator(status+' [role=combobox]').isVisible(),'enhanced status filter available');
+  check(Math.abs(await rowTop(page)-await rowTop(native))<1,`status enhancement moved the first object at ${width}px`);
+ }
+ await nativeContext.close();
+ await page.setViewportSize({width:1440,height:1000});
  const button=page.locator('[data-inspection-schedule]').first();await button.focus();await page.keyboard.press('Enter');
  const dialog=page.locator('dialog[open]');await dialog.waitFor();
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -24,18 +38,53 @@ try {
  check(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'desktop has no page overflow');
  const feedbackOverlay=await page.locator('.fm2-feedback-fab').evaluate(element=>{const box=element.getBoundingClientRect(),style=getComputedStyle(element);return{width:box.width,height:box.height,right:innerWidth-box.right,bottom:innerHeight-box.bottom,border:parseFloat(style.borderTopWidth),shadow:style.boxShadow,background:style.backgroundColor};});check(feedbackOverlay.width>=48&&feedbackOverlay.height>=48&&feedbackOverlay.right>=16&&feedbackOverlay.bottom>=16,'feedback overlay stays fully inset');check(feedbackOverlay.border>=2&&feedbackOverlay.shadow!=='none','feedback overlay has distinct edge and elevation');
  await page.screenshot({path:c.artifacts+'/queue-desktop.png',fullPage:true});
- await page.goto(c.origin+'/pilot/objects?page=2');check((await page.locator('[name=q]').count())===1,'search on actual second page');
+ await page.goto(c.origin+'/pilot/objects');
+ const originalFilters=await page.locator('.fm2-object-filters').elementHandle();
+ await page.locator('.shlz-pagination a[rel=next]').click();
+ await page.waitForURL(/page=2/);
+ check(await originalFilters.evaluate(el=>el.isConnected),'pagination preserves filter controls');
+ await page.goBack();
+ await page.locator('.shlz-pagination a[rel=next]').waitFor();
+ await page.locator('.shlz-pagination a[rel=next]').click();
+ await page.waitForURL(/page=2/);
+ const originalShell=await page.locator('.fm2-sidebar').elementHandle();
+ await page.locator('[name=q]').fill('NO-MATCH-999999');
+ await page.locator('.fm2-object-filters button[type=submit]').click();
+ await page.locator('.fm2-queue-empty').waitFor();
+ check(await page.locator('.shlz-pagination').count()===0,'empty search removes stale pagination');
+ check((await page.locator('[name=q]').count())===1,'search on actual second page');
  await page.locator('[name=q]').fill('REG-451201');
  const search=page.locator('[name=q]').locator('xpath=ancestor::form');await search.locator('button[type=submit]').click();await page.waitForURL(/q=REG-451201/);
+ check(await originalShell.evaluate(el=>el.isConnected),'search preserves the shell');
  check(await page.locator('a[href="/pilot/objects/451201"]').count()>0,'filtered object link remains');check(!new URL(page.url()).searchParams.has('page'),'new browser search drops page2');
  await page.setViewportSize({width:390,height:844});await page.screenshot({path:c.artifacts+'/queue-mobile.png',fullPage:true});
  check(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'mobile has no page overflow');
  await page.locator('[data-inspection-schedule]').first().click();await page.locator('dialog[open]').waitFor();await page.keyboard.press('Escape');
  check(await page.locator('dialog[open]').count()===0,'Escape closes dialog');
  await page.getByRole('link',{name:'Сбросить',exact:true}).click();await page.waitForURL(c.origin+'/pilot/objects');check(await page.locator('[name=q]').inputValue()==='','reset clears query');
+ await page.route(/\/pilot\/objects\?.*q=REG-451201/,route=>route.fulfill({contentType:'text/html',body:'<p>Not a queue</p>'}),{times:1});
+ await page.locator('[name=q]').fill('REG-451201');
+ await Promise.all([page.waitForEvent('request',r=>r.isNavigationRequest()&&r.url().includes('q=REG-451201')),page.locator('.fm2-object-filters button[type=submit]').click()]);
+ await page.waitForURL(/q=REG-451201/);
+ await page.locator('a[href="/pilot/objects/451201"]').first().waitFor();
  const nav=page.getByRole('navigation',{name:'Основная навигация'});
  for(const name of ['Объекты монтажа','Пользователи','Роли'])check(await nav.getByRole('link',{name,exact:true}).isVisible(),'mobile navigation remains accessible: '+name);
- await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/pilot/admin/users'&&r.status()===200),nav.getByRole('link',{name:'Пользователи',exact:true}).click()]);
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const users=nav.getByRole('link',{name:'Пользователи',exact:true});
+ const feedback=await users.evaluate(el=>{
+  // Observe after the application click handler, without leaving the test page.
+  let result;
+  window.addEventListener('click',event=>{
+   result=!event.defaultPrevented&&el.hasAttribute('data-fm2-pending')&&!el.hasAttribute('aria-current')&&getComputedStyle(el,'::after').animationName==='none';
+   event.preventDefault();
+  },{once:true});
+  el.click();
+  return result;
+ });
+ check(feedback,'pending link respects reduced motion and current page');
+ await page.keyboard.press('Escape');
+ check(await users.getAttribute('data-fm2-pending')===null,'escape clears pending navigation');
+ await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/pilot/admin/users'&&r.status()===200),users.click()]);
  await page.waitForURL(c.origin+'/pilot/admin/users');
  await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/pilot/admin/roles'&&r.status()===200),page.getByRole('navigation',{name:'Основная навигация'}).getByRole('link',{name:'Роли',exact:true}).click()]);
  await page.waitForURL(c.origin+'/pilot/admin/roles');await page.goto(c.origin+'/pilot/objects');

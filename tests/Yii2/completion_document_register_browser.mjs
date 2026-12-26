@@ -8,6 +8,15 @@ try{
  const registerUrl=input.url+'/pilot/completion-register?mode=pto_without_declaration&q=TEST&page=1';await page.goto(registerUrl);
  check(await page.getByRole('heading',{name:'ПТО и декларации'}).isVisible(),'register heading');
  check(await page.locator('.shlz-table-wrap').evaluate(e=>getComputedStyle(e).overflowX==='auto'||e.scrollWidth<=e.clientWidth),'desktop table contained');
+ const searchBox=await page.locator('input[name=q]').elementHandle();
+ for(const q of ['NO-MATCH-999999','TEST']){
+  await searchBox.fill(q);
+  await searchBox.press('Enter');
+  await page.waitForURL(url=>url.searchParams.get('q')===q&&!url.searchParams.has('page'));
+  check(await searchBox.evaluate(el=>el.isConnected),'search preserves completion controls');
+  check(new URL(page.url()).searchParams.get('mode')==='pto_without_declaration','mode preserved');
+  check(await page.locator('.shlz-table__empty').count()===(q==='TEST'?0:1),'empty state follows filter');
+ }
  const target=page.locator('a[href="/pilot/objects/4512#completion"]');check(await target.isVisible(),'direct completion link');await target.click();await page.waitForURL('**/pilot/objects/4512#completion');
  check(await page.locator('#completion').isVisible(),'completion target visible');
  const form=page.locator('[data-completion-form="record_declaration"]');check(await form.isVisible(),'existing declaration form');

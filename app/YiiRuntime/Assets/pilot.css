@@ -324,6 +324,35 @@ html[data-fm2-sidebar="collapsed"] .fm2-logo { inline-size: 48px !important; }
 .fm2-nav-item:hover { color: #fff; background: rgb(255 255 255 / 7%); }
 .fm2-nav-item[aria-current="page"] { color: #fff; background: rgb(255 255 255 / 10%); }
 .fm2-nav-item--muted { opacity: .42; }
+.fm2-primary-nav a.fm2-nav-item[data-fm2-pending] {
+  position: relative;
+  color: #fff;
+  background: rgb(142 162 232 / 24%);
+  transition: none;
+  cursor: progress;
+}
+.fm2-primary-nav a.fm2-nav-item[data-fm2-pending]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 12px;
+  inset-block-end: 4px;
+  block-size: 2px;
+  background: #8ea2e8;
+  border-radius: 2px;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fm2-primary-nav a.fm2-nav-item[data-fm2-pending]::after {
+    opacity: 0;
+    animation: fm2-nav-wait 900ms ease-in-out 150ms infinite;
+  }
+  @keyframes fm2-nav-wait {
+    0% { opacity: 0; transform: translateX(-32%) scaleX(.3); }
+    25%, 75% { opacity: 1; }
+    50% { transform: scaleX(.55); }
+    100% { opacity: 0; transform: translateX(32%) scaleX(.3); }
+  }
+}
 
 .fm2-nav-icon { flex: 0 0 24px; inline-size: 24px; block-size: 24px; fill: currentcolor; stroke: currentcolor; stroke-width: .55; paint-order: stroke fill; }
 svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width: initial; paint-order: normal; }
@@ -476,6 +505,8 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 .fm2-object-identity { min-inline-size: 0; overflow-wrap: anywhere; }
 .fm2-queue-table .fm2-object-identity { display: grid; grid-template-columns: minmax(0, 1fr); min-inline-size: 0; align-items: start; gap: 1px; }
 .fm2-queue-table .fm2-object-identity > :is(strong, small) { display: block; min-inline-size: 0; overflow-wrap: anywhere; }
+/* Keep one control in the layout while the native select is being enhanced. */
+.shlz-select-root:not(.is-enhanced):has(> .shlz-select-fallback) > .shlz-select__trigger { display: none; }
 .shlz-select-root.is-enhanced > .shlz-select-fallback { display: none; }
 .shlz-field.shlz-select-root.is-enhanced:has(.shlz-select-fallback select:disabled) { cursor: auto; }
 .shlz-field.shlz-select-root.is-enhanced:has(.shlz-select-fallback select:disabled) :is(.shlz-field__label, .shlz-select__trigger) { opacity: 1; }
