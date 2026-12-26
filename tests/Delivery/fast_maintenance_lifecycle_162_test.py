@@ -41,7 +41,7 @@ class FastMaintenanceLifecycle(unittest.TestCase):
             shutil.copy(ROOT / relative, target)
         self.oracle = "tests/Yii2/existing_presentation_test.py"
         self.other_oracle = "tests/Yii2/other_mapped_test.py"
-        self.requirement = "specs/FEEDBACK-001.md"
+        self.requirement = "specs/YII2-OBJECT-CARD-PRESENTATION-001.md"
         (self.root / self.oracle).write_text(
             "from pathlib import Path\n"
             "text=Path('app/YiiRuntime/Views/card.php').read_text()\n"
@@ -152,7 +152,7 @@ class FastMaintenanceLifecycle(unittest.TestCase):
     def prepare(self, *, paths=None, lifecycle=None, role="root", evidence=None):
         value = {"change": "historical-presentation-maintenance",
                  "planned_paths": paths or ["app/YiiRuntime/Views/card.php"],
-                 "acceptances": [{"spec_id": "FEEDBACK-001", "acceptance_id": "existing-label",
+                 "acceptances": [{"spec_id": Path(self.requirement).stem, "acceptance_id": "existing-label",
                                   "spec_path": self.requirement, "seam": "rendered HTTP",
                                   "tests": [self.oracle, self.other_oracle]}]}
         if lifecycle is not None:
@@ -549,20 +549,19 @@ class FastMaintenanceLifecycle(unittest.TestCase):
         self.assertEqual("NEEDS_OWNER:conflicting_requirements", package["lifecycle"]["reason"])
 
     def test_m_historical_replay_reduces_artifacts_not_quality_guarantees(self):
-        policy = json.loads((ROOT / ".quality-graph/verification-policy.json").read_text())
-        presentation = next(item for item in policy["boundaries"]
-                            if item.get("fast_class") == "bounded-server-rendered-presentation")
-        self.assertEqual(["app/YiiRuntime/Views/feedback-confirmation.php"], presentation["patterns"])
-        self.assertEqual(["tests/Yii2/yii2_feedback_001_test.php"], presentation["tests"])
         result, package = self.prepare(lifecycle=self.declaration(
             canonical_requirements=[{"path": self.requirement}], executable_regression=self.oracle))
         self.assertEqual(0, result.returncode, result.stderr)
         replay_plan = json.loads(Path(package["plan"]).read_text())
         self.assertEqual("FAST", replay_plan["verification_lane"])
         self.assertEqual("bounded-server-rendered-presentation", replay_plan["fast_class"])
+        self.assertEqual([{"name": "server-rendered-presentation", "path": "app/YiiRuntime/Views/card.php"}],
+                         replay_plan["boundaries"])
+        self.assertEqual(self.oracle, replay_plan["selected_public_oracle"])
         replay_identity = {"issue": "#historical-presentation", "requirement": self.requirement,
                            "regression": self.oracle}
-        canonical = (ROOT / "specs/FEEDBACK-001.md").read_bytes()
+        canonical = (self.root / self.requirement).read_bytes()
+        regression = (self.root / self.oracle).read_bytes()
         def duplicated(kind):
             return json.dumps({"kind": kind, **replay_identity}).encode() + b"\n" + canonical
         before_values = [
@@ -572,14 +571,14 @@ class FastMaintenanceLifecycle(unittest.TestCase):
             duplicated("design"),
             duplicated("tasks"),
             json.dumps({"kind": "verification-input", **replay_identity}).encode(),
-            (ROOT / "tests/Yii2/yii2_feedback_001_test.php").read_bytes(),
+            regression,
             json.dumps({"kind": "gate3-review", **replay_identity}).encode(),
             json.dumps({"kind": "final-review", **replay_identity}).encode(),
             json.dumps({"kind": "delivery-record", **replay_identity}).encode(),
         ]
         compact = json.dumps(package["lifecycle"], ensure_ascii=False, sort_keys=True).encode()
         compact_input = json.dumps({"lifecycle": self.declaration(), **replay_identity}, sort_keys=True).encode()
-        after_values = [compact_input, (ROOT / "tests/Yii2/yii2_feedback_001_test.php").read_bytes(),
+        after_values = [compact_input, regression,
                         json.dumps({"kind": "final-review", **replay_identity}).encode(), compact]
         def metrics(values):
             return {"artifacts": len(values), "bytes": sum(map(len, values)),

@@ -6,7 +6,6 @@ body:has(.fm2-address-register) { overflow: hidden; }
 .fm2-address-register { display: flex; flex-direction: column; gap: 20px; block-size: 100%; min-block-size: 0; min-inline-size: 0; }
 .fm2-address-register [hidden] { display: none !important; }
 .fm2-register-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 16px; }
-.fm2-register-header-actions { display: flex; align-items: center; gap: 12px; }
 .fm2-register-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 16px; }
 .fm2-register-title h1 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; }
 .fm2-register-count,.fm2-register-notice,.fm2-register-drawer-intro,.fm2-register-column-tools { color: var(--shlz-semantic-color-text-supporting-accessible); font-size: 13px; }
@@ -51,7 +50,6 @@ body:has(.fm2-address-register) { overflow: hidden; }
 .fm2-register-status { margin: 0; padding: 0 24px 12px; font-size: 13px; line-height: 1.5; }
 .fm2-register-status:empty { display: none; }
 .fm2-register-status[data-kind="error"] { color: var(--shlz-semantic-color-status-danger); }
-body:has(.fm2-address-register) .fm2-feedback-fab { display: none; }
 @media (max-width: 900px) {
   .fm2-register-toolbar { flex-wrap: wrap; gap: 12px; }
   .fm2-register-search { flex-basis: 100%; max-inline-size: none; }
@@ -63,5 +61,4 @@ body:has(.fm2-address-register) .fm2-feedback-fab { display: none; }
   .fm2-register-title h1 { font-size: 22px; line-height: 28px; }
   .fm2-register-tools { inline-size: 100%; }
   .fm2-register-tools > .shlz-button { flex: 1; }
-  body:has(.fm2-address-register) .fm2-feedback-fab { display: none; }
 }

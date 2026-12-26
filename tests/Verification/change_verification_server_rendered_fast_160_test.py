@@ -132,18 +132,17 @@ class ServerRenderedFast(unittest.TestCase):
         self.touch("app/YiiRuntime/Assets/presentation.css","h1 { color: navy; }\n")
         self.assert_fast(["app/YiiRuntime/Views/card.php","app/YiiRuntime/Assets/presentation.css"])
 
-    def test_shipped_policy_registers_only_reviewed_server_rendered_owners_and_oracle(self):
+    def test_shipped_policy_keeps_server_rendered_views_out_of_fast_without_a_reviewed_owner(self):
         policy=json.loads((ROOT/".quality-graph/verification-policy.json").read_text())
         owned=[item for item in policy["boundaries"] if item.get("fast_class")=="bounded-server-rendered-presentation"]
-        self.assertEqual(1,len(owned),"INTENDED_RED shipped presentation boundary absent")
-        self.assertEqual(["tests/Yii2/yii2_feedback_001_test.php"],owned[0]["tests"])
-        self.assertEqual({"app/YiiRuntime/Views/feedback-confirmation.php"},set(owned[0]["patterns"]))
+        self.assertEqual([],owned)
+        self.assertNotIn("bounded-server-rendered-presentation",policy.get("fast_classes",{}))
+        self.assertEqual(["bounded-ui"],policy["verification_lanes"]["FAST"])
         application=next(item for item in policy["boundaries"] if item["name"]=="application-code")
         for mixed in ["app/YiiRuntime/MainNavigation.php","app/YiiRuntime/ViewSupport.php",
                       "app/YiiRuntime/Views/objects.php","app/YiiRuntime/Views/users.php"]:
             matches=[pattern for pattern in application["patterns"] if __import__("fnmatch").fnmatchcase(mixed,pattern)]
             self.assertTrue(matches,"mixed semantic owner must remain application-code: "+mixed)
-        self.assertEqual(self.NEGATIVE,policy["fast_classes"]["bounded-server-rendered-presentation"]["negative_boundaries_checked"])
 
     def test_unregistered_server_rendered_view_uses_conservative_application_fallback(self):
         self.touch("app/YiiRuntime/Views/example.php")

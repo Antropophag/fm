@@ -50,13 +50,7 @@ final class MainNavigation
             }
         }
 
-        $html .= '</nav>';
-        if (\Yii::$app->request->pathInfo !== 'pilot/feedback') {
-            $from = '/' . ltrim(\Yii::$app->request->pathInfo, '/');
-            $html .= '<a class="fm2-feedback-fab" href="/pilot/feedback?from=' . rawurlencode($from) . '" aria-label="Обратная связь" data-shlz-icon="chat">'
-                . self::icon('chat', 'fm2-feedback-fab-icon') . '</a>';
-        }
-        return $html;
+        return $html . '</nav>';
     }
 
     public static function icon(string $name, string $class = 'fm2-nav-icon fm2-nav-icon--shlz'): string
