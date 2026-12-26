@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkEditor } from './otiz_editor_geometry.mjs';
 import { openRowDecision, openCommonDeduction, openPersonalDeduction } from './otiz_v2_table_assertions.mjs';
 import { verifyOtizLayout } from './otiz_v2_layout_assertions.mjs';
 
@@ -82,6 +83,7 @@ export async function verifyDraftWorkflow(page, config) {
   // Navigate through the real shared editors; returning to the page closes a modal.
   await page.goto(url);
   await openCommonDeduction(page);
+  await checkEditor(page, 'Удержание');
   const deduction = () => page.locator('form[action$="/deductions"]').first();
   await deduction().getByLabel(/Сумма удержания/).fill('1 000,00');
   await deduction().getByLabel(/Причина/).fill('Удаляемое удержание');
@@ -95,6 +97,7 @@ export async function verifyDraftWorkflow(page, config) {
   await deduction().getByRole('button', { name: 'Добавить удержание', exact: true }).click();
   await page.goto(url);
   await page.locator('[data-v2-holds-open]').click();
+  await checkEditor(page, 'Дисциплинарные удержания');
   const saved = page.locator('[data-deduction-id]').filter({ hasText: 'Удаляемое удержание' });
   assert.equal(await saved.count(), 1, 'saved deduction has an addressable identity and reason');
   assert.match(await saved.innerText(),/014903/,'saved common deduction names exact object');
