@@ -46,6 +46,10 @@ with tempfile.TemporaryDirectory(prefix='fm2-recovery-config-') as raw:
         services=json.loads(rendered.stdout)['services']
         recovery_consumers={'php','jobs-worker'}
         smtp_consumers={'php','jobs-worker','jobs-scheduler'}
+        if contour == 'deploy/production/compose.yaml':
+            recovery_consumers.add('jobs-mail')
+            smtp_consumers.add('jobs-mail')
+        assert smtp_consumers <= services.keys(), 'missing SMTP consumer in '+contour
         for name,service in services.items():
             env=service.get('environment',{})
             if name in recovery_consumers:

@@ -83,7 +83,7 @@ if a[0] == 'compose':
     op = next((x for x in a if x in ('up', 'stop', 'ps', 'run', 'exec', 'logs')), None)
     tail = a[a.index(op) + 1:] if op else []
     if op == 'up':
-        services = [x for x in tail if x in ('db', 'php', 'web', 'jobs-worker', 'jobs-scheduler')]
+        services = [x for x in tail if x in ('db', 'php', 'web', 'jobs-worker', 'jobs-scheduler', 'jobs-mail')]
         s['resources'] = True
         s['running'] = sorted(set(s['running']) | set(services))
         done()

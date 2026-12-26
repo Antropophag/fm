@@ -118,14 +118,12 @@ hybrid_quiet(){
 }
 
 hybrid_jobs(){
-  if [[ $FMONITOR_JOBS_ENABLED != true ]]; then
-    local running
-    running=$(dc --profile jobs ps --status running --services) || return 1
-    ! grep -Eq '^jobs-(worker|scheduler)$' <<<"$running"
-    return
+  if [[ $FMONITOR_JOBS_ENABLED == true ]]; then
+    local services=(jobs-worker jobs-scheduler)
+    if [[ ${FMONITOR_JOBS_MODE:-single} == split ]]; then services+=(jobs-mail); fi
+    dc --profile jobs --profile mail up -d --wait --no-deps "${services[@]}" || return 1
   fi
-  dc --profile jobs up -d --wait --no-deps jobs-worker jobs-scheduler || return 1
-  service_healthy jobs-worker && service_healthy jobs-scheduler
+  jobs_healthy
 }
 
 hybrid_attest(){
@@ -162,7 +160,7 @@ hybrid_resume_services(){
   (($#)) || return 0
   # The PHP addresses can change after stop. Start in dependency order and
   # refresh the router's resolver cache before checking the shared endpoint.
-  dc --profile jobs up -d --wait "$@" || return 1
+  dc --profile jobs --profile mail up -d --wait "$@" || return 1
   hybrid_reload "$PREFIX" && hybrid_health
 }
 
@@ -260,11 +258,10 @@ hybrid_no_oneoffs(){
 hybrid_stop_jobs(){
   local service id
   hybrid_no_oneoffs || return 1
-  [[ $FMONITOR_JOBS_ENABLED == true ]] || return 0
-  for service in jobs-scheduler jobs-worker; do
-    id=$(dc --profile jobs ps -q "$service") || return 1
+  for service in jobs-scheduler jobs-worker jobs-mail; do
+    id=$(dc ps -q "$service") || return 1
     [[ -n $id ]] || continue
-    dc --profile jobs stop -t 90 "$service" || return 1
+    dc stop -t 90 "$service" || return 1
     [[ $(docker inspect --format '{{.State.Status}}:{{.State.ExitCode}}' "$id") == exited:0 ]] || return 1
   done
 }

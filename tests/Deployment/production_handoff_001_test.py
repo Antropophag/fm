@@ -328,6 +328,37 @@ class Handoff(unittest.TestCase):
         self.assertEqual(receipt, (self.state / 'installed').read_bytes())
         self.assertFalse(any('run' in x['args'] or 'up' in x['args'] for x in self.calls()[count:]))
 
+    def test_mail_topology_update_and_return(self):
+        def running():
+            return set(json.loads((self.home / 'docker.json').read_text())['running'])
+
+        self.data.pop('FMONITOR_JOBS_MODE', None)
+        self.env.update(FMONITOR_JOBS_MODE='split', FMONITOR_JOBS_WORKER_ROLE='mail')
+        self.write()
+        self.make('deploy')
+        single = running()
+        self.assertIn('jobs-worker', single)
+        self.assertNotIn('jobs-mail', single)
+        self.data['FMONITOR_JOBS_MODE'] = 'split'
+        self.write()
+        self.assertNotEqual(0, self.make('update', ok=False).returncode)
+        self.assertEqual(single, running())
+        self.data.update(FMONITOR_SMTP_HOST='smtp.example.org', FMONITOR_SMTP_USERNAME='mailer',
+                         FMONITOR_SMTP_PASSWORD='fixture', FMONITOR_SMTP_FROM_ADDRESS='mail@example.org')
+        self.write()
+        self.make('update')
+        self.assertEqual(single | {'jobs-mail'}, running())
+        self.make('backup')
+        self.assertEqual(single | {'jobs-mail'}, running())
+        self.make('stop')
+        self.assertEqual({'db'}, running())
+        self.make('start')
+        self.assertEqual(single | {'jobs-mail'}, running())
+        self.data['FMONITOR_JOBS_MODE'] = 'single'
+        self.write()
+        self.make('update')
+        self.assertEqual(single, running())
+
     def test_jobs_disabled_and_optional_documents(self):
         self.data['FMONITOR_JOBS_ENABLED'] = 'false'
         self.write()

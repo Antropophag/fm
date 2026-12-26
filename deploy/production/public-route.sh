@@ -31,7 +31,7 @@ public_probe(){
 # containers, even when their service labels resemble those of this project.
 public_service_id(){
   local service=$1 expected=$2 id metadata
-  id=$(dc --profile jobs ps -aq "$service") || return 1
+  id=$(dc ps -aq "$service") || return 1
   [[ $id =~ ^[0-9a-f]{12,64}$ ]] || return 1
   metadata=$(docker inspect --format '{{.Id}} {{.Image}} {{index .Config.Labels "com.docker.compose.project"}} {{index .Config.Labels "com.docker.compose.service"}} {{index .Config.Labels "com.docker.compose.oneoff"}}' "$id") || return 1
   id=${metadata%% *}
@@ -68,7 +68,8 @@ public_repair_plan(){
   esac
   if [[ -z $holder ]]; then [[ $state != running ]]; return; fi
   [[ $FMONITOR_JOBS_ENABLED == true ]] || return 1
-  for service in jobs-worker jobs-scheduler; do
+  for service in jobs-worker jobs-scheduler jobs-mail; do
+    if [[ $service == jobs-mail && ${FMONITOR_JOBS_MODE:-single} != split ]]; then continue; fi
     if [[ $(public_service_id "$service" "$LIVE") == "$holder" ]]; then
       service_healthy "$service" || return 1
       # Do not displace a service with its own address reservation or a
@@ -137,6 +138,7 @@ public_check(){
   if [[ -d $marker ]]; then
     if [[ $FMONITOR_JOBS_ENABLED == true ]]; then
       service_healthy jobs-worker && service_healthy jobs-scheduler || fail public-jobs
+      if [[ ${FMONITOR_JOBS_MODE:-single} == split ]]; then service_healthy jobs-mail || fail public-jobs; fi
     fi
     rmdir "$marker" || fail public-repair-marker
   fi

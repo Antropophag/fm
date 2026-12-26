@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Disposable Docker drill. Optionally supply two distinct trusted local images."""
+from contextlib import contextmanager
 import html
 import http.cookiejar
 import os
@@ -89,7 +90,8 @@ def drill(home, images):
         eval "$(declare -f hybrid_load | sed '1s/hybrid_load/load_slots/')"
         hybrid_load(){ load_slots; FMONITOR_JOBS_ENABLED=true; }
         dc(){ docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" -f "$COMPOSE_FILE" \
-          -f "$ROOT/deploy/production/hybrid.yaml" -f "$ROOT/tests/Deployment/hybrid-jobs.yaml" "$@"; }
+          -f "$ROOT/deploy/production/hybrid.yaml" -f "$ROOT/tests/Deployment/hybrid-jobs.yaml" \
+          --profile jobs --profile mail "$@"; }
     '''
 
     def private(prefix, script):
@@ -159,7 +161,7 @@ def drill(home, images):
           public_route_config(){ export FMONITOR_ROUTER_IPV4="$TEST_UPSTREAM"; }
           dc(){ docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" -f "$COMPOSE_FILE" \
             -f "$ROOT/deploy/production/hybrid.yaml" -f "$ROOT/tests/Deployment/hybrid-jobs.yaml" \
-            -f "$ROOT/deploy/production/router-ip.yaml" "$@"; }
+            -f "$ROOT/deploy/production/router-ip.yaml" --profile jobs --profile mail "$@"; }
           curl(){
             if [[ $1 != -q ]]; then command curl "$@"; return; fi
             dc exec -T php curl -s --max-time 3 -i -w '\\n%{http_code}' -H "Host: $FMONITOR_TRUSTED_REQUEST_HOST" \
@@ -317,7 +319,8 @@ def check_fingerprints(images):
         assert base != fingerprint(images[0], change), change
 
 
-def current_source_drill(home):
+@contextmanager
+def current_source_images():
     token = secrets.token_hex(6)
     images = [f'fmonitor2-runtime:hybrid-{token}-{slot}' for slot in ('blue', 'green')]
     source = run('git', 'rev-parse', 'HEAD').stdout.strip()
@@ -326,8 +329,7 @@ def current_source_drill(home):
             '--build-arg', 'FMONITOR_SOURCE_REVISION='+source, '.', timeout=900)
         run('docker', 'build', '--network', 'none', '-t', images[1], '-f', 'tests/Deployment/hybrid-fixture.Dockerfile',
             '--build-arg', 'BASE='+images[0], '--build-arg', 'FIXTURE_REVISION='+secrets.token_hex(20), '.')
-        check_fingerprints(images)
-        drill(home, images)
+        yield images
     finally:
         run('docker', 'image', 'rm', *reversed(images), ok=False)
 
@@ -338,4 +340,6 @@ if __name__ == '__main__':
         if len(sys.argv) == 3:
             drill(Path(tmp).resolve(), sys.argv[1:])
         else:
-            current_source_drill(Path(tmp).resolve())
+            with current_source_images() as images:
+                check_fingerprints(images)
+                drill(Path(tmp).resolve(), images)

@@ -1,13 +1,16 @@
-x-env: &env
+x-jobs-base: &jobs-base
   FMONITOR_DB_HOST: db
   FMONITOR_DB_PORT: "3306"
   FMONITOR_DB_NAME: ${FMONITOR_DB_NAME}
   FMONITOR_DB_USER: ${FMONITOR_DB_USER}
   FMONITOR_DB_PASSWORD: ${FMONITOR_DB_PASSWORD}
   FMONITOR_PROCESS_TABLE_PREFIX: ${FMONITOR_PROCESS_TABLE_PREFIX}
-  FMONITOR_LEGACY_TABLE_PREFIX: ${FMONITOR_LEGACY_TABLE_PREFIX}
   FMONITOR_SESSION_STATE_ROOT: /home/fmonitor/.local/state/fmonitor2
   FMONITOR_SESSION_INSTANCE: ${FMONITOR_SESSION_INSTANCE}
+  FMONITOR_JOBS_MODE: ${FMONITOR_JOBS_MODE:-single}
+x-env: &env
+  <<: *jobs-base
+  FMONITOR_LEGACY_TABLE_PREFIX: ${FMONITOR_LEGACY_TABLE_PREFIX}
   FMONITOR_YII_COOKIE_VALIDATION_KEY: ${FMONITOR_YII_COOKIE_VALIDATION_KEY}
   FMONITOR_YII_IDENTITY_KEY: ${FMONITOR_YII_IDENTITY_KEY}
   FMONITOR_YII_SESSION_PATH: /home/fmonitor/.local/state/fmonitor2/yii-sessions
@@ -19,6 +22,21 @@ x-env: &env
   FMONITOR_RUNTIME_ENV: ${FMONITOR_RUNTIME_ENV}
   FMONITOR_PUBLIC_BASE_URL: ${FMONITOR_PUBLIC_BASE_URL}
   FMONITOR_RUNTIME_BUILD_ID_FILE: /usr/local/share/fmonitor2/runtime-build-id
+x-recovery-env: &recovery-env
+  FMONITOR_PASSWORD_RECOVERY_KEY: ${FMONITOR_PASSWORD_RECOVERY_KEY:-}
+  FMONITOR_PASSWORD_RECOVERY_KEY_ID: ${FMONITOR_PASSWORD_RECOVERY_KEY_ID:-}
+x-jobs-smtp: &jobs-smtp
+  FMONITOR_RUNTIME_ENV: production
+  FMONITOR_PUBLIC_BASE_URL: ${FMONITOR_PUBLIC_BASE_URL}
+  FMONITOR_SMTP_HOST: ${FMONITOR_SMTP_HOST}
+  FMONITOR_SMTP_PORT: ${FMONITOR_SMTP_PORT}
+  FMONITOR_SMTP_ENCRYPTION: ${FMONITOR_SMTP_ENCRYPTION}
+  FMONITOR_SMTP_USERNAME: ${FMONITOR_SMTP_USERNAME}
+  FMONITOR_SMTP_PASSWORD: ${FMONITOR_SMTP_PASSWORD}
+  FMONITOR_SMTP_FROM_ADDRESS: ${FMONITOR_SMTP_FROM_ADDRESS}
+  FMONITOR_SMTP_FROM_NAME: ${FMONITOR_SMTP_FROM_NAME}
+  FMONITOR_SMTP_TIMEOUT_SECONDS: ${FMONITOR_SMTP_TIMEOUT_SECONDS}
+  FMONITOR_SMTP_VERIFY_PEER: ${FMONITOR_SMTP_VERIFY_PEER}
 x-app: &app
   image: ${FMONITOR_RUNTIME_IMAGE}
   environment: *env
@@ -28,7 +46,7 @@ x-app: &app
       target: /home/fmonitor/.local/state
       volume: {nocopy: true}
     - secrets:/run/fmonitor-secrets
-  logging: {driver: json-file, options: {max-size: "10m", max-file: "5"}}
+  logging: &app-logging {driver: json-file, options: {max-size: "10m", max-file: "5"}}
 services:
   db:
     image: ${FMONITOR_DATABASE_IMAGE}
@@ -83,12 +101,10 @@ services:
       io.portainer.accesscontrol.users: dev_3d-dev
     command: ["php-fpm","-F","--fpm-config","deploy/runtime/php-fpm.conf"]
     environment:
-      <<: *env
+      <<: [*env, *recovery-env]
       FMONITOR_OSTICKET_ENABLED: "${FMONITOR_OSTICKET_ENABLED:-0}"
       FMONITOR_OTIZ_DISPLAY_DIR: &otiz-dir /home/fmonitor/.local/state/otiz-display
       FMONITOR_OTIZ_DISPLAY_KEY: &otiz-key ${FMONITOR_OTIZ_DISPLAY_KEY:-}
-      FMONITOR_PASSWORD_RECOVERY_KEY: ${FMONITOR_PASSWORD_RECOVERY_KEY:-}
-      FMONITOR_PASSWORD_RECOVERY_KEY_ID: ${FMONITOR_PASSWORD_RECOVERY_KEY_ID:-}
       FMONITOR_SMTP_HOST: ${FMONITOR_SMTP_HOST:-}
       FMONITOR_SMTP_PORT: ${FMONITOR_SMTP_PORT:-587}
       FMONITOR_SMTP_ENCRYPTION: ${FMONITOR_SMTP_ENCRYPTION:-tls}
@@ -117,14 +133,16 @@ services:
     <<: *app
     labels:
       io.portainer.accesscontrol.users: dev_3d-dev
-    command: ["php","bin/yii","jobs/worker","--interactive=0"]
+    command: &worker-command ["php","bin/yii","jobs/worker","--interactive=0"]
+    stop_grace_period: 90s
     environment:
       FMONITOR_OSTICKET_ENABLED: "${FMONITOR_OSTICKET_ENABLED:-0}"
       FMONITOR_OSTICKET_USERNAME: "${FMONITOR_OSTICKET_USERNAME:-}"
       FMONITOR_OSTICKET_PASSWORD: "${FMONITOR_OSTICKET_PASSWORD:-}"
       FMONITOR_ERP_FACTORY_RUNTIME_CONFIG_FILE: /home/fmonitor/.local/state/fmonitor2/factory-number/runtime.json
       FMONITOR_LEGACY_CHECKLIST_RUNTIME_CONFIG_FILE: /run/fmonitor-secrets/legacy-checklist.json
-      <<: *env
+      <<: [*jobs-smtp, *env, *recovery-env]
+      FMONITOR_JOBS_WORKER_ROLE: ${FMONITOR_JOBS_WORKER_ROLE:-all}
       FMONITOR_BITRIX_CONFIG: /run/fmonitor-secrets/bitrix-config.json
       FMONITOR_BITRIX_ORDER_DOCUMENT_ROOT_ID: ${FMONITOR_BITRIX_ORDER_DOCUMENT_ROOT_ID:-}
       FMONITOR_ERP_HOST: ${FMONITOR_ERP_HOST}
@@ -135,22 +153,20 @@ services:
       FMONITOR_ERP_EQUIPMENT_FACTS_TIMEOUT_SECONDS: ${FMONITOR_ERP_EQUIPMENT_FACTS_TIMEOUT_SECONDS}
       FMONITOR_ERP_EQUIPMENT_FACTS_MAX_ROWS: ${FMONITOR_ERP_EQUIPMENT_FACTS_MAX_ROWS}
       FMONITOR_ERP_EQUIPMENT_FACTS_CHUNK_SIZE: ${FMONITOR_ERP_EQUIPMENT_FACTS_CHUNK_SIZE}
-      FMONITOR_RUNTIME_ENV: production
-      FMONITOR_PUBLIC_BASE_URL: ${FMONITOR_PUBLIC_BASE_URL}
-      FMONITOR_PASSWORD_RECOVERY_KEY: ${FMONITOR_PASSWORD_RECOVERY_KEY:-}
-      FMONITOR_PASSWORD_RECOVERY_KEY_ID: ${FMONITOR_PASSWORD_RECOVERY_KEY_ID:-}
-      FMONITOR_SMTP_HOST: ${FMONITOR_SMTP_HOST}
-      FMONITOR_SMTP_PORT: ${FMONITOR_SMTP_PORT}
-      FMONITOR_SMTP_ENCRYPTION: ${FMONITOR_SMTP_ENCRYPTION}
-      FMONITOR_SMTP_USERNAME: ${FMONITOR_SMTP_USERNAME}
-      FMONITOR_SMTP_PASSWORD: ${FMONITOR_SMTP_PASSWORD}
-      FMONITOR_SMTP_FROM_ADDRESS: ${FMONITOR_SMTP_FROM_ADDRESS}
-      FMONITOR_SMTP_FROM_NAME: ${FMONITOR_SMTP_FROM_NAME}
-      FMONITOR_SMTP_TIMEOUT_SECONDS: ${FMONITOR_SMTP_TIMEOUT_SECONDS}
-      FMONITOR_SMTP_VERIFY_PEER: ${FMONITOR_SMTP_VERIFY_PEER}
     profiles: [jobs]
-    healthcheck: {test: ["CMD","php","bin/yii","jobs/process-health","--interactive=0"], interval: 15s, timeout: 10s, retries: 8, start_period: 15s}
+    healthcheck: &jobs-health {test: ["CMD","php","bin/yii","jobs/process-health","--interactive=0"], interval: 15s, timeout: 10s, retries: 8, start_period: 15s}
     restart: unless-stopped
+  jobs-mail:
+    image: ${FMONITOR_RUNTIME_IMAGE}
+    command: *worker-command
+    stop_grace_period: 90s
+    environment:
+      <<: [*jobs-smtp, *jobs-base, *recovery-env]
+      FMONITOR_JOBS_WORKER_ROLE: mail
+    profiles: [mail]
+    healthcheck: *jobs-health
+    restart: unless-stopped
+    logging: *app-logging
   jobs-scheduler:
     <<: *app
     labels:
@@ -163,7 +179,7 @@ services:
       FMONITOR_OTIZ_DISPLAY_KEY: *otiz-key
       FMONITOR_ERP_FACTORY_RUNTIME_CONFIG_FILE: /home/fmonitor/.local/state/fmonitor2/factory-number/runtime.json
       FMONITOR_LEGACY_CHECKLIST_RUNTIME_CONFIG_FILE: /run/fmonitor-secrets/legacy-checklist.json
-      <<: *env
+      <<: [*jobs-smtp, *env]
       FMONITOR_ERP_HOST: ${FMONITOR_ERP_HOST}
       FMONITOR_ERP_DATABASE: ${FMONITOR_ERP_DATABASE}
       FMONITOR_ERP_USER: ${FMONITOR_ERP_USER}
@@ -172,18 +188,7 @@ services:
       FMONITOR_ERP_EQUIPMENT_FACTS_TIMEOUT_SECONDS: ${FMONITOR_ERP_EQUIPMENT_FACTS_TIMEOUT_SECONDS}
       FMONITOR_ERP_EQUIPMENT_FACTS_MAX_ROWS: ${FMONITOR_ERP_EQUIPMENT_FACTS_MAX_ROWS}
       FMONITOR_ERP_EQUIPMENT_FACTS_CHUNK_SIZE: ${FMONITOR_ERP_EQUIPMENT_FACTS_CHUNK_SIZE}
-      FMONITOR_RUNTIME_ENV: production
-      FMONITOR_PUBLIC_BASE_URL: ${FMONITOR_PUBLIC_BASE_URL}
-      FMONITOR_SMTP_HOST: ${FMONITOR_SMTP_HOST}
-      FMONITOR_SMTP_PORT: ${FMONITOR_SMTP_PORT}
-      FMONITOR_SMTP_ENCRYPTION: ${FMONITOR_SMTP_ENCRYPTION}
-      FMONITOR_SMTP_USERNAME: ${FMONITOR_SMTP_USERNAME}
-      FMONITOR_SMTP_PASSWORD: ${FMONITOR_SMTP_PASSWORD}
-      FMONITOR_SMTP_FROM_ADDRESS: ${FMONITOR_SMTP_FROM_ADDRESS}
-      FMONITOR_SMTP_FROM_NAME: ${FMONITOR_SMTP_FROM_NAME}
-      FMONITOR_SMTP_TIMEOUT_SECONDS: ${FMONITOR_SMTP_TIMEOUT_SECONDS}
-      FMONITOR_SMTP_VERIFY_PEER: ${FMONITOR_SMTP_VERIFY_PEER}
     profiles: [jobs]
-    healthcheck: {test: ["CMD","php","bin/yii","jobs/process-health","--interactive=0"], interval: 15s, timeout: 10s, retries: 8, start_period: 15s}
+    healthcheck: *jobs-health
     restart: unless-stopped
 volumes: {database: {}, state: {}, secrets: {}}

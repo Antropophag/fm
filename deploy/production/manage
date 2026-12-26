@@ -187,6 +187,7 @@ allowed(){
   case "$1" in
     FMONITOR_PASSWORD_RECOVERY_KEY|FMONITOR_PASSWORD_RECOVERY_KEY_ID) return 0;;
     FMONITOR_OSTICKET_ENABLED|FMONITOR_OSTICKET_USERNAME|FMONITOR_OSTICKET_PASSWORD) return 0;;
+    FMONITOR_JOBS_MODE) return 0;;
     FMONITOR_OTIZ_DISPLAY_ENABLED|FMONITOR_OTIZ_DISPLAY_KEY) return 0;;
     COMPOSE_PROJECT_NAME|FMONITOR_IMAGE_MODE|FMONITOR_RUNTIME_IMAGE|FMONITOR_APPLICATION_IMAGE_ID|FMONITOR_DATABASE_IMAGE|FMONITOR_DATABASE_IMAGE_ID|FMONITOR_APPLICATION_PLATFORM|FMONITOR_DATABASE_PLATFORM|FMONITOR_IMAGE_ARCHIVE|FMONITOR_IMAGE_ARCHIVE_SHA256|FMONITOR_SOURCE_REVISION|FMONITOR_HTTP_PORT|FMONITOR_DB_NAME|FMONITOR_DB_USER|FMONITOR_DB_PASSWORD|FMONITOR_MIGRATION_DB_USER|FMONITOR_MIGRATION_DB_PASSWORD|FMONITOR_PROCESS_TABLE_PREFIX|FMONITOR_LEGACY_TABLE_PREFIX|FMONITOR_SESSION_INSTANCE|FMONITOR_YII_COOKIE_VALIDATION_KEY|FMONITOR_YII_IDENTITY_KEY|FMONITOR_TRUSTED_REQUEST_HOST|FMONITOR_TRUSTED_REQUEST_SCHEME|FMONITOR_RUNTIME_ENV|FMONITOR_PUBLIC_BASE_URL|FMONITOR_ALLOW_HTTP|FMONITOR_INITIAL_OWNER_EMAIL|FMONITOR_BOOTSTRAP_SUPERADMIN_PASSWORD|FMONITOR_JOBS_ENABLED|FMONITOR_DEPLOY_STATE_DIR|FMONITOR_BACKUP_ROOT|FMONITOR_BITRIX_WEBHOOK_URL|FMONITOR_BITRIX_ORDER_DOCUMENT_WEBHOOK_URL|FMONITOR_BITRIX_ORDER_DOCUMENT_ROOT_ID|FMONITOR_BITRIX_DEPARTMENT_IDS_JSON|FMONITOR_ERP_HOST|FMONITOR_ERP_DATABASE|FMONITOR_ERP_USER|FMONITOR_ERP_PASSWORD|FMONITOR_ERP_EQUIPMENT_FACTS_HMAC_KEY|FMONITOR_ERP_EQUIPMENT_FACTS_TIMEOUT_SECONDS|FMONITOR_ERP_EQUIPMENT_FACTS_MAX_ROWS|FMONITOR_ERP_EQUIPMENT_FACTS_CHUNK_SIZE|FMONITOR_SMTP_HOST|FMONITOR_SMTP_PORT|FMONITOR_SMTP_ENCRYPTION|FMONITOR_SMTP_USERNAME|FMONITOR_SMTP_PASSWORD|FMONITOR_SMTP_FROM_ADDRESS|FMONITOR_SMTP_FROM_NAME|FMONITOR_SMTP_TIMEOUT_SECONDS|FMONITOR_SMTP_VERIFY_PEER) return 0;;
     *) return 1;;
@@ -276,6 +277,14 @@ validate(){
   [[ ${FMONITOR_PROCESS_TABLE_PREFIX} =~ ^[A-Za-z0-9_]{0,25}$ && ${FMONITOR_LEGACY_TABLE_PREFIX} =~ ^[A-Za-z0-9_]{0,25}$ ]] || fail FMONITOR_PROCESS_TABLE_PREFIX
   [[ ${FMONITOR_RUNTIME_ENV} == production ]] || fail FMONITOR_RUNTIME_ENV
   [[ ${FMONITOR_JOBS_ENABLED} =~ ^(true|false)$ ]] || fail FMONITOR_JOBS_ENABLED
+  # Never take a deployment role or an omitted mode from the caller's shell.
+  [[ $SEEN_KEYS == *'|FMONITOR_JOBS_MODE|'* ]] || FMONITOR_JOBS_MODE=single
+  case $FMONITOR_JOBS_MODE in
+    single) FMONITOR_JOBS_WORKER_ROLE=all;;
+    split) [[ $FMONITOR_JOBS_ENABLED == true ]] || fail FMONITOR_JOBS_ENABLED
+           FMONITOR_JOBS_WORKER_ROLE=non-mail;;
+    *) fail FMONITOR_JOBS_MODE;;
+  esac
   case ${FMONITOR_OSTICKET_ENABLED:-0} in
     0) ;;
     1)
@@ -342,6 +351,7 @@ validate(){
       smtp_value=${!k-}; [[ $smtp_value =~ [^[:space:]] ]] && smtp_present=$((smtp_present+1))
     done
     [[ $smtp_present == 0 || $smtp_present == 4 ]] || fail FMONITOR_SMTP_HOST
+    [[ $FMONITOR_JOBS_MODE != split || $smtp_present == 4 ]] || fail FMONITOR_SMTP_HOST
     if [[ $smtp_present == 4 ]]; then
       for k in FMONITOR_SMTP_HOST FMONITOR_SMTP_USERNAME FMONITOR_SMTP_PASSWORD FMONITOR_SMTP_FROM_ADDRESS; do need "$k"; done
     fi
@@ -358,6 +368,7 @@ validate(){
 export_config(){
   local k
   for k in $CONFIG_KEYS; do export "$k"; done
+  export FMONITOR_JOBS_MODE FMONITOR_JOBS_WORKER_ROLE
   export FMONITOR_IMAGE_MODE FMONITOR_RUNTIME_IMAGE FMONITOR_APPLICATION_IMAGE_ID FMONITOR_APPLICATION_PLATFORM FMONITOR_SOURCE_REVISION
 }
 HYBRID=false
@@ -370,13 +381,37 @@ rotate_after_success(){
 }
 source "$ROOT/deploy/production/public-route.sh"
 dc(){
+  # Include the previous topology in inventory even after split → single.
+  case $1 in ps|stop|logs) set -- --profile jobs --profile mail "$@";; esac
   if [[ $HYBRID == true ]]; then
     if [[ -n ${FMONITOR_ROUTER_IPV4:-} ]]; then set -- -f "$ROOT/deploy/production/router-ip.yaml" "$@"; fi
     set -- -f "$ROOT/deploy/production/hybrid.yaml" "$@"
   fi
   docker compose --env-file /dev/null -p "${COMPOSE_PROJECT_NAME}" -f "$COMPOSE_FILE" "$@"
 }
-writers(){ local a=(php web); [[ ${FMONITOR_JOBS_ENABLED} == true ]] && a+=(jobs-worker jobs-scheduler); printf '%s\n' "${a[@]}"; }
+writers(){
+  local a=(php web)
+  if [[ $FMONITOR_JOBS_ENABLED == true ]]; then
+    a+=(jobs-worker jobs-scheduler)
+    if [[ $FMONITOR_JOBS_MODE == split ]]; then a+=(jobs-mail); fi
+  fi
+  printf '%s\n' "${a[@]}"
+}
+
+jobs_healthy(){
+  local running
+  running=$(dc ps --all --status running --status restarting --status paused --services) || return 1
+  if [[ $FMONITOR_JOBS_ENABLED != true ]]; then
+    ! grep -Eq '^jobs-(worker|scheduler|mail)$' <<<"$running"
+    return
+  fi
+  service_healthy jobs-worker && service_healthy jobs-scheduler || return 1
+  if [[ $FMONITOR_JOBS_MODE == split ]]; then
+    service_healthy jobs-mail
+  else
+    ! grep -qx jobs-mail <<<"$running"
+  fi
+}
 
 lock(){
   local mode owner parent
@@ -507,9 +542,15 @@ health(){
   dc exec -T web curl --fail --silent --show-error --header "Host: ${FMONITOR_TRUSTED_REQUEST_HOST}" http://127.0.0.1:8080/health/ready >/dev/null || return 1
 }
 
-start_services(){ if [[ $HYBRID == true ]]; then hybrid_start; return; fi; local a=(); while IFS= read -r x; do a+=("$x"); done < <(writers); dc up -d --wait "${a[@]}" || return 1; health || return 1; }
+start_services(){
+  if [[ $HYBRID == true ]]; then hybrid_start; return; fi
+  local x a=()
+  while IFS= read -r x; do a+=("$x"); done < <(writers)
+  dc up -d --wait "${a[@]}" || return 1
+  health && jobs_healthy
+}
 
-stop_all_writers(){ if [[ $HYBRID == true ]]; then recovery_stop_writers stopped_services; return; fi; local service running=(); for service in jobs-scheduler jobs-worker web php; do dc ps --status running --services | grep -qx "$service" && running+=("$service") || true; done; if ((${#running[@]}>0)); then dc stop "${running[@]}" || return 1; fi; }
+stop_all_writers(){ local stopped_services=(); recovery_stop_writers stopped_services; }
 
 ensure_private_backup_root(){
   local path=$FMONITOR_BACKUP_ROOT parent canonical mode owner
@@ -616,7 +657,8 @@ service_healthy(){ local id; id=$(dc ps -q "$1") || return 1; [[ -n $id ]] || re
 status_cmd(){
   hybrid_load; installed; installed_image; dc ps; health || return 1
   if [[ $HYBRID == true ]]; then note "active=$ACTIVE generation=$GEN rollback=$RETURNABLE"; fi
-  if [[ $FMONITOR_JOBS_ENABLED == true ]]; then service_healthy jobs-worker || return 1; service_healthy jobs-scheduler || return 1; else ! dc ps --status running --services | grep -Eq '^jobs-(worker|scheduler)$' || fail FMONITOR_JOBS_ENABLED; note 'jobs: disabled'; fi; }
+  jobs_healthy || return 1
+  if [[ $FMONITOR_JOBS_ENABLED != true ]]; then note 'jobs: disabled'; fi; }
 
 if [[ -f "$ROOT/deploy/production/recovery.sh" ]]; then
   source "$ROOT/deploy/production/recovery.sh"
