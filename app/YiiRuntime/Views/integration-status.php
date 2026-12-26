@@ -116,7 +116,7 @@ $pager = static function (string $name, array $data, string $source, array $extr
                         <?= Html::hiddenInput('run', $detail['run']['id']) ?>
                         <?php foreach ($pages as $key=>$value): ?><?= Html::hiddenInput($key.'Page', $value) ?><?php endforeach ?>
                     <?php endif ?>
-                    <label>На странице <?= Html::dropDownList('pageSize', $pageSize, [25=>25,50=>50,100=>100], ['class'=>'shlz-input']) ?></label>
+                    <?= ViewSupport::choice('pageSize', (string)$pageSize, [25=>'25',50=>'50',100=>'100'], 'На странице') ?>
                     <button class="shlz-button shlz-button--secondary" type="submit">Применить</button>
                 </form>
             <?php endif ?>

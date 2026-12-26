@@ -32,13 +32,14 @@ try {
       await page.goto(base);
     }
     const docs = page.locator('#panel-documents');
-    await docs.locator('select[name=pageSize]').selectOption('50');
+    await docs.getByRole('combobox', {name:/На странице/}).click();
+    await docs.getByRole('option', {name:'50', exact:true}).click();
     await docs.getByText('Применить').click();
     assert.equal(await docs.locator('tbody tr').count(),27);
     await docs.locator('tbody a').nth(1).click();
     await docs.getByText('Обработчик не ответил вовремя.', {exact:false}).waitFor();
     await docs.getByText('К истории запусков').click();
-    assert.equal(await docs.locator('select[name=pageSize]').inputValue(),'50');
+    assert.equal(await docs.locator('input[name=pageSize]').inputValue(),'50');
     await page.locator('#tab-documents').focus();
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
