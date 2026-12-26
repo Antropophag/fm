@@ -5,7 +5,7 @@ require dirname(__DIR__).'/bootstrap.php';
 
 use FMonitor2\EquipmentReclamation\OsTicketSync;
 use FMonitor2\InstallationProcess\JobsSchemaMigration;
-use FMonitor2\Jobs\{JobHandlerClaim, JobHandlerRuntime, JobsRuntimeConfiguration, MariaDbJobQueue, MariaDbOsTicketScheduler};
+use FMonitor2\Jobs\{JobHandlerClaim, JobHandlerRuntime, JobsRuntimeConfiguration, MariaDbJobQueue, MariaDbLegacyChecklistScheduler, MariaDbOsTicketScheduler};
 
 // Exercise the actual dispatch and native connection without loading the HTTP client.
 final class OsTicketSyncFixture
@@ -120,6 +120,40 @@ try {
     assertSameValue(2, $count(), 'disabled by default');
     runJobsUntil('scheduler', ['FMONITOR_OSTICKET_ENABLED'=>'1'] + $env, static fn()=>$count() > 2);
     assertSameValue(3, $count(), 'scheduler requires the switch only');
+    // Independent hourly sources share a connection, not a confirmation.
+    JobsSchemaMigration::apply($db, 'both_');
+    $tickets = new MariaDbOsTicketScheduler($db, 'both_');
+    $checklists = new MariaDbLegacyChecklistScheduler($db, 'both_');
+    $start = new DateTimeImmutable('2026-12-31T20:00:00Z');
+    $format = 'Y-m-d\TH:i:s.u\Z';
+    $ticket = $tickets->tick($start->format($format));
+    $checklist = $checklists->tick($start->format($format));
+    assertSameValue([true, true, true], [$ticket['created'], $checklist['created'], $ticket['jobId'] !== $checklist['jobId']], 'distinct jobs in one hour');
+    $questions = static fn(): int => (int)$db->query("SHOW SESSION STATUS LIKE 'Questions'")->fetch_row()[1];
+    $before = $questions();
+    for ($i = 1; $i < 3600; ++$i) {
+        $now = $start->modify("+$i seconds")->format($format);
+        assertSameValue(array_replace($ticket, ['created'=>false]), $tickets->tick($now), 'confirmed osTicket hour');
+        assertSameValue(array_replace($checklist, ['created'=>false]), $checklists->tick($now), 'confirmed checklist hour');
+    }
+    assertSameValue(1, $questions() - $before, 'only SHOW STATUS itself queries MariaDB after confirmation');
+
+    $midnight = '2026-12-31T21:00:00.000000Z';
+    $db->begin_transaction();
+    try {
+        $tickets->tick($midnight);
+        throw new TestFailure('new hour must access the database');
+    } catch (LogicException $error) {
+        assertSameValue('Jobs requires an idle connection.', $error->getMessage(), 'failed check');
+    } finally {
+        $db->rollback();
+    }
+    $next = $checklists->tick($midnight);
+    assertSameValue(['2027-01-01T00', true], [$next['slot'], $next['created']], 'checklist advances independently');
+    assertSameValue(true, $tickets->tick($midnight)['created'], 'osTicket retries after failure');
+    $restart = new MariaDbLegacyChecklistScheduler($db, 'both_');
+    assertSameValue(array_replace($next, ['created'=>false]), $restart->tick($midnight), 'restart reuses committed checklist job');
+    assertSameValue(4, (int)$db->query('SELECT COUNT(*) FROM both_fm2_scheduler_slots')->fetch_column(), 'two slots per source');
     echo "PASS: osTicket hourly schedule and offline worker dispatch\n";
 } finally {
     $db->query("DROP DATABASE `$name`");
