@@ -1439,8 +1439,31 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 .fm2-installer-card li { display: grid; min-inline-size: 0; gap: 2px; font-size: 12px; }
 .fm2-installer-card li > a { overflow-wrap: anywhere; font-weight: 500; }
 .fm2-installer-card li > span, .fm2-assignment-empty { color: var(--fm2-muted); font-size: 11px; }
-.installer-card { display:grid; gap:16px; min-inline-size:0; }
-.installer-card > .shlz-panel { padding:16px; min-inline-size:0; }
+.installer-card { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; min-inline-size:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; container-type:inline-size; }
+.installer-card > .shlz-panel { padding:20px; min-inline-size:0; background:var(--fm2-surface); border:1px solid var(--fm2-border); border-radius:var(--fm2-radius); font-size:.875rem; line-height:1.5; }
+.installer-card .shlz-link { font-size:inherit; font-weight:600; }
+.installer-card h2 { margin:0; font-size:1.125rem; line-height:1.35; }
+.installer-card section p { margin:8px 0 0; }
+.fm2-installer-profile { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.fm2-installer-profile dl { display:flex; flex-wrap:wrap; gap:12px 40px; margin:4px 0 0; flex-basis:100%; }
+.fm2-installer-profile :is(dt,dd + dd), .fm2-period-axis, .fm2-work-history > p:first-of-type { color:var(--fm2-muted); font-size:.8125rem; font-weight:400; }
+.fm2-installer-profile dd { margin:2px 0 0; font-weight:600; }
+.fm2-work-history ol { margin:0; padding:0; list-style:none; }
+.fm2-period { display:grid; grid-template-columns:minmax(0,1fr) 14rem minmax(0,1.5fr); align-items:center; gap:16px; padding-block:12px; border-block-start:1px solid var(--fm2-border); }
+.fm2-period-axis { margin-block-start:16px; border:0; padding-block:4px; }
+.fm2-period-axis div { display:flex; justify-content:space-between; }
+.fm2-period-track { color:var(--fm2-muted); }
+.fm2-period-track.is-current { color:var(--fm2-primary); }
+.fm2-work-plan { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
+@container (max-width: 52rem) {
+  .fm2-period { grid-template-columns:minmax(0,1fr); gap:4px; }
+  .fm2-period-axis > span { display:none; }
+  .fm2-work-plan { grid-template-columns:minmax(0,1fr); }
+}
+@container (max-width: 24rem) {
+  .fm2-period-axis div span:nth-child(2):not(:last-child) { display:none; }
+  .installer-card .fm2-page-header { grid-template-columns:minmax(0,1fr); }
+}
 .fm2-utilization-history { margin-block:24px; padding:20px; }
 .fm2-dashboard-primary-charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; min-inline-size:0; }
 [data-dashboard-chart="utilization"] .fm2-chart-week__bars .fm2-chart-bar { grid-template-rows:116px auto; }

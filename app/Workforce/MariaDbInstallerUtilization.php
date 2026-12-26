@@ -35,10 +35,51 @@ final class MariaDbInstallerUtilization
         foreach ($projection['directory'] as $candidate) if ($candidate['installer_tab_id'] === $tabId) $installer = $candidate;
         if ($installer === null) throw new \DomainException('Installer not found.');
         $installer['assignments']=$installer['currentWorks'];
+        $installer['employment'] = $this->employmentHistory($tabId);
         [$periods,$periodTotal]=$this->historyPage($tabId,$historyPage,$actorId);
         $pages = max(1, (int) ceil($periodTotal / self::PAGE_SIZE));
         if ($historyPage > $pages) throw new \OutOfRangeException('History page unavailable.');
         return $projection + ['installer'=>$installer,'periods'=>$periods,'history'=>['page'=>$historyPage,'pages'=>$pages,'total'=>$periodTotal]];
+    }
+
+    private function employmentHistory(int $tabId): array
+    {
+        $p = $this->processPrefix;
+        $rows = $this->db->createCommand(<<<SQL
+            SELECT w.employed_from, w.first_observed_dismissed_at, w.employment_status current_status,
+                   w.dismissal_effective_at current_dismissal,
+                   o.observed_at, o.employment_status, o.dismissal_effective_at
+            FROM `{$p}fm2_workforce_catalog` w
+            LEFT JOIN `{$p}fm2_workforce_observations` o
+              ON o.employee_number = w.installer_tab_id AND o.delivery_system = w.delivery_system
+             AND o.delivery_person_id = w.delivery_person_id AND o.reconciliation_state = 'delivered'
+            WHERE w.installer_tab_id = :tab
+            ORDER BY o.id
+            SQL, [':tab' => $tabId])->queryAll();
+        $events = [];
+        $previous = null;
+        foreach ($rows as $row) {
+            if ($row['observed_at'] === null) continue;
+            $status = $row['employment_status'];
+            if ($status !== $previous) {
+                $events[] = ['status' => $status, 'seen' => $row['observed_at'], 'effective' => null];
+            }
+            if ($status === 'dismissed' && $row['dismissal_effective_at'] !== null) {
+                $events[array_key_last($events)]['effective'] = $row['dismissal_effective_at'];
+            }
+            $previous = $status;
+        }
+        $catalog = $rows[0];
+        $first = $events[0]['seen'] ?? null;
+        if ($catalog['current_status'] === 'dismissed') {
+            if ($previous !== 'dismissed') {
+                $events[] = ['status'=>'dismissed', 'effective'=>$catalog['current_dismissal'],
+                    'seen'=>$previous === null ? $catalog['first_observed_dismissed_at'] : null];
+            } elseif ($catalog['current_dismissal'] !== null) {
+                $events[array_key_last($events)]['effective'] = $catalog['current_dismissal'];
+            }
+        }
+        return ['hired'=>$catalog['employed_from'], 'first'=>$first, 'events'=>$events];
     }
 
     public function compact(array $tabIds,int $actorId=0): array
@@ -294,8 +335,15 @@ final class MariaDbInstallerUtilization
         $legacyPtoEnd="(SELECT MIN(lpf.fact_date) FROM `{$p}fm2_pilot_completion_facts` lpf WHERE lpf.installation_case_id=c.id AND lpf.fact_type='pto_act' AND lpf.fact_date>=oi.valid_from)";$legacyEnd="COALESCE(LEAST(oi.valid_to,$legacyPtoEnd),oi.valid_to,$legacyPtoEnd)";
         $native="SELECT a.application_sequence,a.installation_case_id,a.object_id,a.document_date start,$end end,CONVERT(($historyReg) USING utf8mb4) COLLATE utf8mb4_unicode_ci registration_number,CONVERT(($historyAddress) USING utf8mb4) COLLATE utf8mb4_unicode_ci address,o.planned_finish_date_snapshot planned_finish FROM `$applications` a JOIN `$orders` o ON o.id=a.assignment_order_id JOIN `$cases` hc ON hc.id=a.installation_case_id JOIN `$objects` m ON m.id=a.object_id LEFT JOIN `$edits` e ON e.object_id=a.object_id WHERE $contains AND NOT EXISTS(SELECT 1 FROM `$applications` pp WHERE pp.installation_case_id=a.installation_case_id AND pp.application_sequence=($previous) AND JSON_CONTAINS(pp.selected_snapshot_json,$candidate,'$.selectedInstallers')=1)";
         $legacy="SELECT 0 application_sequence,c.id installation_case_id,c.legacy_installation_object_id object_id,oi.valid_from start,$legacyEnd end,CONVERT(CONCAT(ao.registration_number,' · ',($historyReg)) USING utf8mb4) COLLATE utf8mb4_unicode_ci registration_number,CONVERT(($historyAddress) USING utf8mb4) COLLATE utf8mb4_unicode_ci address,ao.planned_finish_date_snapshot planned_finish FROM `$members` oi JOIN `$orders` ao ON ao.id=oi.assignment_order_id JOIN `$cases` c ON c.id=ao.installation_case_id JOIN `$objects` m ON m.id=c.legacy_installation_object_id LEFT JOIN `$edits` e ON e.object_id=c.legacy_installation_object_id WHERE oi.installer_tab_id=".(int)$tabId." AND ao.status='registered' AND oi.change_action<>'release' AND oi.valid_from<=$today AND ao.version_no=(SELECT MAX(lo.version_no) FROM `$orders` lo WHERE lo.installation_case_id=ao.installation_case_id) AND NOT EXISTS(SELECT 1 FROM `$applications` x WHERE x.installation_case_id=ao.installation_case_id)";
-        $combined="$native UNION ALL $legacy";$total=(int)$this->db->createCommand("SELECT COUNT(*) FROM ($combined) combined_history")->queryScalar();if($page>max(1,(int)ceil($total/self::PAGE_SIZE)))throw new \OutOfRangeException('History page unavailable.');$offset=($page-1)*self::PAGE_SIZE;
-        $rows=$this->db->createCommand("SELECT * FROM ($combined) combined_history ORDER BY start DESC,object_id DESC,application_sequence DESC LIMIT ".self::PAGE_SIZE." OFFSET $offset")->queryAll();
+        if ($page < 1 || $page > intdiv(PHP_INT_MAX, self::PAGE_SIZE)) {
+            throw new \OutOfRangeException('History page unavailable.');
+        }
+        $offset = ($page - 1) * self::PAGE_SIZE;
+        $rows = $this->db->createCommand("SELECT combined_history.*, COUNT(*) OVER () AS period_total
+            FROM ($native UNION ALL $legacy) combined_history
+            ORDER BY start DESC, object_id DESC, application_sequence DESC
+            LIMIT ".self::PAGE_SIZE." OFFSET $offset")->queryAll();
+        $total = (int)($rows[0]['period_total'] ?? 0);
         $periods=[];foreach($rows as$row){$this->validateAssignment($row);$periods[]=$this->assignment($row)+['start'=>(string)$row['start'],'end'=>$this->dateOrNull($row['end']??null),'sequence'=>(int)$row['application_sequence'],'case_id'=>(int)$row['installation_case_id']];}return[$periods,$total];
     }
 
