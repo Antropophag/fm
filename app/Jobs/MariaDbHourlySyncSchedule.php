@@ -6,6 +6,8 @@ namespace FMonitor2\Jobs;
 /** @internal Current Moscow hour only: missed source changes are read by the handler. */
 trait MariaDbHourlySyncSchedule
 {
+    private ?array $confirmed = null;
+
     public function __construct(private readonly \mysqli $db, private readonly string $prefix)
     {
         JobValues::text($prefix, '/^[A-Za-z0-9_]{0,25}$/D');
@@ -15,13 +17,16 @@ trait MariaDbHourlySyncSchedule
     {
         JobValues::date($nowUtc);
         $local = (new \DateTimeImmutable($nowUtc))->setTimezone(new \DateTimeZone('Europe/Moscow'));
+        $slot = $local->format('Y-m-d\TH');
+        if (($this->confirmed['slot'] ?? null) === $slot) {
+            return $this->confirmed;
+        }
         $hour = $local->setTime((int)$local->format('H'), 0);
-        $slot = $hour->format('Y-m-d\TH');
         $due = $hour->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
         $key = self::SCHEDULE.'/'.$slot;
         $session = new MariaDbJobsSession($this->db, $this->prefix, static fn(): string => $nowUtc);
 
-        return $session->transaction(function () use ($session, $slot, $due, $key, $nowUtc): array {
+        $result = $session->transaction(function () use ($session, $slot, $due, $key, $nowUtc): array {
             $table = $session->table('fm2_scheduler_slots');
             $latest = $session->rows("SELECT * FROM {$table} WHERE schedule_key LIKE ? ORDER BY due_at_utc DESC LIMIT 1 FOR UPDATE", [self::SCHEDULE.'/%'])[0] ?? null;
             $existing = $session->rows("SELECT * FROM {$table} WHERE schedule_key=? FOR UPDATE", [$key])[0] ?? null;
@@ -62,6 +67,12 @@ trait MariaDbHourlySyncSchedule
 
             return ['slot'=>$slot, 'dueAt'=>$due, 'created'=>true, 'jobId'=>$job['jobId'], 'skippedSlots'=>$skipped];
         });
+
+        // Only remember an exact match after commit: a rewind can return a later slot.
+        if ($result['slot'] === $slot) {
+            $this->confirmed = array_replace($result, ['created'=>false]);
+        }
+        return $result;
     }
 
     private function stored(array $row): array
