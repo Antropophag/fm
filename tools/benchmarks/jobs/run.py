@@ -1,0 +1,123 @@
+"""Disposable FMonitor jobs benchmark. Each stdout line is a complete JSON sample."""
+import argparse
+import concurrent.futures
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import time
+
+ROOT = Path(__file__).resolve().parent
+PROJECT = 'fm-bench-' + secrets.token_hex(6)
+COMPOSE = ['docker', 'compose', '--env-file', '/dev/null', '-p', PROJECT, '-f', str(ROOT / 'compose.yaml')]
+
+
+def run(*args, timeout=120):
+    return subprocess.check_output(args, timeout=timeout, text=True).strip()
+
+
+def timings(events, original):
+    jobs = {}
+    for e in events:
+        key = e['job_id']
+        kind = e['event_type']
+        if kind == 'created':
+            jobs[key] = {'type': e['job_type'], 'attempts': [], 'created': e['created_at_utc'],
+                         'due': original.get(key, e['available_at_utc'])}
+        job = jobs[key]
+        if kind == 'claimed':
+            started = dt.datetime.fromisoformat(e['occurred_at_utc'])
+            ready = max(dt.datetime.fromisoformat(job['created']), dt.datetime.fromisoformat(job['due']))
+            if not job['attempts']:
+                job['first_wait_s'] = (started - ready).total_seconds()
+                if job['first_wait_s'] < 0:
+                    raise ValueError('claim before availability')
+            job['attempts'].append({'attempt': int(e['attempt']), 'claim': e['occurred_at_utc']})
+        elif kind in ('retry_scheduled', 'completed', 'dead', 'expired'):
+            if kind == 'retry_scheduled' and key not in original:
+                raise ValueError('missing initial availability for retry')
+            attempt = job['attempts'][-1]
+            end = dt.datetime.fromisoformat(e['occurred_at_utc'])
+            attempt.update(outcome=kind, elapsed_s=(end - dt.datetime.fromisoformat(attempt['claim'])).total_seconds())
+            if kind == 'completed':
+                job['first_claim_to_completion_s'] = (end - dt.datetime.fromisoformat(job['attempts'][0]['claim'])).total_seconds()
+    return list(jobs.values())
+
+
+def sample(containers):
+    def counters(item):
+        role, cid = item
+        cmd = 'cat /sys/fs/cgroup/cpu.stat /sys/fs/cgroup/memory.current'
+        if role == 'db':
+            cmd += '''; mariadb -ubench -psynthetic -BN -e "SHOW GLOBAL STATUS WHERE Variable_name IN ('Questions','Com_select','Com_commit','Com_rollback','Handler_read_next')"'''
+        lines = run('docker', 'exec', cid, 'sh', '-ec', cmd).splitlines()
+        values = dict(line.split() for line in lines if len(line.split()) == 2)
+        ram, = [int(line) for line in lines if line.isdigit()]
+        sql = {k: int(v) for k, v in values.items() if k[0].isupper()}
+        return role, (int(values['usage_usec']), ram, sql, time.monotonic())
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        return dict(pool.map(counters, containers.items()))
+
+
+def measure(containers, case, hours, seconds):
+    prefix = 'b' + secrets.token_hex(4) + '_'
+
+    def php(role, start=0, last=0):
+        return run('docker', 'exec', containers.get(role, containers['scheduler']), 'php',
+                   'tools/benchmarks/jobs/scenario.php', role, prefix, case, str(hours), str(seconds),
+                   str(start), str(last), timeout=seconds + 120)
+
+    slots, last = json.loads(php('seed'))
+    start = int(time.time()) + 2
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        processes = [pool.submit(php, role, start) for role in ('scheduler', 'worker')]
+        time.sleep(max(0, start - time.time() - 0.25))
+        before = sample(containers)
+        if time.time() >= start:
+            raise RuntimeError('late baseline; repeat on a quieter host')
+        processes[0].result()
+        original = json.loads(processes[1].result()) or {}
+        after = sample(containers)
+    results = timings(json.loads(php('report', last=last)), original)
+    expected = {'idle': [], 'hour': [1, 1], 'long': [1, 1, 2]}[case]
+    if sorted(len(j['attempts']) for j in results) != expected or any('first_claim_to_completion_s' not in j for j in results):
+        raise RuntimeError(f'incomplete scenario: {results}')
+    report = {'scenario': case, 'prior_hours': hours, 'slots_after_warmup': slots,
+              'run_s': seconds, 'jobs': results, 'containers': {}}
+    for role, (cpu, ram, sql, timestamp) in after.items():
+        old_cpu, old_ram, old_sql, old_timestamp = before[role]
+        elapsed = timestamp - old_timestamp
+        report['containers'][role] = {'window_s': elapsed, 'cpu_core_pct': (cpu - old_cpu) / elapsed / 10000,
+                                      'memory_bytes': ram, 'memory_delta_bytes': ram - old_ram}
+        if role == 'db':
+            report['db_delta'] = {k: v - old_sql[k] for k, v in sql.items()}
+            report['db_per_s'] = {k: n / elapsed for k, n in report['db_delta'].items()}
+    print(json.dumps(report), flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--hours', nargs='+', type=int, default=[0, 24])
+    parser.add_argument('--cases', nargs='+', choices=['idle', 'hour', 'long'], default=['idle', 'hour', 'long'])
+    parser.add_argument('--seconds', type=int, default=15)
+    args = parser.parse_args()
+    if not 6 <= args.seconds <= 300 or not all(0 <= n <= 8760 for n in args.hours):
+        parser.error('seconds: 6..300; history hours: 0..8760')
+    try:
+        if not os.getenv('BENCH_PHP_IMAGE'):
+            run(*COMPOSE, 'build', 'scheduler', timeout=600)
+        run(*COMPOSE, 'up', '--no-build', '-d')
+        containers = {r: run(*COMPOSE, 'ps', '-q', r) for r in ('db', 'scheduler', 'worker')}
+        run('docker', 'exec', containers['db'], 'sh', '-c',
+            'until mariadb -h127.0.0.1 -ubench -psynthetic bench -e "SELECT 1" 2>/dev/null; do sleep 1; done', timeout=60)
+        for hours in args.hours:
+            for case in args.cases:
+                measure(containers, case, hours, max(75, args.seconds) if case == 'long' else args.seconds)
+    finally:
+        run(*COMPOSE, 'down', '-v')
+
+
+if __name__ == '__main__':
+    main()
