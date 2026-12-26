@@ -54,11 +54,44 @@ export async function verifyOtizLayout(page, name) {
 }
 
 export async function verifyOtizRegisterLayouts(page, c) {
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 });
     for (const route of ["objects", "payments"]) {
       await page.goto(c.origin + "/pilot/otiz/" + route);
+      await page.locator('.fm2-otiz-v2-toolbar .shlz-select__trigger').first().waitFor();
+      await page.evaluate(() => document.fonts.ready);
       await verifyOtizLayout(page, `${route} at ${width}px`);
+      const problems = await page.locator('.fm2-otiz-directory').evaluate(root => {
+        const errors = [];
+        const heading = getComputedStyle(root.querySelector('h1'));
+        const mobile = innerWidth <= 680;
+        if (heading.fontWeight !== '500' || heading.fontSize !== (mobile ? '22px' : '24px')) errors.push('heading');
+        for (const form of root.querySelectorAll('form')) {
+          const box = form.getBoundingClientRect();
+          for (const item of form.querySelectorAll('.shlz-field__control,.shlz-date-field__control,.shlz-button')) {
+            const rect = item.getBoundingClientRect();
+            if (!rect.width) continue;
+            if (mobile && Math.abs(rect.width - form.querySelector('.shlz-button').getBoundingClientRect().width) > 1) errors.push('mobile width');
+            if (rect.height !== (mobile ? 44 : 40) || rect.left < box.left - 1 || rect.right > box.right + 1) errors.push([item.className, rect.height]);
+          }
+        }
+        const badge = root.querySelector('.fm2-result-count');
+        if (badge && badge.getBoundingClientRect().right > badge.parentElement.getBoundingClientRect().right + 1) errors.push('count');
+        for (const value of root.querySelectorAll('.fm2-otiz-register-summary strong')) {
+          const original = value.textContent;
+          value.textContent = '1 234 567 890,12 ₽';
+          const rect = value.getBoundingClientRect();
+          if (value.scrollWidth > value.clientWidth || rect.top < value.previousElementSibling.getBoundingClientRect().bottom || rect.bottom > value.nextElementSibling.getBoundingClientRect().top) errors.push('summary');
+          value.textContent = original;
+        }
+        return errors;
+      });
+      assert.deepEqual(problems, [], `${route} at ${width}px`);
+      const select = page.locator('.fm2-otiz-v2-toolbar .shlz-select__trigger').first();
+      await select.press('Enter');
+      assert.equal(await select.getAttribute('aria-expanded'), 'true');
+      await page.keyboard.press('Escape');
+      assert.equal(await select.getAttribute('aria-expanded'), 'false');
       await page.screenshot({ path: `${c.artifacts}/layout-${route}-${width}.png`, fullPage: true });
     }
   }
