@@ -9,6 +9,10 @@
 учётную запись и входит через Yii. Все изменения доступа принадлежат одному
 IdentityAccess application owner, а не контроллеру. Рабочий pilot не переключается.
 
+## Последний вход
+
+В списке пользователей администратор видит дату и время последнего успешного входа через Yii по `user_id` в московском времени. Если таких событий нет, показывается «Нет данных»: старые входы не восстанавливаются по изменениям профиля. `login_succeeded` добавляется в журнал после успешного сохранения сессии. Ошибка пароля, сбой сессии и просмотр страницы дату не меняют.
+
 ## Scope and public seams
 
 - `YiiUserAccess` в IdentityAccess, одна Yii DB connection на атомарную операцию:
@@ -20,7 +24,7 @@ IdentityAccess application owner, а не контроллеру. Рабочий
   `/{id}/roles/{roleId}`, `/{id}/status`; GET/POST `/pilot/activate`.
 - `directory` возвращает users/roles с нормализованными данными, при отсутствии
   полномочия бросает DomainException `ACCESS_DENIED`; секреты/hash не возвращает.
-  Users: id/name/email/phone/active/invited/invitationValid/updatedAt/roles/permissions
+  Users: id/name/email/phone/active/invited/invitationValid/updatedAt/lastLoginAtUtc/roles/permissions
   (effective exact permissions). Memberships: id/name/active; global roles имеют
   id/code/name/active/userCount/updatedAt/permissions, как нынешний directory.
 - Прикладные результаты команд: `issued` (userId/token), `activated`, `changed`,
