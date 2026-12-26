@@ -9,16 +9,31 @@ deploy_fm2_production:
     - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE != "schedule"'
   resource_group: web-03-fm2
   interruptible: false
+  allow_failure:
+    exit_codes: 42
   script:
     - cd /opt/fm2
-    - test "$(git branch --show-current)" = main
-    - git pull --ff-only
-    - test "$(git rev-parse HEAD)" = "$CI_COMMIT_SHA"
-    - make resume-update
-    - make status
-    - make update
-    - make public-check
-    - make status
+    # Reserve 42 for a confirmed stale pipeline, never a Git or Make failure.
+    - |
+      branch=$(git branch --show-current) || exit 1
+      test "$branch" = main || exit 1
+      remote=$(git config branch.main.remote) || exit 1
+      test -n "$remote" && test "$remote" != . || exit 1
+      git pull --ff-only "$remote" refs/heads/main || exit 1
+      head=$(git rev-parse --verify HEAD) || exit 1
+      fetched_main=$(git rev-parse --verify FETCH_HEAD) || exit 1
+      test "$head" = "$fetched_main" || exit 1
+      [[ $head =~ ^[0-9a-f]{40}$ && ${CI_COMMIT_SHA:-} =~ ^[0-9a-f]{40}$ ]] || exit 1
+      [[ ! $head =~ ^0+$ && ! $CI_COMMIT_SHA =~ ^0+$ ]] || exit 1
+      if [ "$head" != "$CI_COMMIT_SHA" ]; then
+        echo 'Pipeline source is no longer the current corporate main; update stopped.'
+        exit 42
+      fi
+    - make resume-update || exit 1
+    - make status || exit 1
+    - make update || exit 1
+    - make public-check || exit 1
+    - make status || exit 1
 
 enable_fm2_otiz_display:
   stage: deploy
