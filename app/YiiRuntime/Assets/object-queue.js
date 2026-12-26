@@ -70,7 +70,7 @@ if (form && !new URL(location.href).searchParams.has('chart')) {
         const reset = 'a[href="/pilot/installers"]';
         const nextReset = nextForm.querySelector(reset);
         if (!nextReset) form.querySelector(reset)?.remove();
-        else if (!form.querySelector(reset)) form.append(nextReset);
+        else if (!form.querySelector(reset)) form.querySelector('.fm2-directory-actions').append(nextReset);
       } else {
         document.querySelector('.fm2-inspection-notice')?.remove();
       }
