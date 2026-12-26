@@ -17,6 +17,11 @@ try {
     await page.evaluate(()=>document.fonts.ready);
     assert.equal(await page.getByRole('tab').count(),7);
     assert.equal(await page.locator('.fm2-monitor-line .shlz-status').count(),6);
+    if (width === 390) {
+      const refresh = await page.getByRole('link',{name:'Обновить',exact:true}).boundingBox();
+      const panel = await page.locator('.fm2-monitor').boundingBox();
+      assert.ok(Math.abs(refresh.x - panel.x) < 1 && Math.abs(refresh.width - panel.width) < 1 && refresh.height >= 44, 'mobile refresh aligned with service panel');
+    }
     assert.equal(await page.locator('.fm2-monitor-line .shlz-status--pink').count(),2);
     assert.equal(await page.locator('.fm2-processes .shlz-status').count(),2);
     const capture = async name => {

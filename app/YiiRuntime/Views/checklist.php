@@ -126,25 +126,24 @@ ViewSupport::begin($this,'Чек-лист объекта № '.$id,$identity);?>
 <div data-gallery-content>
 </div>
 </section>
-<dialog class="shlz-modal fm2-confirm-dialog" data-bulk-dialog>
-<div class="shlz-modal__surface"><header class="shlz-modal__header"><h2 class="shlz-modal__title">Отметить весь раздел?</h2></header><div class="shlz-modal__body"><p>Все работы в разделе <strong data-bulk-section-name></strong> будут отмечены.</p></div><footer class="shlz-modal__footer"><button class="shlz-button shlz-button--secondary" type="button" data-bulk-cancel>Отмена</button><button class="shlz-button shlz-button--primary" type="button" data-bulk-confirm>Отметить все</button></footer>
+<dialog class="shlz-modal fm2-confirm-dialog" data-bulk-dialog aria-labelledby="bulk-title">
+<div class="shlz-modal__surface"><header class="shlz-modal__header"><h2 class="shlz-modal__title" id="bulk-title">Отметить весь раздел?</h2></header><div class="shlz-modal__body"><p>Все работы в разделе <strong data-bulk-section-name></strong> будут отмечены.</p></div><footer class="shlz-modal__footer"><button class="shlz-button shlz-button--secondary" type="button" data-bulk-cancel>Отмена</button><button class="shlz-button shlz-button--primary" type="button" data-bulk-confirm>Отметить все</button></footer>
 </div>
 </dialog>
-<dialog class="shlz-modal fm2-confirm-dialog" data-reason-dialog>
-<form class="shlz-modal__surface" method="dialog"><header class="shlz-modal__header"><h2 class="shlz-modal__title" data-reason-title>Подтвердите действие</h2></header><div class="shlz-modal__body"><p data-reason-copy></p><label class="shlz-field"><span class="shlz-field__label">Причина</span><span class="shlz-field__control"><textarea class="shlz-input" data-reason-input required maxlength="1000"></textarea></span></label><p class="fm2-installer-error" data-reason-error hidden>Укажите причину.</p></div><footer class="shlz-modal__footer"><button class="shlz-button shlz-button--secondary" type="button" data-reason-cancel>Отмена</button><button class="shlz-button shlz-button--primary" type="button" data-reason-confirm>Подтвердить</button></footer>
+<dialog class="shlz-modal fm2-confirm-dialog" data-reason-dialog aria-labelledby="reason-title">
+<form class="shlz-modal__surface" method="dialog"><header class="shlz-modal__header"><h2 class="shlz-modal__title" data-reason-title id="reason-title">Подтвердите действие</h2></header><div class="shlz-modal__body"><p data-reason-copy></p><label class="shlz-field shlz-field--textarea"><span class="shlz-field__label">Причина</span><span class="shlz-field__control"><textarea class="shlz-textarea" data-reason-input aria-describedby="reason-error" required maxlength="1000"></textarea></span></label><p class="fm2-installer-error" data-reason-error id="reason-error" role="alert" hidden>Укажите причину.</p></div><footer class="shlz-modal__footer"><button class="shlz-button shlz-button--secondary" type="button" data-reason-cancel>Отмена</button><button class="shlz-button shlz-button--primary" type="button" data-reason-confirm>Подтвердить</button></footer>
 </form>
 </dialog>
-<dialog class="shlz-modal fm2-installer-dialog" data-installer-dialog>
+<dialog class="shlz-modal fm2-installer-dialog" data-installer-dialog aria-labelledby="crew-title" aria-describedby="crew-item">
 <div class="shlz-modal__surface fm2-installer-dialog__surface">
 <header class="shlz-modal__header">
-<h2>Исполнители работы</h2>
-<p data-installer-item-name>
-</p>
-<button class="shlz-modal__close" type="button" data-installer-cancel aria-label="Закрыть"><span aria-hidden="true">×</span></button>
+<div><h2 class="shlz-modal__title" id="crew-title">Исполнители работы</h2>
+<p id="crew-item" data-installer-item-name></p></div>
+<button class="shlz-modal__close" type="button" data-installer-cancel aria-label="Закрыть"><img src="/pilot/assets/shlz-icons/close.svg" width="20" height="20" alt=""></button>
 </header>
 <div class="shlz-modal__body fm2-installer-dialog__body" data-installer-options>
 </div>
-<footer class="shlz-modal__footer"><p data-installer-error hidden>Выберите хотя бы одного монтажника.</p><button class="shlz-button shlz-button--secondary" type="button" data-installer-cancel>Отмена</button><button class="shlz-button shlz-button--primary" type="button" data-installer-save>Сохранить состав</button></footer>
+<footer class="shlz-modal__footer"><p class="fm2-installer-error" role="alert" data-installer-error hidden>Выберите хотя бы одного монтажника.</p><button class="shlz-button shlz-button--secondary" type="button" data-installer-cancel>Отмена</button><button class="shlz-button shlz-button--primary" type="button" data-installer-save>Сохранить состав</button></footer>
 </div>
 </dialog>
 <div class="shlz-alert fm2-feedback-toast" role="status" data-toast hidden>

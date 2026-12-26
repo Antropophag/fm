@@ -18,7 +18,7 @@ import { DatePickerController } from "/pilot/assets/shlz-behaviors.js";
         })
       : null,
     date = picker?.field.formInput || form.querySelector("[name=inspectionDate]"),
-    visibleDate = picker?.field.input || date,
+    visibleDate = picker?.field.input || form.querySelector('.shlz-date-field__input') || date,
     dateContainer = dateHost || date?.closest("[data-native-date-fallback]"),
     action = form.querySelector("[name=action]"),
     plan = form.querySelector("[name=planId]"),
@@ -27,6 +27,8 @@ import { DatePickerController } from "/pilot/assets/shlz-behaviors.js";
     title = dialog.querySelector("[data-inspection-title]"),
     submit = dialog.querySelector("[data-inspection-submit]"),
     cancel = dialog.querySelector("[data-inspection-cancel]");
+  const hint = dialog.querySelector('[data-inspection-hint]');
+  const scheduleHint = hint.textContent;
   let trigger = null,
     lastAction = "";
   const labels = {
@@ -35,6 +37,7 @@ import { DatePickerController } from "/pilot/assets/shlz-behaviors.js";
     cancel: ["Отменить инспекцию", "Отменить"],
   };
   const showDate = (shown) => {
+    hint.textContent = shown ? scheduleHint : 'Подтвердите отмену запланированной инспекции.';
     if (dateContainer) dateContainer.hidden = !shown;
     if (picker) picker.setDisabled(!shown);
     else if (date) date.disabled = !shown;
@@ -106,7 +109,7 @@ import { DatePickerController } from "/pilot/assets/shlz-behaviors.js";
     close();
   });
   dialog.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !picker?.popover.expanded) {
+    if (event.key === "Escape" && !event.defaultPrevented && !dialog.querySelector('.shlz-date-field__trigger[aria-expanded="true"]')) {
       event.preventDefault();
       close();
     }

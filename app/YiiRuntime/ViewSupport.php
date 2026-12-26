@@ -10,6 +10,14 @@ use yii\web\View;
 
 final class ViewSupport
 {
+    public static function objectCount(int $total): string
+    {
+        $unit = ($total % 100 >= 11 && $total % 100 <= 14) ? 'объектов' : match ($total % 10) {
+            1 => 'объект', 2, 3, 4 => 'объекта', default => 'объектов',
+        };
+        return $total . ' ' . $unit;
+    }
+
     public static function begin(View $view, string $title, object $identity, ?string $currentSection = null, string $shellVariant = '', ?string $csrfToken = null): void
     {
         PreopeningAssetBundle::register($view);
@@ -72,6 +80,14 @@ final class ViewSupport
         $bytes[8] = chr((ord($bytes[8]) & 63) | 128);
         $hex = bin2hex($bytes);
         return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
+    }
+
+    public static function otizObjectCount(int $count): string
+    {
+        $noun = $count % 100 >= 11 && $count % 100 <= 14 ? 'объектов' : match ($count % 10) {
+            1 => 'объект', 2, 3, 4 => 'объекта', default => 'объектов',
+        };
+        return $count . ' ' . $noun;
     }
 
     /** @param array<string|int,string> $options */

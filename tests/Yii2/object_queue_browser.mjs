@@ -59,6 +59,8 @@ try {
  await sections.close();
  const button=page.locator('[data-inspection-schedule]').first();await button.focus();await page.keyboard.press('Enter');
  const dialog=page.locator('dialog[open]');await dialog.waitFor();
+ const {checkInspectionDialog}=await import('../Support/inspection_dialog_layout.mjs');
+ await checkInspectionDialog(page,button);
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const inspectionHidden=dialog.locator('.shlz-date-picker input[type="hidden"][name=inspectionDate]'),inspectionRoot=inspectionHidden.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," shlz-date-picker ")]'),inspectionVisible=inspectionRoot.locator('.shlz-date-field__input'),inspectionNative=dialog.locator('input[type="date"][data-native-date-name=inspectionDate]');
  check(await inspectionHidden.inputValue()===today,'default date Moscow today');check(await inspectionNative.getAttribute('min')===today,'minimum date Moscow today');

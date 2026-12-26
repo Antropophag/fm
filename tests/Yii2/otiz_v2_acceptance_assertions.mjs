@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { checkConfirmation } from './otiz_confirmation_layout.mjs';
+import { checkEditor } from './otiz_editor_geometry.mjs';
 import { openRowDecision, openCommonDeduction, openPersonalDeduction } from './otiz_v2_table_assertions.mjs';
 import { verifyOtizLayout } from './otiz_v2_layout_assertions.mjs';
 
@@ -37,12 +39,14 @@ export async function verifyDraftWorkflow(page, config) {
   assert.equal(await page.getByRole('button',{name:'Подтвердить утверждение',exact:true}).isVisible(),false,'accept confirmation is not a second always-visible primary action');
   await page.getByRole('button',{name:'Утвердить расчёт',exact:true}).click();
   const acceptDialog=page.locator('[data-v2-lifecycle-dialog="accept"]');await acceptDialog.waitFor({state:'visible'});
+  await checkConfirmation(page, acceptDialog);
   assert.ok((await acceptDialog.innerText()).includes('#'+config.draft.calculationId),'approval preview names exact calculation');
   assert.ok((await acceptDialog.innerText()).includes('15 000,00'),'approval preview shows full immutable sum');
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Удалить черновик',exact:true}).click();
   const deleteDialog=page.locator('[data-v2-lifecycle-dialog="delete"]');
   await deleteDialog.waitFor({state:'visible'});
+  await checkConfirmation(page, deleteDialog);
   assert.equal(await deleteDialog.locator('input[name="reason"][type="hidden"]').count(),0,'deletion has no fabricated fixed reason');
   assert.equal(await deleteDialog.getByLabel(/Причина/).getAttribute('required')!==null,true,'deletion requires explicit reason');
   await page.keyboard.press('Escape');
@@ -82,6 +86,7 @@ export async function verifyDraftWorkflow(page, config) {
   // Navigate through the real shared editors; returning to the page closes a modal.
   await page.goto(url);
   await openCommonDeduction(page);
+  await checkEditor(page, 'Удержание');
   const deduction = () => page.locator('form[action$="/deductions"]').first();
   await deduction().getByLabel(/Сумма удержания/).fill('1 000,00');
   await deduction().getByLabel(/Причина/).fill('Удаляемое удержание');
@@ -95,6 +100,7 @@ export async function verifyDraftWorkflow(page, config) {
   await deduction().getByRole('button', { name: 'Добавить удержание', exact: true }).click();
   await page.goto(url);
   await page.locator('[data-v2-holds-open]').click();
+  await checkEditor(page, 'Дисциплинарные удержания');
   const saved = page.locator('[data-deduction-id]').filter({ hasText: 'Удаляемое удержание' });
   assert.equal(await saved.count(), 1, 'saved deduction has an addressable identity and reason');
   assert.match(await saved.innerText(),/014903/,'saved common deduction names exact object');

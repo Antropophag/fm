@@ -22,9 +22,12 @@
       form.reset();
       refresh();
       dialog.showModal();
+      dialog.querySelector('.shlz-modal__body').scrollTop = 0;
     });
     form.addEventListener('change', refresh);
-    dialog.querySelector('[data-cancel-delay]').addEventListener('click', () => dialog.close());
+    dialog.querySelectorAll('[data-cancel-delay]').forEach(control => {
+      control.addEventListener('click', () => dialog.close());
+    });
   });
 })();
 
@@ -57,7 +60,7 @@
     const remove = document.createElement('button'); remove.type = 'button'; remove.dataset.removeInstaller = '';
     remove.setAttribute('aria-label', `Убрать ${item.fullName}`);
     const removeIcon = document.createElement('img'); removeIcon.src = '/pilot/assets/shlz-icons/close.svg'; removeIcon.alt = ''; remove.append(removeIcon);
-    remove.addEventListener('click', () => { selected.delete(String(item.tabId)); renderSelections(); renderChecks(); });
+    remove.addEventListener('click', () => { selected.delete(String(item.tabId)); renderSelections(); renderChecks(); (withInput ? form.querySelector('[data-dialog-open]') : search)?.focus(); });
     node.append(name, tab, remove);
     if (withInput) { const input = document.createElement('input'); input.type = 'hidden'; input.name = 'installerTabIds[]'; input.value = item.tabId; node.append(input); }
     return node;
@@ -71,6 +74,7 @@
   const renderChecks = () => results.querySelectorAll('[data-result-id]').forEach(node => {
     const input = node.querySelector('input[type="checkbox"]'); if (input) input.checked = selected.has(String(node.dataset.resultId));
   });
+  const workPlural = new Intl.PluralRules('ru');
   const resultNode = item => {
     const id = String(item.tabId), label = document.createElement('label'), input = document.createElement('input');
     label.className = 'fm2-picker-result'; label.dataset.resultId = id;
@@ -93,7 +97,8 @@
       const current = item.utilization.currentWorkCount;
       const upcoming = Array.isArray(item.utilization.upcomingAssignments) && item.utilization.upcomingAssignments.length
         ? ` · следующее: ${item.utilization.upcomingAssignments[0].registrationNumber}` : '';
-      utilization.textContent = `${current} текущ${current === 1 ? 'ая работа' : 'ие работы'}${upcoming}`;
+      const work = {one: 'текущая работа', few: 'текущие работы'}[workPlural.select(current)] ?? 'текущих работ';
+      utilization.textContent = `${current} ${work}${upcoming}`;
       copy.append(utilization);
     }
     label.append(input, copy);
@@ -230,7 +235,10 @@ if(detailsDialog&&detailsTrigger){
     }
   };
   const close=()=>{reset();detailsDialog.close();};
-  detailsTrigger.addEventListener('click',()=>detailsDialog.showModal());
+  detailsTrigger.addEventListener('click',()=>{
+    detailsDialog.showModal();
+    detailsDialog.querySelector('.shlz-modal__body').scrollTop = 0;
+  });
   detailsDialog.querySelector('[data-object-details-close]')?.addEventListener('click',close);
   detailsDialog.querySelector('[data-object-details-cancel]')?.addEventListener('click',close);
   detailsDialog.addEventListener('click',event=>{if(event.target===detailsDialog)close();});

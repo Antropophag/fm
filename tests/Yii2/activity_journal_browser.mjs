@@ -1,4 +1,5 @@
 import {createRequire} from 'node:module';
+import {checkRegister} from '../Support/register_layout.mjs';
 const require = createRequire(import.meta.url);
 let raw = ''; for await (const part of process.stdin) raw += part;
 const input = JSON.parse(raw);
@@ -18,6 +19,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no overflow list '+width);
     check(await page.locator('.fm2-journal-filters').evaluate(el => getComputedStyle(el).display === 'grid'), 'filter stylesheet active '+width);
+    if (width === 1440) await checkRegister(page, '.fm2-journal-filters');
     const advanced = page.locator('.fm2-journal-advanced');
     check(await advanced.getAttribute('open') === null, 'secondary filters collapsed by default '+width);
     await advanced.locator('summary').press('Enter');

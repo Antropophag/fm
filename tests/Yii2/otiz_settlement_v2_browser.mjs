@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { checkConfirmation } from './otiz_confirmation_layout.mjs';
 import path from "node:path";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -163,6 +164,7 @@ try {
   for(const [action,kind]of [['Отменить расчёт','cancel'],['Заменить расчёт','replace']]){
     await page.getByRole('button',{name:action,exact:true}).click();
     const dialog=page.locator(`[data-v2-lifecycle-dialog="${kind}"]`);await dialog.waitFor({state:'visible'});
+    await checkConfirmation(page, dialog);
     assert.equal(await dialog.locator('input[name="reason"][type="hidden"]').count(),0,'lifecycle has no fabricated hidden reason');
     assert.equal(await dialog.getByLabel(/Причина/).getAttribute('required')!==null,true,'lifecycle requires entered reason');
     assert.ok((await dialog.innerText()).includes('#'+draftId),'lifecycle confirmation names exact calculation');
@@ -177,6 +179,7 @@ try {
     .getByRole("button", { name: "Отметить выплату", exact: true })
     .click();
   const confirmation=page.locator('[data-v2-payment-dialog] [data-confirm-summary]');
+  await checkConfirmation(page, page.locator('[data-v2-payment-dialog]'));
   const confirmationText=(await confirmation.innerText()).replace(/\u00a0/g,' ');
   for(const text of ['#'+draftId,'26.09.2026','2 объекта','10 800,00','вне FMonitor'])assert.ok(confirmationText.includes(text),'whole payment scope visible: '+text);
   for (const width of [1440, 390]) {
@@ -233,6 +236,19 @@ try {
   await page.getByRole('button',{name:'Отменить отметку выплаты',exact:true}).click();
   const reversal=page.locator('[data-v2-reversal-dialog]');
   await reversal.waitFor({state:'visible'});
+  await checkConfirmation(page, reversal);
+  const reversalPosts = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/reverse')) reversalPosts.push(request.url());
+  });
+  await reversal.getByLabel(/Причина/).fill('Проверка отмены без отправки');
+  await reversal.getByRole('checkbox').check();
+  const cancelReversal = reversal.getByRole('button', {name:'Отмена', exact:true});
+  assert.equal(await cancelReversal.getAttribute('type'), 'button');
+  await cancelReversal.click();
+  assert.equal(await reversal.isVisible(), false);
+  assert.equal(reversalPosts.length, 0);
+  await page.locator('[data-v2-reversal-open]').click();
   assert.match(await reversal.innerText(),/ошибочн/i);
   assert.match(await reversal.innerText(),/перечисления.*не было/i);
   assert.equal(await reversal.locator('[name="kind"]').inputValue(),'erroneous_mark','posted operation explicitly voids an erroneous mark');
@@ -244,6 +260,7 @@ try {
   const audit=page.locator('[data-calculation-history]');
   await audit.locator('summary').click();
   assert.match(await audit.innerText(),/Выплата отмечена/);
+  assert.equal(reversalPosts.length, 1, 'only explicit confirmation posts the reversal');
   assert.match(await audit.innerText(),/Browser: перечисления не было/,'original payment and reasoned cancellation stay in history');
   await page.goto(c.origin+'/pilot/otiz/payments?filter=waiting&year=all');
   assert.equal(await page.locator(`a[href="/pilot/otiz/calculations/${draftId}"]`).count(),1,'reversed calculation is back in payable queue');

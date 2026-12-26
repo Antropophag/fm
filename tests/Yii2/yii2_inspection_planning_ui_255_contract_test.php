@@ -5,6 +5,8 @@ $read=static function(string$p)use($root):string{$path=$root.'/'.$p;return is_fi
 $must=static function(bool$v,string$m):void{if(!$v)throw new RuntimeException('INTENDED_RED: '.$m);};
 $routes=$read('config/yii/web.php').$read('app/YiiRuntime/Controllers/ObjectQueueController.php').$read('app/YiiRuntime/Controllers/ChecklistController.php');
 $view=$read('app/YiiRuntime/Views/construction-control.php');
+$must(str_contains($view, '/_inspection-dialog.php'), 'construction control uses shared inspection dialog');
+$view.=$read('app/YiiRuntime/Views/_inspection-dialog.php');
 $calendar=$read('app/YiiRuntime/Controllers/CalendarController.php').$read('app/YiiRuntime/Views/calendar.php');
 $asset=$read('app/YiiRuntime/Assets/inspection-schedule.js');
 $queue=$read('app/PilotHttp/MariaDbConstructionControlQueue.php').$read('app/InstallationProcess/MariaDbYiiObjectQueue.php');

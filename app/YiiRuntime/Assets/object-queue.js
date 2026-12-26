@@ -62,15 +62,15 @@ if (form && !new URL(location.href).searchParams.has('chart')) {
         surface.querySelector(reset).href = nextSurface.querySelector(reset).getAttribute('href');
       } else if (directory) {
         surface.dataset.filteredCount = nextSurface.dataset.filteredCount;
-        const exportLink = document.querySelector('[data-assignment-export]');
-        const nextExport = next.querySelector('[data-assignment-export]');
+        const exportLink = form.querySelector('[data-assignment-export]');
+        const nextExport = nextForm.querySelector('[data-assignment-export]');
         if (nextExport && exportLink) exportLink.href = nextExport.getAttribute('href');
-        else if (nextExport) total.after(nextExport);
+        else if (nextExport) form.querySelector('.fm2-installer-actions button').after(nextExport);
         else exportLink?.remove();
         const reset = 'a[href="/pilot/installers"]';
         const nextReset = nextForm.querySelector(reset);
         if (!nextReset) form.querySelector(reset)?.remove();
-        else if (!form.querySelector(reset)) form.append(nextReset);
+        else if (!form.querySelector(reset)) form.querySelector('.fm2-directory-actions').append(nextReset);
       } else {
         document.querySelector('.fm2-inspection-notice')?.remove();
       }

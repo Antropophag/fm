@@ -67,7 +67,11 @@
         reasonDialog.querySelector("[data-reason-title]").textContent = title;
         reasonDialog.querySelector("[data-reason-copy]").textContent = copy;
         input.value = "";
+        const error = reasonDialog.querySelector("[data-reason-error]");
+        error.hidden = true;
+        input.removeAttribute("aria-invalid");
         const finish = (value) => {
+            reasonDialog.removeEventListener("cancel", cancel);
             reasonDialog.close();
             reasonDialog
               .querySelector("[data-reason-confirm]")
@@ -79,7 +83,10 @@
           },
           confirmReason = () => {
             const value = input.value.trim();
-            if (value) finish(value);
+            if (value) return finish(value);
+            input.setAttribute("aria-invalid", "true");
+            error.hidden = false;
+            input.focus();
           },
           cancel = () => finish(null);
         reasonDialog
@@ -88,6 +95,7 @@
         reasonDialog
           .querySelector("[data-reason-cancel]")
           .addEventListener("click", cancel);
+        reasonDialog.addEventListener("cancel", cancel);
         reasonDialog.showModal();
         input.focus();
       });
@@ -98,6 +106,7 @@
         dialog.className = "shlz-modal fm2-confirm-dialog";
         dialog.innerHTML =
           '<div class="shlz-modal__surface"><header class="shlz-modal__header"><h2 class="shlz-modal__title"></h2></header><div class="shlz-modal__body"><p></p></div><footer class="shlz-modal__footer"><button class="shlz-button shlz-button--secondary" type="button" data-cancel>Отмена</button><button class="shlz-button shlz-button--primary" type="button" data-confirm></button></footer></div>';
+        dialog.setAttribute("aria-label", title);
         dialog.querySelector("h2").textContent = title;
         dialog.querySelector("p").textContent = copy;
         dialog.querySelector("[data-confirm]").textContent = action;
@@ -106,6 +115,7 @@
           dialog.remove();
           resolve(value);
         };
+        dialog.addEventListener("cancel", () => finish(false));
         dialog
           .querySelector("[data-cancel]")
           .addEventListener("click", () => finish(false));
@@ -186,6 +196,7 @@
         dialog.className = "shlz-modal fm2-field-review";
         dialog.innerHTML =
           '<div class="shlz-modal__surface"><header class="shlz-modal__header"><h2 class="shlz-modal__title">Посмотреть изменения</h2></header><div class="shlz-modal__body"><section data-field-review-local><h3>Местное действие</h3><p>Загружаем…</p></section><section data-field-review-server><h3>Текущее состояние на сервере</h3><p data-review-state role="status">Загружаем изменения…</p><div data-review-items></div></section></div><footer class="shlz-modal__footer"><button class="shlz-button shlz-button--secondary" type="button" data-review-cancel>Отмена</button><button class="shlz-button shlz-button--secondary" type="button" data-review-retry hidden>Повторить загрузку</button><button class="shlz-button shlz-button--primary" type="button" data-review-confirm disabled>Применить заново</button></footer></div>';
+        dialog.setAttribute("aria-label", dialog.querySelector("h2").textContent);
         const local = dialog.querySelector("[data-field-review-local] p");
         const state = dialog.querySelector("[data-review-state]");
         const items = dialog.querySelector("[data-review-items]");
@@ -228,6 +239,7 @@
         dialog
           .querySelector("[data-review-cancel]")
           .addEventListener("click", () => close(null));
+        dialog.addEventListener("cancel", () => close(null));
         retry.addEventListener("click", load);
         confirm.addEventListener("click", () => {
           if (review) close(review.baseRevision);
@@ -875,6 +887,8 @@
           return label;
         }),
       );
+      installerDialog.querySelector("[data-installer-item-name]").textContent = itemTitle(Number(row.dataset.checkItem));
+      installerDialog.querySelector("[data-installer-error]").hidden = true;
       installerDialog.showModal();
     }
     installerDialog

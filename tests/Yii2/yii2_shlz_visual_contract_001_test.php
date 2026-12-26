@@ -25,6 +25,8 @@ foreach ($views as $view) $check(is_file($root . '/app/YiiRuntime/Views/' . $vie
 $css = (string) file_get_contents($root . '/app/YiiRuntime/Assets/pilot.css');
 $selection = (string) file_get_contents($root . '/app/YiiRuntime/Views/selection.php');
 $snapshot = (string) file_get_contents($root . '/app/YiiRuntime/Views/otiz-snapshot.php');
+$calculation = (string) file_get_contents($root . '/app/YiiRuntime/Views/otiz-calculation-v2.php');
+$confirmation = (string) file_get_contents($root . '/app/YiiRuntime/Views/_otiz-confirm.php');
 $dialogPosition = strpos($selection, '<dialog class="shlz-modal fm2-selection-modal"');
 $pickerPosition = strpos($selection, 'data-selection-picker');
 $formEnd = strrpos($selection, '</form>');
@@ -34,8 +36,19 @@ $check(is_int($dialogPosition) && is_int($pickerPosition) && is_int($formEnd)
     'workflow dialog uses public modal outside the submitting form');
 $check(!str_contains($css, '[data-selection-picker] .fm2-selection-modal'), 'V03 actual sibling dialog owns responsive rules');
 $check(!str_contains($css, '.fm2-shell:has(.fm2-otiz)'), 'V05 subject page does not own global shell geometry');
-$check(str_contains($snapshot, '<dialog class="shlz-modal fm2-otiz-payment-dialog"'), 'V04 payment confirmation uses public modal element');
+$hasPaymentModal = static function (string $source, string $marker, array $classes): bool {
+    return preg_match('/<dialog\s+class="([^"]+)"\s+' . preg_quote($marker, '/') . '(?=[\s<>])/', $source, $match) === 1
+        && array_diff($classes, preg_split('/\s+/', $match[1])) === [];
+};
+$check($hasPaymentModal($snapshot, 'data-otiz-payment-dialog', ['shlz-modal', 'fm2-otiz-payment-dialog', 'fm2-otiz-confirm-dialog']),
+    'V04 payment confirmation uses public modal element');
 $check(!str_contains($snapshot, 'data-otiz-payment-dialog aria-hidden="true" role="dialog"'), 'V04 no ARIA-only payment dialog');
+$check(str_contains($calculation, "\$actions=['payments']; require __DIR__.'/_otiz-confirm.php';"),
+    'V04 calculation uses the shared confirmation partial for payments');
+$check(str_contains($confirmation, "\$payment = \$action === 'payments';")
+    && str_contains($confirmation, "\$group = \$payment ? 'payment' :")
+    && $hasPaymentModal($confirmation, 'data-v2-<?=$group?>-dialog', ['shlz-modal', 'fm2-otiz-confirm-dialog']),
+    'V04 shared payment confirmation uses public modal element');
 $check(preg_match('/\.fm2-otiz-archive\s+:is\(th,td\)[^{]*\{[^}]*text-overflow\s*:\s*ellipsis/s', $css) !== 1, 'V06 financial/history values are not irreversibly ellipsized');
 
 $tableViews = ['objects.php', 'construction-control.php', 'installers.php', 'users.php', 'roles.php', 'otiz.php', 'otiz-snapshot.php', '_otiz-snapshot-list.php', 'deadline-certificates.php'];

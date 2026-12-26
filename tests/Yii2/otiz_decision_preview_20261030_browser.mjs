@@ -21,7 +21,8 @@ try{
  await Promise.all([page.waitForNavigation(),dialog.getByRole('button',{name:'Предпросмотр',exact:true}).click()]);
  dialog=page.locator('.fm2-otiz-v2-editor-dialog[open]');await dialog.waitFor();
  assert.equal(await dialog.locator('[name=employeeId]').inputValue(),'202','INTENDED_RED: preview must reopen selected numeric employee, not first recipient');
- assert.match(await dialog.locator('h2').innerText(),/Сидоров Сергей/);
+ assert.equal(await dialog.locator('h2:visible').innerText(),'Решение по выплате');
+ assert.equal(await dialog.locator('[data-editor-subject]:visible').innerText(),'014903 · Сидоров Сергей');
  assert.equal(await dialog.locator('[name=reason]').inputValue(),'Проверка решения выбранного монтажника');assert.equal(await dialog.locator('[name=decision]:checked').inputValue(),'do_not_pay');
  assert.equal(await dialog.locator('[name=operationId]').inputValue(),operation);assert.equal(await dialog.locator('[name=expectedRevision]').inputValue(),revision);
  const preview=dialog.locator('[data-preview-kind=decision]');await preview.waitFor();

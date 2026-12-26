@@ -1,4 +1,5 @@
 import {createRequire} from 'node:module';
+import {checkAdminForm} from '../Support/admin_form_layout.mjs';
 const require=createRequire(import.meta.url);
 let raw='';for await(const part of process.stdin)raw+=part;
 const input=JSON.parse(raw),{chromium}=require(input.playwright);
@@ -11,6 +12,15 @@ try {
   const page=await context.newPage();
   await page.goto(input.url+'/pilot/admin/users?q=Layout&status=active&role=9210');
   await page.locator('.fm2-user-table').waitFor();await page.evaluate(()=>document.fonts.ready);
+  if (width === 1440) {
+    await checkAdminForm(page, '.fm2-invite-panel');
+    const roles = await context.newPage();
+    await roles.goto(input.url+'/pilot/admin/roles');
+    await roles.locator('.fm2-role-name').first().evaluate(el => el.textContent = 'ДлинноеНазвание'.repeat(8));
+    await roles.setViewportSize({width:320,height:640});
+    check(await roles.locator('.fm2-role-surface').evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX === 'auto' && document.documentElement.scrollWidth <= innerWidth), 'long roles scroll only inside the table');
+    await roles.close();
+  }
   const geometry=await page.evaluate(()=>{
    const nav=document.querySelector('nav[aria-label="Страницы пользователей"]');
    const links=[...nav.querySelectorAll('a')],one=links.find(e=>e.textContent.trim()==='1').getBoundingClientRect(),two=links.find(e=>e.textContent.trim()==='2').getBoundingClientRect();
@@ -31,7 +41,28 @@ try {
   check(await page.locator('.fm2-user-table tbody tr').count()===2,`${width}: page two rows`);
   check(await page.getByRole('navigation',{name:'Страницы пользователей'}).locator('a[aria-current="page"]').textContent()==='2',`${width}: current page`);
   await page.locator('[data-user-editor-open]').first().click();await page.locator('[data-user-editor-dialog][open]').waitFor();
-  await page.locator('[data-user-editor-close]').click();
+  if (width === 1440) await checkAdminForm(page, '[data-user-role-form]');
+  const dialog=page.getByRole('dialog',{name:'Доступ пользователя'});
+  await dialog.waitFor();
+  const roleForm=dialog.locator('[data-user-role-form]');
+  check(await roleForm.locator('[data-shlz-select] .shlz-select__trigger[role="combobox"]').count()===1,
+   `${width}: assign roles with the shared shlz select`);
+  check(await dialog.locator('select:visible, [role="combobox"]:not(.shlz-select__trigger), button[type="submit"]:not(.shlz-button,.shlz-tag__remove)').count()===0,
+   `${width}: no parallel picker or unstyled actions in the editor`);
+  if(width===390)await page.setViewportSize({width:320,height:480});
+  const usable=await dialog.evaluate(root=>{
+   const body=root.querySelector('[data-user-editor-host]');
+   const last=body.querySelector('[data-user-editor]').lastElementChild;
+   body.scrollTop=body.scrollHeight;
+   const bounds=body.getBoundingClientRect();
+   return !body.querySelector('[data-user-editor-back]') && body.scrollWidth<=body.clientWidth &&
+    body.querySelector('h1').getBoundingClientRect().left-bounds.left>=16 &&
+    last.getBoundingClientRect().bottom<=bounds.bottom+1 &&
+    root.querySelector('footer').getBoundingClientRect().bottom<=innerHeight;
+  });
+  check(usable,`${width}: user editor content fits and last action scrolls into view`);
+  await page.locator(width===390?'[data-user-editor-done]':'[data-user-editor-close]').click();
+  check(await page.locator('[data-user-editor-open]').first().evaluate(e=>e===document.activeElement),`${width}: editor restores focus`);
   await context.close();
  }
  // CHECKLIST-SYNC-UPDATE-001: compatible updates stay usable; real incompatibility stays contextual.

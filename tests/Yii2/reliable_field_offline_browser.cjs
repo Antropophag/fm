@@ -50,6 +50,7 @@ await scenario('A3/A4 ordinary offline clicks plus photo survive reload and reac
  await checklist(page);await page.evaluate(()=>Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error("service worker was not installed")),10000))]));await pause(350);await context.setOffline(true);await item(page,28);await item(page,29);await photo(page,11);
  let s=await until(page,x=>x.operations.length===3&&x.photos.length===1,'three durable intentions');const ids=s.operations.map(x=>x.clientOperationId).sort();await page.reload();s=await until(page,x=>x.operations.length===3,'reload restores');assert(JSON.stringify(ids)===JSON.stringify(s.operations.map(x=>x.clientOperationId).sort()),'no recreated IDs');await page.locator('[data-checklist][data-field-ready="true"]').waitFor();await page.locator('[data-photo-strip] img[src^="blob:"]').waitFor();assert(await page.locator('[data-photo-strip] img[src^="blob:"]').count()===1,'restored local preview');
  await context.setOffline(false);s=await until(page,x=>x.operations.length===3&&active(x).length===0,'all ordinary actions accepted',15000);assert(s.operations.every(x=>x.status==='accepted'),'no self conflict');assert(s.photos.length===0,'acknowledged blob released only after receipt');await page.locator('[data-sync-banner][data-state="ok"]').waitFor();assert(await page.locator('[data-sync-copy]').innerText()==='Синхронизировано','incumbent accepted state remains distinguishable from local pending');await page.reload();const acceptedPhoto=page.locator('[data-photo-strip] img[src*="/photos/"]').first();await acceptedPhoto.waitFor();await acceptedPhoto.evaluate(img=>img.decode());assert(await acceptedPhoto.evaluate(img=>img.complete&&img.naturalWidth>0),'accepted local photo retains usable server thumbnail after Blob release');assert(await acceptedPhoto.locator('..').getAttribute('href')!=='#','accepted local photo retains original server link');assert(await page.locator('[data-check-item="28"] .fm2-check-toggle').getAttribute('aria-checked')==='true','server refresh retains first');assert(await page.locator('[data-check-item="29"] .fm2-check-toggle').getAttribute('aria-checked')==='true','server refresh retains second');
+ await require('../Support/checklist_dialog_layout.cjs')(page);
 });
 await scenario('A4 exact replay after server commit and lost response',async({page})=>{
  await checklist(page);let lost=false,wire=[];await page.route('**/checklist/operations',async r=>{const op=r.request().postDataJSON();wire.push(JSON.stringify(op));if(!lost){const response=await r.fetch();const body=await response.json();if(body.status!=='accepted'){await r.fulfill({response});return;}lost=true;await r.abort('connectionreset');}else await r.continue();});await item(page,30);await until(page,x=>x.operations.length===1&&x.operations[0].status==='accepted','exact retry resumes',12000);assert(wire.length>=2&&new Set(wire).size===1,'immutable payload across uncertainty');
@@ -148,7 +149,11 @@ await scenario('A3/A6 two-tab photo cap reserves 150th slot atomically and relea
  const settled=await rows(page);
  assert(settled.photos.length===150&&active(settled).length===150,'exactly one winner for 150th slot');
  assert(!await page.locator('[data-unsaved-photo]').count()&&!await other.locator('[data-unsaved-photo]').count(),'business photo cap is not storage recovery');
- await winner.locator(`[data-field-photo-discard][data-operation-id="${last.clientOperationId}"]`).click();
+ const discard = winner.locator(`[data-field-photo-discard][data-operation-id="${last.clientOperationId}"]`);
+ await discard.click();
+ await require('../Support/checklist_dialog_layout.cjs').checkDialog(winner, 'Удалить сохранённое фото?');
+ await winner.keyboard.press('Escape');
+ await discard.click();
  await winner.locator('dialog[open] [data-confirm]').click();
  await until(winner,x=>x.photos.length===149&&x.operations.some(r=>r.clientOperationId===last.clientOperationId&&r.status==='discarded'),'last unattempted slot released');
  await photo(winner,252,'cap-replacement.png');
