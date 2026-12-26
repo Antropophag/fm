@@ -40,9 +40,13 @@ final class MariaDbJobQueue implements JobQueue
                 $s->execute('UPDATE '.$s->table('fm2_jobs')." SET status='leased',attempt=?,worker_id=?,lease_token=?,leased_at_utc=?,lease_expires_at_utc=?,heartbeat_at_utc=?,failure_code=NULL,result_json=NULL,completed_at_utc=NULL WHERE job_id=?",[$attempt,$worker,$token,$now,$expires,$now,(int)$job['job_id']]);
                 $job=array_replace($job,['attempt'=>$attempt,'worker_id'=>$worker,'lease_token'=>$token]);
                 $s->event($job,'claimed',$now);
-                $out[]=['jobId'=>(int)$job['job_id'],'jobIdentity'=>$job['idempotency_key'],'jobType'=>$job['job_type'],
+                $claim=['jobId'=>(int)$job['job_id'],'jobIdentity'=>$job['idempotency_key'],'jobType'=>$job['job_type'],
                     'payloadVersion'=>(int)$job['payload_version'],'payload'=>json_decode($job['payload_json'],true,512,JSON_THROW_ON_ERROR),
                     'attempt'=>$attempt,'leaseToken'=>$token,'leasedAtUtc'=>$now,'leaseExpiresAtUtc'=>$expires];
+                if ($job['job_type'] === 'installer-utilization.capture') {
+                    $claim['actor'] = json_decode($job['actor_json'], true, 32, JSON_THROW_ON_ERROR);
+                }
+                $out[] = $claim;
             }
             return $out;
         });

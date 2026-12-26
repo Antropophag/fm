@@ -460,6 +460,7 @@
         "app/Jobs/JobsRuntimeConfiguration.php",
         "app/Jobs/JobsRuntimeRequest.php",
         "app/Jobs/JobsSchedulerProcess.php",
+        "app/Jobs/MariaDbJobQueue.php",
         "app/Jobs/OtizDisplayScheduler.php",
         "app/Jobs/MariaDbJobsHealth.php",
         "app/YiiRuntime/Commands/JobsController.php"
