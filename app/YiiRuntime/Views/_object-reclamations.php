@@ -54,7 +54,7 @@ $problem=match($ticketRegister['binding']) {
                     $url='https://service.shlz.ru/scp/tickets.php?'.($direct?'id='.(int)$claim['ticketId']:'a=search&query='.rawurlencode($claim['number'])); ?>
                     <a class="shlz-link" href="<?= Html::encode($url) ?>" target="_blank" rel="noopener noreferrer" title="<?= $direct?'Открыть заявку':'Найти по номеру' ?> в osTicket (новая вкладка)">
                         № <?= $number ?><?= $direct?'':' · поиск' ?>
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3H3v10h10v-3M9 2h5v5M14 2 7 9"/></svg>
+                        <span aria-hidden="true">↗</span>
                     </a>
                     <?php if (!$claim['matched']): ?><small>Привязка изменилась</small><?php endif ?>
                 <?php else: ?><?= $number ?><?php endif ?>
