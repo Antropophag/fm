@@ -3,9 +3,11 @@ declare(strict_types=1);
 namespace FMonitor2\Jobs;
 
 /** One native transaction owns a schedule slot and its generic queued job. */
-final readonly class MariaDbWorkforceScheduler
+final class MariaDbWorkforceScheduler
 {
-    public function __construct(private \mysqli $db,private string $prefix)
+    private ?array $confirmed = null;
+
+    public function __construct(private readonly \mysqli $db,private readonly string $prefix)
     {
         JobValues::text($prefix,'/^[A-Za-z0-9_]{0,25}$/D');
     }
@@ -15,10 +17,14 @@ final readonly class MariaDbWorkforceScheduler
         $local=(new \DateTimeImmutable($nowUtc))->setTimezone(new \DateTimeZone('Europe/Moscow'));
         if((int)$local->format('i')<7)$local=$local->modify('-1 hour');
         $local=$local->setTime((int)$local->format('H'),7,0,0);
-        $slot=$local->format('Y-m-d\TH');$key='workforce-hourly-v1/'.$slot;
+        $slot=$local->format('Y-m-d\TH');
+        if (($this->confirmed['slot'] ?? null) === $slot) {
+            return $this->confirmed;
+        }
+        $key='workforce-hourly-v1/'.$slot;
         $due=$local->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
         $s=new MariaDbJobsSession($this->db,$this->prefix,static fn(): string=>$nowUtc);
-        return $s->transaction(function()use($s,$nowUtc,$slot,$key,$due): array{
+        $result = $s->transaction(function()use($s,$nowUtc,$slot,$key,$due): array{
             $slots=$s->table('fm2_scheduler_slots');
             $latestSql="SELECT * FROM {$slots} WHERE schedule_key LIKE 'workforce-hourly-v1/%' ORDER BY due_at_utc DESC LIMIT 1 FOR UPDATE";
             $latest=$s->rows($latestSql)[0]??null;
@@ -44,6 +50,11 @@ final readonly class MariaDbWorkforceScheduler
             $s->execute("INSERT INTO {$slots}(schedule_key,due_at_utc,enqueued_at_utc,skipped_slots,job_id) VALUES(?,?,?,?,?)",[$key,$due,$nowUtc,$skipped,$job['jobId']]);
             return ['slot'=>$slot,'dueAt'=>$due,'created'=>true,'jobId'=>$job['jobId'],'skippedSlots'=>$skipped];
         });
+        // A clock rewind into a skipped hour may return a later slot. Only remember an exact match after commit.
+        if ($result['slot'] === $slot) {
+            $this->confirmed = array_replace($result, ['created'=>false]);
+        }
+        return $result;
     }
     private function result(array $row,bool $created): array
     {
