@@ -94,6 +94,14 @@ final class MariaDbPremiumInputRows
         foreach ($attrs as $row) $this->attributions[$caseByOperation[$row['client_operation_id']]][] = $row;
         $this->details = self::group($this->batches("SELECT * FROM `{$p}fm2_pilot_object_details` WHERE object_id IN({ids})", $objects), 'object_id');
         $this->edits = self::group($this->batches("SELECT revision,values_json,updated_at_utc,object_id FROM `{$p}fm2_object_detail_edits` WHERE object_id IN({ids}) ORDER BY revision DESC", $objects), 'object_id');
+        $this->loadDeadlines($cases);
+    }
+
+    /** Read current transfer certificates and reclamations without loading financial facts. */
+    public function loadDeadlines(array $cases): void
+    {
+        $p = $this->prefix;
+        $this->certificateBytes = $this->reclamations = [];
         $this->certificateRoots = self::group($this->batches("SELECT * FROM `{$p}fm2_deadline_certificate_roots` WHERE installation_case_id IN({ids})", $cases), 'installation_case_id');
         $revisions = $this->batches("SELECT * FROM `{$p}fm2_deadline_certificate_revisions` WHERE installation_case_id IN({ids}) ORDER BY revision_number", array_keys($this->certificateRoots));
         $this->certificateRevisions = self::group($revisions, 'installation_case_id');

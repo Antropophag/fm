@@ -61,7 +61,8 @@ body:has(.fm2-address-register) .fm2-feedback-fab { display: none; }
   .fm2-address-register { gap: 16px; }
   .fm2-register-title { gap: 4px 12px; }
   .fm2-register-title h1 { font-size: 22px; line-height: 28px; }
-  .fm2-register-tools { inline-size: 100%; }
+  .fm2-register-tools { inline-size: 100%; flex-wrap: wrap; }
+  .fm2-register-tools > [data-register-export].shlz-button { flex-basis: 100%; }
   .fm2-register-tools > .shlz-button { flex: 1; }
   body:has(.fm2-address-register) .fm2-feedback-fab { display: none; }
 }

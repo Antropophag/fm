@@ -56,10 +56,13 @@ try {
     $historical = $reader->forDate('2026-09-03')[0];
     assertSameValue([], $historical['issues'], 'A later order does not invalidate proven work by the former installer');
     assertSameValue(null, $historical['sourceEvidence']['composition'], 'A future-dated order is not presented as the composition on the report date');
+    assertSameValue([], $historical['sourceEvidence']['assignmentsByTab'], 'Future order cannot supply assignment columns');
     assertSameValue(['7001'], array_column($historical['team'], 'tab'), 'Former installer remains the historical contributor after a crew change');
     assertSameValue([200], array_column($historical['team'], 'contribution'), 'Later work does not enter the earlier calculation');
     $current = $reader->forDate('2026-09-18')[0];
     assertSameValue(['7001', '7002'], array_column($current['team'], 'tab'), 'Cumulative evidence retains both historical and new contributors');
+    assertSameValue([7002], array_keys($current['sourceEvidence']['assignmentsByTab']), 'Current order cannot be assigned to an unlisted former installer');
+    assertSameValue('individual', $current['sourceEvidence']['assignmentsByTab'][7002]['form'], 'One installer on the order even when the calculation includes two recipients');
     assertSameValue([200, 200], array_column($current['team'], 'contribution'), 'Each contributor retains only their proven work');
     $db->prepare("DELETE FROM {$p}fm2_checklist_operation_installers WHERE client_operation_id=?")
         ->execute([$operation['clientOperationId']]);

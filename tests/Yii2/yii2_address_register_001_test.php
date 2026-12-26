@@ -27,6 +27,22 @@ try{
  $form=['_csrf'=>$csrf,'expectedRevision'=>'0','visible'=>json_encode(['registrationNumber','address','comment'])];$path='/pilot/address-register/preferences';
  assertSameValue(405,$h->request('GET',$path,[],$a)['status'],'write POST only');assertSameValue(405,$h->request('HEAD',$path,[],$a)['status'],'write rejects HEAD');assertSameValue(405,$h->request('POST','/pilot/address-register',['_csrf'=>$csrf],$a)['status'],'index rejects POST');assertSameValue(400,$h->request('POST',$path,array_replace($form,['_csrf'=>'wrong']),$a)['status'],'native CSRF');
  $r=$h->request('POST',$path,$form,$a);assertSameValue(200,$r['status'],'save JSON');$saved=json_decode($r['body'],true,flags:JSON_THROW_ON_ERROR);assertSameValue(['revision'=>1,'visible'=>['registrationNumber','address','comment'],'layoutVersion'=>2],$saved,'exact saved layout');
+ $url='/pilot/address-register?excel=1&q=REG-451201';
+ assertSameValue(403,$h->request('GET',$url,[],$denied)['status'],'no export without objects.read');
+ assertSameValue(409,$h->request('GET','/pilot/address-register?excel=0',[],$a)['status'],'reject stale layout');
+ assertSameValue(400,$h->request('GET',$url.'&page=2',[],$a)['status'],'export is not paginated');
+ $download=$h->request('GET',$url,[],$a);
+ assertSameValue(200,$download['status'],'download registered objects');
+ assertSameValue('no-store',$download['headers']['cache-control'][0]??null,'private XLSX');
+ $tmp=tempnam(sys_get_temp_dir(),'ap-');
+ try {
+  file_put_contents($tmp,$download['body']);$zip=new ZipArchive();
+  assertSameValue(true,$zip->open($tmp),'valid workbook');
+  $sheet=simplexml_load_string($zip->getFromName('xl/worksheets/sheet1.xml'));$zip->close();
+  assertSameValue(2,count($sheet->sheetData->row),'applied search');
+  assertSameValue(3,count($sheet->sheetData->row[0]->c),'saved columns only');
+  assertSameValue('REG-451201',(string)$sheet->sheetData->row[1]->c[0]->is->t,'matching registration number');
+ } finally {unlink($tmp);}
  $store=new FMonitor2\AddressRegister\ColumnPreferences($state.'/address-register-preferences',static fn(int$id)=>true);assertSameValue($saved,$store->read(9101),'authenticated identity owns persisted state');
  assertSameValue(409,$h->request('POST',$path,$form,$a)['status'],'stale CAS conflict');
  $form['expectedRevision']='1';
@@ -40,7 +56,7 @@ try{
  $f->db->query("DELETE FROM {$p}fm2_pilot_role_permissions WHERE role_id=9210 AND permission='objects.read'");assertSameValue(403,$h->request('POST',$path,$bform,$b)['status'],'revocation blocks save');
  foreach(['?q[]=x','?page=0','?page=99999999999999999999999','?status=bad','?q=a&q=b','?sort=secret','?page[]=1','?status[]=installation','?q=%ZZ','?q='.str_repeat('a',121)]as$q)assertSameValue(400,$h->request('GET','/pilot/address-register'.$q,[],$a)['status'],'query validation '.$q);
  // Effective edits override stale mirror values; technical snapshot display remains available.
- $f->insert($p.'fm2_object_detail_edits',['object_id'=>451201,'revision'=>1,'values_json'=>json_encode(['address'=>'Новый адрес <script>alert(1)</script>','regnumber'=>'NEW-451201','comment'=>'Проверить монтаж','floors'=>17]),'updated_at_utc'=>'2026-11-13 12:00:00','updated_by_user_id'=>9101]);
+ $f->insert($p.'fm2_object_detail_edits',['object_id'=>451201,'revision'=>1,'values_json'=>json_encode(['address'=>'Новый адрес <script>alert(1)</script>','regnumber'=>'NEW-451201','comment'=>'Проверить монтаж','floors'=>17,'stops'=>7]),'updated_at_utc'=>'2026-11-13 12:00:00','updated_by_user_id'=>9101]);
  $owner=FMonitor2\YiiRuntime\InstallationProcessFactory::addressRegister($f->connection(),$p,'');$model=$owner->read(9101,'NEW-451201');assertSameValue(1,$model['filters']['total'],'search effective registration');$row=$model['objects'][0];assertSameValue(['NEW-451201','Новый адрес <script>alert(1)</script>','2026-09-01'],[$row['registrationNumber'],$row['address'],$row['actualStartDate']],'canonical values');assertSameValue('17',(string)$row['floors'],'technical effective override');
  $r=$h->request('GET','/pilot/address-register?q=NEW-451201',[],$a);assertSameValue(false,str_contains($r['body'],'<script>alert(1)</script>'),'escape source HTML');assertSameValue(true,str_contains($r['body'],'&lt;script&gt;'),'literal still visible');
  // Exact full-row oracle: latest edits and corrected completion facts override old values.
@@ -55,7 +71,8 @@ try{
   }
  }
  $expectedRow=['id'=>451201,'caseId'=>6101,'address'=>'Новый адрес <script>alert(1)</script>','entrance'=>'1','registrationNumber'=>'NEW-451201','factoryNumber'=>'ZAV-451201','status'=>'Работы завершены','completionProgress'=>100,'plannedStartDate'=>'2026-09-12','plannedFinishDate'=>'2026-11-25','actualStartDate'=>'2026-09-01','actualFinishDate'=>'2026-09-13','controlEngineer'=>null,'installers'=>null,'floors'=>'17','weight'=>'630 кг','speed'=>'1,6 м/с','lift_type'=>'Пассажирский','pittype'=>'Каркасная','pitmaterial'=>'Металл','paired'=>'Да','ptoDate'=>'2026-09-13','declarationDate'=>'2026-09-14','comment'=>'Проверить монтаж'];
- $exact=$owner->read(9101,'NEW-451201')['objects'][0];assertSameValue($expectedRow,$exact,'all 22 columns, latest completion correction, effective and snapshot sources');
+ $expectedRow+=['stops'=>'7','contractNormDays'=>null,'certificateDate'=>null,'transferredFinishDate'=>null,'calculationDate'=>null,'organizationType'=>null,'orderNumber'=>null,'orderDate'=>null];
+ $exact=$owner->read(9101,'NEW-451201')['objects'][0];assertSameValue($expectedRow,$exact,'all columns, latest completion correction, effective and snapshot sources');
  $f->db->query("UPDATE fm_maintable SET workdateendadjusted='0000-00-00' WHERE id=451201");assertSameValue('2026-12-01',$owner->read(9101,'NEW-451201')['objects'][0]['plannedFinishDate'],'invalid adjusted finish falls back to plan');
  // Mirror-only object stays visible without invented process state or broken card link.
  $f->insert('fm_maintable',['id'=>999001,'ordadr_address'=>'Без дела % _ \\','entrance'=>'2','regnumber'=>'UNSTARTED']);
@@ -69,6 +86,8 @@ try{
  $f->db->query("UPDATE fm_maintable SET ordadr_address='Синтетический А' WHERE id=451251");
  $ordered=$owner->read(9101,'Синтетический');assertSameValue([451251,451252,...range(451202,451249)],array_map('intval',array_column($ordered['objects'],'id')),'address then entrance then id across boundary');
  assertSameValue([451250],array_map('intval',array_column($owner->read(9101,'Синтетический','',2)['objects'],'id')),'reordered second page exact');
+ $export=$owner->read(9101,'Синтетический','needs_assignment_order',1,true);
+ assertSameValue([451251,451252,...range(451202,451250)],array_column($export['objects'],'id'),'export follows filtered sort order across page boundaries');
  $pager=$h->request('GET','/pilot/address-register?q='.rawurlencode('Синтетический').'&status=needs_assignment_order',[],$a);
  $dom=new DOMDocument();@$dom->loadHTML($pager['body']);$xp=new DOMXPath($dom);$found=false;
  foreach($xp->query('//nav[@aria-label="Страницы адресного перечня"]//a[@href]')as$link){parse_str((string)parse_url($link->getAttribute('href'),PHP_URL_QUERY),$query);if(($query['page']??'')==='2'){assertSameValue(['q'=>'Синтетический','status'=>'needs_assignment_order','page'=>'2'],$query,'pager preserves filters');$found=true;}}
@@ -104,6 +123,7 @@ try{
  $db->query("INSERT IGNORE INTO fm2_pilot_role_permissions(role_id,permission) VALUES(1,'assignment_order.composition.apply')");
  $applied=FMonitor2\AssignmentOrderComposition\ProductionAssignmentOrderApplicationFactory::create($db)->applyAssignmentOrderOriginal(new FMonitor2\AssignmentOrderComposition\ApplyAssignmentOrderOriginalCommand('66666666-6666-4666-8666-666666666666',4512,81,(string)$accepted->currentRevisionId(),0,18));assertSameValue('applied',$applied->status,'real current application');
  $row=$native->read(18,'4512')['objects'][0];assertSameValue([['Монтажник 7001'],'Инженер теста'],[$row['installers'],$row['controlEngineer']],'current native names');
+ assertSameValue(['Индивидуальная',null,'2026-09-04'],[$row['organizationType'],$row['orderNumber'],$row['orderDate']],'applied order metadata, unknown historical number stays unknown');
  $command=FMonitor2\Tests\Support\SelectionNativeFixture::command(2,1,7002);$next=new FMonitor2\AssignmentOrderComposition\SelectAssignmentOrderCompositionCommand($command->requestId,FMonitor2\AssignmentOrderComposition\AssignmentOrderCompositionMode::NEW_ORDER,$command->installationObjectId,$command->actorUserId,$command->installerTabIds,$command->controlEngineerUserId,$command->expectedSelectionRevision);assertSameValue('selected',$original->selection->app()->selectAssignmentOrderComposition($next)->status()->value,'pending replacement');assertSameValue(['Монтажник 7001'],$native->read(18,'4512')['objects'][0]['installers'],'pending replacement does not change current team');
  $db->query('DELETE FROM fm2_control_engineer_assignments');assertSameValue('Инженер теста',$native->read(18,'4512')['objects'][0]['controlEngineer'],'new signed order remains authoritative without standalone rows');
  $db->query("UPDATE fm2_process_events SET payload_json=JSON_REMOVE(payload_json,'$.controlEngineerAssignment') WHERE event_type='assignment_order_composition_applied'");assertSameValue(null,$native->read(18,'4512')['objects'][0]['controlEngineer'],'historical unmarked order does not change pre-upgrade projection');

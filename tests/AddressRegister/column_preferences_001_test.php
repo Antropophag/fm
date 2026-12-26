@@ -26,7 +26,10 @@ try {
  foreach([[],['comment'],['address','registrationNumber'],['registrationNumber','registrationNumber'],['registrationNumber','secret'],['registrationNumber',17]]as$bad)rejects(InvalidArgumentException::class,fn()=>$store->save(101,1,$bad),'invalid columns');
  rejects(InvalidArgumentException::class,fn()=>$store->save(101,-1,$visible),'negative revision');
  assertSameValue($saved,$store->read(101),'all rejections preserve view');assertSameValue($before,snapshot($root),'all rejections/no-op preserve file bytes');
- $next=$store->save(101,1,['registrationNumber','comment']);assertSameValue(2,$next['revision'],'second revision');
+ $report=['registrationNumber','stops','contractNormDays','certificateDate','transferredFinishDate','calculationDate','organizationType','orderNumber','orderDate'];
+ $next=$store->save(101,1,$report);assertSameValue(2,$next['revision'],'second revision');
+ assertSameValue($report,$next['visible'],'new report columns selectable in custom order');
+ assertSameValue($report,(new ColumnPreferences($root,$auth))->read(101)['visible'],'report selection persists');
  $after=snapshot($root);foreach($before as$path=>$hash)assertSameValue($hash,$after[$path]??null,'prior immutable artifact '.$path);
  $revoked=new ColumnPreferences($root,static fn(int$id):bool=>false);rejects(DomainException::class,fn()=>$revoked->read(101),'revoked read');rejects(DomainException::class,fn()=>$revoked->save(101,2,$visible),'revoked save');
  // A competing writer carrying the same revision must lose without changing the winner.
