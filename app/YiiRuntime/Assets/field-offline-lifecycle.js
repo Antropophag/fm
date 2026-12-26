@@ -247,8 +247,10 @@
       const messages = [];
       if (unsaved > 0) messages.push(`Несохранённых фотографий: ${unsaved}. Они будут потеряны при выходе.`);
       if (durable > 0) messages.push(`Действий на устройстве: ${durable}. Они сохранятся и отправятся после входа тем же пользователем.`);
+      dialog.setAttribute("aria-label", dialog.querySelector("h2").textContent);
       dialog.querySelector("p").textContent = messages.join(" ");
       const finish = (value) => { dialog.close(); dialog.remove(); resolve(value); };
+      dialog.addEventListener("cancel", () => finish(false));
       dialog.querySelector("[data-cancel]").addEventListener("click", () => finish(false));
       dialog.querySelector("[data-field-logout-confirm]").addEventListener("click", () => finish(true));
       document.body.append(dialog);
