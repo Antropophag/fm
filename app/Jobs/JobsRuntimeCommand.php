@@ -11,7 +11,15 @@ final class JobsRuntimeCommand
         if(PHP_SAPI!=='cli')throw new \InvalidArgumentException('Jobs deployment commands require CLI.');
         $request=JobsRuntimeRequest::parse($arguments);$config=JobsRuntimeConfiguration::fromEnvironment();
         $instance=in_array($request->mode,['worker','scheduler','health','process-health'],true)?$config->instance():null;
-        if($instance!==null){$config->erpEquipmentFacts();$config->erpEquipmentFactsHmacKey();}
+        $roles = JobsWorkerRoles::fromEnvironment();
+        $claimRole = $request->mode === 'worker' ? $roles->claimRole() : 'all';
+        $mailOnly = $roles->isMail() && in_array($request->mode, ['worker','process-health'], true);
+        if ($mailOnly) {
+            SmtpConfiguration::fromEnvironment(getenv());
+        } elseif ($instance !== null) {
+            $config->erpEquipmentFacts();
+            $config->erpEquipmentFactsHmacKey();
+        }
         $smtpConfigured=SmtpConfiguration::isConfigured(getenv());
         if($smtpConfigured&&($request->mode==='scheduler'||($request->mode==='health'&&$config->optionalValue('FMONITOR_RUNTIME_ENV')==='production')))SmtpConfiguration::fromEnvironment(getenv());
         $db=MariaDbJobsConnection::open($config);
@@ -25,14 +33,14 @@ final class JobsRuntimeCommand
             $session=new MariaDbJobsSession($db,$prefix);$clock=$session->now(...);
             if ($processOnly || $request->mode === 'health') {
                 $health = new MariaDbJobsHealth($db, $prefix, $clock, [
-                    'workerHeartbeatId'=>'worker:'.$instance, 'schedulerHeartbeatId'=>'scheduler:'.$instance,
+                    'workerHeartbeatId'=>$roles->workerId($instance), 'schedulerHeartbeatId'=>'scheduler:'.$instance,
                     'workerFreshSeconds'=>120, 'schedulerFreshSeconds'=>120, 'readyMaxAgeSeconds'=>300,
-                ]);
+                ], $roles->mailId($instance));
                 $result = $processOnly ? $health->readProcess() : $health->read();
                 return [$result['ok'] ? 0 : 70, $result];
             }
             $queue=new MariaDbJobQueue($db,$prefix,null,null,['installer-utilization.capture'=>[1],'workforce.sync'=>[1],'outbox.dispatch'=>[1],'bitrix.order-document-links.sync'=>[1],'weekly-fkr-report.generate'=>[1],'erp.equipment-facts.sync'=>[1],'erp.factory-number.reconcile'=>[1],
-                MariaDbLegacyChecklistScheduler::JOB_TYPE=>[1],MariaDbOsTicketScheduler::JOB_TYPE=>[1]]);
+                MariaDbLegacyChecklistScheduler::JOB_TYPE=>[1],MariaDbOsTicketScheduler::JOB_TYPE=>[1]], $claimRole);
             $operator=new MariaDbOperatorJobs($db,$prefix,static fn(string $authority): bool=>$authority==='deployment-operator');
             $options=$request->options;
             switch($request->mode){
@@ -56,7 +64,7 @@ final class JobsRuntimeCommand
                     $registry=['installer-utilization.capture'=>[1=>$command],'workforce.sync'=>[1=>$command],'outbox.dispatch'=>[1=>$command],'bitrix.order-document-links.sync'=>[1=>$command],'weekly-fkr-report.generate'=>[1=>$command],'erp.equipment-facts.sync'=>[1=>$command],'erp.factory-number.reconcile'=>[1=>$command],
                         MariaDbLegacyChecklistScheduler::JOB_TYPE=>[1=>$command],MariaDbOsTicketScheduler::JOB_TYPE=>[1=>$command]];
                     $result=(new JobWorkerProcess($queue,new MariaDbWorkerHeartbeat($db,$prefix),$registry,$clock,
-                        'worker:'.$instance,1,1_000_000,55))->run();return [$result['exitCode'],$result];
+                        $roles->isMail() ? $roles->mailId($instance) : $roles->workerId($instance),1,1_000_000,55))->run();return [$result['exitCode'],$result];
             }
             throw new \LogicException('Unsupported Jobs operation.');
         }finally{$db->close();}

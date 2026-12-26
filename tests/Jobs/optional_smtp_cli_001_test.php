@@ -90,6 +90,41 @@ try{
     [$exit,$body,$err] = osmtpCli(['process-health'], $probe);
     assertSameValue([70,false,['stale_scheduler'],''], [$exit,$body['ok'],$body['reasons'],$err], 'expired scheduler');
     $signals->observe('scheduler:optional-smtp', $now);
+    $split = ['FMONITOR_JOBS_MODE'=>'split', 'FMONITOR_PROCESS_TABLE_PREFIX'=>'probe_'] + $full;
+    foreach (['process-health','health'] as $mode) {
+        [$exit,$body] = osmtpCli([$mode], $split);
+        assertSameValue([70,['stale_worker','stale_mail_worker']], [$exit,$body['reasons']], 'single heartbeat cannot mask missing roles');
+    }
+    foreach ([['FMONITOR_JOBS_MODE'=>'invalid'], ['FMONITOR_JOBS_MODE'=>'split'], ['FMONITOR_JOBS_WORKER_ROLE'=>'mail'],
+              ['FMONITOR_JOBS_MODE'=>'split','FMONITOR_JOBS_WORKER_ROLE'=>'all']] as $invalid) {
+        assertSameValue(64, osmtpCli(['worker'], $invalid + $probe)[0], 'invalid worker topology rejected');
+    }
+    foreach (['non-mail','mail'] as $role) {
+        $readyRole = static fn()=>(int)$db->query("SELECT COUNT(*) FROM probe_fm2_worker_heartbeats WHERE worker_id='$role:optional-smtp'")->fetch_column() === 1;
+        [$exit,$body,$err] = osmtpCli(['worker'], ['FMONITOR_JOBS_WORKER_ROLE'=>$role] + $split, $readyRole);
+        assertSameValue([0,'stopped',''], [$exit,$body['status'],$err], $role.' publishes its own heartbeat');
+    }
+    foreach (['process-health','health'] as $mode) {
+        [$exit,$body] = osmtpCli([$mode], $split);
+        assertSameValue([0,true,true], [$exit,$body['ok'],isset($body['mailWorkerHeartbeatAtUtc'])], 'split roles healthy');
+    }
+    $db->query("UPDATE probe_fm2_worker_heartbeats SET observed_at_utc='2000-01-01T00:00:00.000000Z' WHERE worker_id='mail:optional-smtp'");
+    [$exit,$body] = osmtpCli(['process-health'], $split);
+    assertSameValue([70,['stale_mail_worker']], [$exit,$body['reasons']], 'expired mail role fails health');
+    assertSameValue(0, osmtpCli(['process-health'], $probe)[0], 'single mode ignores old split signals');
+    // A missing intent forces a retry without invoking SMTP. The earlier disabled osTicket job must stay ready.
+    $mixed = new MariaDbJobQueue($db, 'probe_', registry: ['osticket.sync'=>[1], 'outbox.dispatch'=>[1]]);
+    $fixtures = [['osticket.sync', ['scheduleSlot'=>'2026-01-01T10']], ['outbox.dispatch', ['intentId'=>1]]];
+    foreach ($fixtures as $i=>[$type,$payload]) {
+        $mixed->enqueue(['jobType'=>$type, 'payloadVersion'=>1, 'payload'=>$payload, 'availableAtUtc'=>$now,
+            'idempotencyKey'=>sprintf('11111111-2222-4333-8444-%012d', $i),
+            'actor'=>['type'=>'system','id'=>'fixture']]);
+    }
+    $claimed = static fn()=>$db->query("SELECT COUNT(*) FROM probe_fm2_job_events WHERE event_type='claimed'")->fetch_column() > 0;
+    [$exit] = osmtpCli(['worker'], ['FMONITOR_JOBS_WORKER_ROLE'=>'mail'] + $split, $claimed);
+    assertSameValue(0, $exit, 'mail process stops after claim');
+    $attempts = $db->query('SELECT attempt FROM probe_fm2_jobs ORDER BY job_id')->fetch_all(MYSQLI_NUM);
+    assertSameValue([0,1], array_map('intval', array_column($attempts, 0)), 'runtime mail worker skips earlier non-mail job');
     $db->query('ALTER TABLE probe_fm2_jobs ADD COLUMN unexpected INT NULL');
     [$exit,$body,$err] = osmtpCli(['process-health'], $probe);
     assertSameValue([0,true,[],''], [$exit,$body['ok'],$body['reasons']??null,$err], 'fresh processes need no queue schema scan');
