@@ -5,7 +5,7 @@ namespace FMonitor2\Tests\Support;
 /** A browser or multi-actor scenario can authenticate between two read-only checkpoints. */
 final class SuccessfulLoginFacts
 {
-    public static function assertOnly(\PreopeningFixture|\ObjectQueueFixture $fixture, array $before, array $userIds, string $message): void
+    public static function assertOnly(\PreopeningFixture|\ObjectQueueFixture $fixture, array $before, array $userIds, string $message, array $changedTables = []): void
     {
         $after = $fixture->facts();
         $table = $fixture->p.'fm2_password_events';
@@ -21,6 +21,9 @@ final class SuccessfulLoginFacts
         ksort($logins, SORT_NUMERIC);
         assertSameValue($userIds, array_values($logins), $message.' successful logins');
         $after[$table][1] = array_values($after[$table][1]);
+        foreach ($changedTables as $suffix) {
+            unset($before[$fixture->p.$suffix], $after[$fixture->p.$suffix]);
+        }
         assertSameValue($before, $after, $message);
     }
 }
