@@ -27,7 +27,9 @@ try {
         public function close():void {}
     };
     $sync=new OsTicketSync($db,$p,'','',static fn()=>$remote);
+    assertSameValue(false,$sync->canEnable(),'missing history blocks activation');
     assertSameValue(1,$sync->importHistory([...$records,...$records],$clock)['count'],'duplicates and general inquiries excluded');
+    assertSameValue(true,$sync->canEnable(),'history ready for activation');
     assertSameValue(0,$sync->importHistory($records,$clock)['count'],'reimport');
     $read=static fn(int $id)=>$owner->readRegister(18,$id);
     $refuse=static function(callable $run,string $expected):void {
@@ -61,6 +63,7 @@ try {
     assertSameValue($old,$f->rows('fm2_osticket_sync')[0]['through_at'],'no checkpoint on failure');
     $remote->failure='OSTICKET_AUTH_FAILED';
     $refuse(fn()=>$sync->run(),'OSTICKET_AUTH_FAILED');
+    assertSameValue(false,$sync->canEnable(),'activation cannot clear authentication lock');
     $attempts=count($remote->windows);
     assertSameValue('paused',$sync->run()['status'],'bad password pauses automation');
     assertSameValue($attempts,count($remote->windows),'no subsequent login');

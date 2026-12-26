@@ -7,10 +7,10 @@ require dirname(__DIR__).'/app/autoload.php';
 if (PHP_SAPI!=='cli') exit(1);
 try {
     $command=$argv[1]??'';
-    if (!in_array([$command,$argc],[['check',3],['import',4],['resume',2]],true)) {
+    if (!in_array([$command,$argc],[['check',3],['import',4],['resume',2],['check-bootstrap',2]],true)) {
         throw new InvalidArgumentException();
     }
-    if ($command!=='resume') {
+    if (in_array($command,['check','import'],true)) {
         $path=$argv[2];
         if (!str_starts_with($path,'/') || !is_file($path) || is_link($path) || (fileperms($path)&0077)!==0
             || str_starts_with((string)realpath($path),dirname(__DIR__).'/')) throw new InvalidArgumentException();
@@ -26,11 +26,18 @@ try {
     $db=new mysqli($c->value('FMONITOR_DB_HOST'),$c->value('FMONITOR_DB_USER'),$c->value('FMONITOR_DB_PASSWORD'),$c->value('FMONITOR_DB_NAME'),$c->port());
     $db->set_charset('utf8mb4');
     $sync=new OsTicketSync($db,$c->prefix(),'','');
+    if ($command==='check-bootstrap') {
+        if (!$sync->canEnable()) {
+            fwrite(STDERR,"Сначала загрузите историю или устраните блокировку входа osTicket.\n");
+            exit(65);
+        }
+        exit(0);
+    }
     $result=$command==='resume'?$sync->resume():$sync->importHistory($records,$since);
     echo json_encode($result,JSON_THROW_ON_ERROR),"\n";
     exit($result['status']==='ok'?0:75);
 } catch (InvalidArgumentException) {
-    fwrite(STDERR,"Проверьте параметры, доступ к файлу (0600) и настройки. Команды: check /путь.csv | import /путь.csv YYYY-MM-DDTHH:MM:SSZ | resume\n");
+    fwrite(STDERR,"Проверьте параметры, доступ к файлу (0600) и настройки. Команды: check /путь.csv | import /путь.csv YYYY-MM-DDTHH:MM:SSZ | resume | check-bootstrap\n");
     exit(64);
 } catch (Throwable) {
     fwrite(STDERR,"Не удалось обработать выгрузку osTicket. Проверьте формат и доступность регистра.\n");
