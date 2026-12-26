@@ -125,7 +125,7 @@ class Inventory(native.NativeSuites):
             self.assertEqual(len(lines), len(set(lines)), suite + ' duplicates')
         self.assertEqual(sum(map(len, expected.values())), summary['tests'])
 
-    def test_migration_preserves_exact_base_inventory_without_embedded_roster(self):
+    def test_migration_preserves_base_inventory_except_retired_feedback_browser(self):
         old_catalog = subprocess.check_output(
             ['git', 'show', self.BASE + ':tools/verification/suites.tsv'], cwd=native.ROOT,
             text=True).splitlines()
@@ -138,8 +138,9 @@ class Inventory(native.NativeSuites):
         current = sorted(tuple(line.split('\t')) for line in
                          (native.ROOT / 'tools/verification/suites.tsv').read_text().splitlines())
         self.assertEqual(427, len(expected))
-        self.assertTrue(set(expected).issubset(current),
-                        'INTENDED_RED migration changed base suite/runtime/path/category membership')
+        retired = ('e2e', 'php', 'tests/Yii2/yii2_feedback_browser_001_test.php', 'e2e')
+        self.assertEqual({retired}, set(expected) - set(current))
+        self.assertNotIn(retired[2], {row[2] for row in current})
 
     def test_accumulated_main_product_registrations_are_preserved_once(self):
         rows = [tuple(line.split('\t')) for line in

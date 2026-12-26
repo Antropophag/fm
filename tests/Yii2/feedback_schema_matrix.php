@@ -1,13 +1,24 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/Support/CurrentProductionSchemaContract.php';
-// A7 public canonical deployment and current backup inventory, no runtime DDL.
-$catalogue=FMonitor2\InstallationProcess\ProductionPilotMigrationCatalogue::migrations();assertSameValue(range(1,48),array_keys($catalogue),'canonical migration frontier');
-$before=feedbackFacts($f);$repeat=FMonitor2\InstallationProcess\CanonicalMigrationApplication::run($f->db,$f->p,$catalogue);$expected=CurrentProductionSchemaContract::replayApplicationResult();assertSameValue([$expected[0],$expected[2],$expected[3]],[$repeat['exitCode'],$repeat['result']['schemaVersion'],$repeat['result']['appliedVersions']],'populated schema replay');assertSameValue($before,feedbackFacts($f),'schema replay preserves feedback');
+
+$catalogue = FMonitor2\InstallationProcess\ProductionPilotMigrationCatalogue::migrations();
+assertSameValue(CurrentProductionSchemaContract::versions(), array_keys($catalogue), 'canonical migration frontier');
+assertSameValue(FMonitor2\InstallationProcess\FeedbackSchemaMigration::class, $catalogue[25], 'v25 migration retained');
+$before = feedbackFacts($f);
+assertSameValue([1, 1], array_map('count', $before), 'populated historical submission and result');
+$repeat = FMonitor2\InstallationProcess\CanonicalMigrationApplication::run($f->db, $f->p, $catalogue);
+assertSameValue(CurrentProductionSchemaContract::replayNestedResult(), [$repeat['exitCode'], $repeat['result']], 'populated schema replay');
+assertSameValue($before, feedbackFacts($f), 'schema replay preserves archived feedback');
 $actual=array_column($f->db->query('SHOW TABLES')->fetch_all(MYSQLI_NUM),0);sort($actual);
 assertSameValue($actual,FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV48::tables($f->p),'backup includes exact current inventory');
 $auto=array_column($f->db->query('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND AUTO_INCREMENT IS NOT NULL ORDER BY BINARY TABLE_NAME')->fetch_all(MYSQLI_ASSOC),'TABLE_NAME');assertSameValue($auto,FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV48::autoIncrement($f->p),'backup AI inventory');
-$oldProfile=FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV24::tables($f->p);assertSameValue(false,in_array($f->p.'fm2_feedback',$oldProfile,true),'historical v24 unchanged');
+foreach (['tables', 'autoIncrement'] as $inventory) {
+    $v24 = FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV24::$inventory($f->p);
+    $v25 = FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV25::$inventory($f->p);
+    assertSameValue([$f->p.'fm2_feedback', $f->p.'fm2_feedback_results'], array_values(array_diff($v25, $v24)),
+        'historical v25 adds both feedback tables to '.$inventory);
+}
 // Public v25 migration on partial/incompatible schema must preflight before any CREATE.
 $migration=$catalogue[25];$prefix='badfeedback_';
 $f->db->query("CREATE TABLE {$prefix}fm2_feedback_results(id BIGINT PRIMARY KEY,wrong VARCHAR(10))");
@@ -16,7 +27,7 @@ $beforeBad=$f->db->query("SHOW CREATE TABLE {$prefix}fm2_feedback_results")->fet
 $result=$migration::apply($f->db,$prefix);assertSameValue('SCHEMA_MIGRATION_CONFLICT',$result['reason'],'incompatible v25 denied');assertSameValue($beforeBad,$f->db->query("SHOW CREATE TABLE {$prefix}fm2_feedback_results")->fetch_row(),'bad schema unchanged');
 assertSameValue(0,(int)$f->db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{$prefix}fm2_feedback'")->fetch_column(),'preflight before creating sibling');
 $f->db->query("DROP TABLE {$prefix}fm2_feedback_results");
-// Independent literal metadata: automatic context has nowhere to store extra PII.
+// The archived schema retains its original columns, request identities and parent relationship.
 $expectedColumns=[
  'fm2_feedback'=>['id'=>['bigint(20) unsigned','NO'],'request_id'=>['char(36)','NO'],'request_fingerprint'=>['char(64)','NO'],'actor_user_id'=>['bigint(20) unsigned','NO'],'description'=>['text','NO'],'page_path'=>['varchar(255)','NO'],'object_id'=>['bigint(20) unsigned','YES'],'app_version'=>['varchar(80)','NO'],'created_at'=>['datetime(6)','NO']],
  'fm2_feedback_results'=>['id'=>['bigint(20) unsigned','NO'],'feedback_id'=>['bigint(20) unsigned','NO'],'request_id'=>['char(36)','NO'],'request_fingerprint'=>['char(64)','NO'],'actor_user_id'=>['bigint(20) unsigned','NO'],'result'=>['text','NO'],'created_at'=>['datetime(6)','NO']],
