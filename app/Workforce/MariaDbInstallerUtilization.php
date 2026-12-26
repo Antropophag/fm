@@ -122,11 +122,35 @@ final class MariaDbInstallerUtilization
         return['sourceUpdatedAt'=>(string)$projection['updatedAt'],'sourceCoverage'=>'complete','working'=>$working,'awaiting_start'=>$awaiting,'unassigned'=>$unassigned,'without_current'=>$awaiting+$unassigned,'without_next'=>$unassigned,'denominator'=>count($members),'members'=>$members];
     }
 
-    private function directoryPage(array$filters,int$actorId):array
+    /** Effective assignments only, not the pending selections shown alongside them in the directory. */
+    public function directoryAssignments(array $filters, int $actorId): iterable
+    {
+        [$with, $base, $predicate, $params] = $this->directoryFilter($filters);
+        $ids = $this->db->createCommand(
+            "$with SELECT x.installer_tab_id FROM ($base) x WHERE $predicate AND x.assigned_count>0 ORDER BY x.fio,x.installer_tab_id",
+            $params
+        )->queryColumn();
+        foreach (array_chunk($ids, self::PAGE_SIZE) as $tabs) {
+            $projection = $this->projection($actorId, $tabs, true);
+            foreach ($projection['directory'] as $worker) {
+                foreach ($worker['assignments'] as $assignment) {
+                    yield $assignment + ['fio'=>$worker['fio'], 'installer_tab_id'=>$worker['installer_tab_id']];
+                }
+            }
+        }
+    }
+
+    private function directoryFilter(array $filters): array
     {
         $today=(new \DateTimeImmutable('now',new \DateTimeZone('Europe/Moscow')))->format('Y-m-d');
         [$with,$base,$sourceParams]=$this->directoryStatsSql($today);
         $where=["x.reconciliation_state='delivered'"];$params=$sourceParams;if($filters['status']!==''){$where[]='x.employment_status=:status';$params[':status']=$filters['status'];}if($filters['availability']==='assigned')$where[]='x.assigned_count>0';elseif($filters['availability']==='free')$where[]='x.assigned_count=0';if($filters['current']==='present')$where[]='x.current_count>0';elseif($filters['current']==='absent')$where[]='x.current_count=0';if($filters['upcoming']==='present')$where[]='x.upcoming_count>0';elseif($filters['upcoming']==='absent')$where[]='x.upcoming_count=0';if($filters['q']!==''){$search='LOCATE(LOWER(:q),LOWER(x.fio))>0';$params[':q']=$filters['q'];if($filters['tab']!==''){$search.=' OR LOCATE(:tab,CAST(x.installer_tab_id AS CHAR))>0';$params[':tab']=$filters['tab'];}$where[]="($search)";}$predicate=implode(' AND ',$where);
+        return [$with, $base, $predicate, $params];
+    }
+
+    private function directoryPage(array$filters,int$actorId):array
+    {
+        [$with, $base, $predicate, $params] = $this->directoryFilter($filters);
         $summaryRow=$this->db->createCommand("$with SELECT SUM(CASE WHEN $predicate THEN 1 ELSE 0 END) filtered_total,SUM(x.reconciliation_state='delivered') total,SUM(x.reconciliation_state='delivered' AND x.employment_status='employed') working,SUM(x.reconciliation_state='delivered' AND x.assigned_count>0) assigned,MAX(CASE WHEN x.reconciliation_state='delivered' THEN x.workforce_source_updated_at END) updated_at FROM ($base) x",$params)->queryOne();if(!is_array($summaryRow))throw new \RuntimeException('Directory summary unavailable.');$total=(int)$summaryRow['filtered_total'];$offset=($filters['page']-1)*self::PAGE_SIZE;$ids=array_map('intval',$this->db->createCommand("$with SELECT x.installer_tab_id FROM ($base) x WHERE $predicate ORDER BY x.fio,x.installer_tab_id LIMIT ".self::PAGE_SIZE." OFFSET ".$offset,$params)->queryColumn());$summaryTotal=(int)$summaryRow['total'];return[$ids,$total,['total'=>$summaryTotal,'working'=>(int)$summaryRow['working'],'dismissed'=>$summaryTotal-(int)$summaryRow['working'],'assigned'=>(int)$summaryRow['assigned'],'updatedAt'=>$summaryRow['updated_at']]];
     }
 
@@ -139,7 +163,7 @@ final class MariaDbInstallerUtilization
         return[$with,$base,[':directoryToday'=>$today]];
     }
 
-    private function projection(int $actorId=0,?array$onlyTabs=null): array
+    private function projection(int $actorId=0,?array$onlyTabs=null, bool $includeOrder=false): array
     {
         $onlyTabs=$onlyTabs===null?null:array_values(array_unique(array_filter(array_map('intval',$onlyTabs),static fn(int$id):bool=>$id>0)));
         if($onlyTabs===[])return['summary'=>['total'=>0,'free'=>0,'assigned'=>0,'overloaded'=>0,'unknown'=>0],'installers'=>[],'directory'=>[],'directorySummary'=>['total'=>0,'working'=>0,'dismissed'=>0,'assigned'=>0,'updatedAt'=>null],'sources'=>[],'updatedAt'=>null];
@@ -168,6 +192,11 @@ final class MariaDbInstallerUtilization
             ->innerJoin(['m'=>$objects],'m.id=a.object_id')
             ->leftJoin(['e'=>$edits],'e.object_id=a.object_id');
         if($onlyTabs!==null){$membership=['or'];foreach($onlyTabs as$tabId)$membership[]=new Expression("JSON_CONTAINS([[a.selected_snapshot_json]],JSON_OBJECT('tabId',:nativeTab{$tabId}),'$.selectedInstallers')=1",[":nativeTab{$tabId}"=>$tabId]);$nativeBase->andWhere($membership);}
+        if ($includeOrder) {
+            $nativeBase->addSelect(['order_number'=>'os.external_document_number'])
+                ->leftJoin(['ov'=>$this->processPrefix.'fm2_assignment_order_original_revisions'], 'ov.revision_id=a.original_revision_id')
+                ->leftJoin(['os'=>$this->processPrefix.'fm2_assignment_order_original_starts'], 'os.request_id=ov.request_id AND os.installation_case_id=a.installation_case_id AND os.assignment_order_id=a.assignment_order_id');
+        }
         $nativeRows=$nativeBase->all($this->db);
         $nativeApplied=array_values(array_filter($nativeRows,static fn(array $row):bool => (bool)$row['is_active']));
         $native=array_values(array_filter($nativeRows,static fn(array $row):bool => (bool)$row['is_current']));
@@ -181,6 +210,9 @@ final class MariaDbInstallerUtilization
             'is_active'=>new Expression("NOT($released)"),
             'is_current'=>new Expression("c.actual_start_date IS NOT NULL AND NOT($released)"),
         ])->from(['oi'=>$members])->innerJoin(['ao'=>$orders],'ao.id=oi.assignment_order_id')->innerJoin(['lo'=>$latestOrders],'lo.installation_case_id=ao.installation_case_id AND lo.version_no=ao.version_no')->innerJoin(['c'=>$cases],'c.id=ao.installation_case_id')->innerJoin(['m'=>$objects],'m.id=c.legacy_installation_object_id')->leftJoin(['e'=>$edits],'e.object_id=c.legacy_installation_object_id')->where(['ao.status'=>'registered'])->andWhere(['<>','oi.change_action','release'])->andWhere(['<=','oi.valid_from',$today])->andWhere(['or',['oi.valid_to'=>null],['>=','oi.valid_to',$today]])->andWhere(['not exists',(new Query())->from(['x'=>$applications])->where(new Expression('[[x.installation_case_id]]=[[ao.installation_case_id]]'))]);if($onlyTabs!==null)$legacyBase->andWhere(['oi.installer_tab_id'=>$onlyTabs]);
+        if ($includeOrder) {
+            $legacyBase->addSelect(['order_number'=>'ao.registration_number', 'ao.organization_form', 'object_number'=>new Expression($effectiveReg)]);
+        }
         $legacyRows=$legacyBase->all($this->db);
         $legacyApplied=array_values(array_filter($legacyRows,static fn(array $row):bool => (bool)$row['is_active']));
         $legacy=array_values(array_filter($legacyRows,static fn(array $row):bool => (bool)$row['is_current']));
@@ -200,8 +232,28 @@ final class MariaDbInstallerUtilization
             $assignment = ['object_id'=>(int)$row['object_id'],'registration_number'=>(string)$row['registration_number'],'address'=>(string)$row['address'],'planned_finish'=>$this->dateOrNull($row['planned_finish'] ?? null),'source'=>'legacy','history_start'=>(string)$row['start']];
             $current[$tabId][] = $assignment;
         }
-        $applied=[];foreach($nativeApplied as$row){$snapshot=$this->nativeSnapshot($row);foreach($snapshot['selectedInstallers']as$installer)$applied[(int)$installer['tabId']][]=$this->assignment($row)+['source'=>'native','history_start'=>(string)$row['document_date']];}
-        foreach($legacyApplied as$row){$this->validateAssignment($row);$applied[(int)$row['installer_tab_id']][]=['object_id'=>(int)$row['object_id'],'registration_number'=>(string)$row['registration_number'],'address'=>(string)$row['address'],'planned_finish'=>$this->dateOrNull($row['planned_finish']??null),'source'=>'legacy','history_start'=>(string)$row['start']];}
+        $applied = [];
+        foreach ($nativeApplied as $row) {
+            $snapshot = $this->nativeSnapshot($row);
+            $item = $this->assignment($row) + ['source'=>'native', 'history_start'=>(string)$row['document_date']];
+            if ($includeOrder) {
+                $item['order_number'] = $row['order_number'];
+                $item['organization_form'] = count($snapshot['selectedInstallers']) === 1 ? 'individual' : 'brigade';
+            }
+            foreach ($snapshot['selectedInstallers'] as $installer) {
+                $applied[(int)$installer['tabId']][] = $item;
+            }
+        }
+        foreach ($legacyApplied as $row) {
+            $this->validateAssignment($row);
+            $item = $this->assignment($row) + ['source'=>'legacy', 'history_start'=>(string)$row['start']];
+            if ($includeOrder) {
+                $item['registration_number'] = $row['object_number'];
+                $item['order_number'] = $row['order_number'];
+                $item['organization_form'] = $row['organization_form'];
+            }
+            $applied[(int)$row['installer_tab_id']][] = $item;
+        }
         foreach($applied as&$items)usort($items,static fn(array$a,array$b):int=>[$a['object_id'],$a['history_start']]<=>[$b['object_id'],$b['history_start']]);unset($items);
         $documents=[];$objectIds=array_values(array_unique(array_map(static fn(array$row):int=>(int)$row['object_id'],$upcomingRows)));if($objectIds!==[]){$ranked=(new Query())->select(['object_id'=>'c.legacy_installation_object_id','r.current_revision_id','r.created_at_utc'])->from(['r'=>$roots])->innerJoin(['c'=>$cases],'c.id=r.installation_case_id')->where(['c.legacy_installation_object_id'=>$objectIds])->orderBy(['c.legacy_installation_object_id'=>SORT_ASC,'r.created_at_utc'=>SORT_DESC])->all($this->db);foreach($ranked as$row){$object=(int)$row['object_id'];if(!array_key_exists($object,$documents))$documents[$object]=$row['current_revision_id'];}}
         $upcoming=[];$appliedCases=[];$addUpcoming=function(int$tabId,array$row)use(&$upcoming,$documents):void{if($tabId<1)throw new \RuntimeException('Utilization projection unavailable.');$object=(int)$row['object_id'];$upcoming[$tabId][]=['object_id'=>$object,'registration_number'=>(string)$row['registration_number'],'registrationNumber'=>(string)$row['registration_number'],'address'=>(string)$row['address'],'planned_start'=>$this->dateOrNull($row['planned_start']??null),'plannedStartDate'=>$this->dateOrNull($row['planned_start']??null),'is_applied'=>(bool)$row['is_applied'],'document_identity'=>$documents[$object]??null];};

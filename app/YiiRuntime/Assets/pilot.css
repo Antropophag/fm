@@ -1412,6 +1412,7 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 
 .fm2-directory-summary { display: grid; grid-template-columns: repeat(3, minmax(110px, 150px)) minmax(280px, 1fr); gap: 1px; margin-block-end: 16px; overflow: hidden; background: var(--fm2-border); border: 1px solid var(--fm2-border); border-radius: var(--fm2-radius); }
 .fm2-directory-summary > div, .fm2-directory-summary > p { display: grid; min-block-size: 72px; margin: 0; padding: 13px 16px; align-content: center; background: var(--fm2-surface); }
+.fm2-installer-directory-head { flex-wrap: wrap; align-items: center; gap: 12px; }
 .fm2-directory-summary strong { color: var(--fm2-ink); font-size: 21px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .fm2-directory-summary:has(> div:nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .fm2-directory-summary:has(> div:nth-child(4):last-child) > div { align-content: start; }

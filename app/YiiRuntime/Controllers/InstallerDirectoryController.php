@@ -7,6 +7,7 @@ namespace FMonitor2\YiiRuntime\Controllers;
 use FMonitor2\Workforce\MariaDbInstallerUtilization;
 use FMonitor2\YiiRuntime\ReadOnlySession;
 use FMonitor2\YiiRuntime\SearchSuggestions;
+use FMonitor2\YiiRuntime\TableXlsx;
 use Yii;
 use yii\filters\AccessControl;
 use yii\filters\VerbFilter;
@@ -38,18 +39,30 @@ final class InstallerDirectoryController extends PilotController
             $actor=(int)Yii::$app->user->id;
             $canAdmin=Yii::$app->canonicalAccess->checkAccess($actor,'access.administer');
             $canControl=Yii::$app->canonicalAccess->checkAccess($actor,'construction_control.read');
+            $canExportAssignments = Yii::$app->canonicalAccess->checkAccess($actor, 'installers.read')
+                && Yii::$app->canonicalAccess->checkAccess($actor, 'assignment_order.original.read');
             ReadOnlySession::release();
-            $model = (new MariaDbInstallerUtilization(
+            $directory = new MariaDbInstallerUtilization(
                 Yii::$app->db,
                 (string) (getenv('FMONITOR_PROCESS_TABLE_PREFIX') ?: ''),
                 (string) (getenv('FMONITOR_LEGACY_TABLE_PREFIX') ?: ''),
-            ))->directory($filters);
+            );
+            if ($filters['export'] === 'assignments') {
+                if (!$canExportAssignments) {
+                    $response = Yii::$app->response;
+                    $response->statusCode = 403;
+                    return $response;
+                }
+                return $this->exportAssignments($directory, $filters, $actor);
+            }
+            $model = $directory->directory($filters, $actor);
             if((int)$model['summary']['total']===0)$model['rows']=[];
             if(SearchSuggestions::requested())return SearchSuggestions::response(mb_strlen($filters['q'])<2?[]:SearchSuggestions::employees($model['rows']));
             return $this->render('@app/app/YiiRuntime/Views/installers', $model + [
                 'identity' => $identity,
                 'canAdmin' => $canAdmin,
                 'canControl' => $canControl,
+                'canExportAssignments' => $canExportAssignments,
                 'csrf' => $csrf,
             ]);
         } catch (\OutOfRangeException) {
@@ -64,10 +77,40 @@ final class InstallerDirectoryController extends PilotController
         }
     }
 
+    private function exportAssignments(MariaDbInstallerUtilization $directory, array $filters, int $actor): Response
+    {
+        $bytes = Yii::$app->db->transaction(static fn() => TableXlsx::bytes(
+            'Действующие закрепления',
+            ['Монтажник', 'Табельный номер', 'Рег. номер объекта', 'Адрес', '№ распоряжения', 'Дата закрепления', 'Форма труда'],
+            self::exportRows($directory->directoryAssignments($filters, $actor))
+        ));
+        $response = Yii::$app->response->sendContentAsFile($bytes, 'installer-assignments.xlsx', [
+            'mimeType' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+        $response->headers->set('Cache-Control', 'no-store');
+        return $response;
+    }
+
+    private static function exportRows(iterable $assignments): iterable
+    {
+        foreach ($assignments as $assignment) {
+            yield [
+                $assignment['fio'], str_pad((string)$assignment['installer_tab_id'], 6, '0', STR_PAD_LEFT),
+                $assignment['registration_number'], $assignment['address'], $assignment['order_number'],
+                new \DateTimeImmutable($assignment['history_start']),
+                match ($assignment['organization_form']) {
+                    'individual' => 'Индивидуальная',
+                    'brigade' => 'Бригадная',
+                    default => null,
+                },
+            ];
+        }
+    }
+
     private function filters(): array
     {
         $raw = (string) ($_SERVER['QUERY_STRING'] ?? '');
-        $values = ['q' => '', 'status' => '', 'availability' => '', 'current' => '', 'upcoming' => '', 'page' => '1'];
+        $values = ['q' => '', 'status' => '', 'availability' => '', 'current' => '', 'upcoming' => '', 'page' => '1', 'export' => ''];
         $seen = [];
         if ($raw !== '') {
             foreach (explode('&', $raw) as $part) {
@@ -82,6 +125,7 @@ final class InstallerDirectoryController extends PilotController
         }
         $values['q'] = trim($values['q']);
         if (mb_strlen($values['q']) > 120
+            || !in_array($values['export'], ['', 'assignments'], true)
             || !in_array($values['status'], ['', 'employed', 'dismissed'], true)
             || !in_array($values['availability'], ['', 'assigned', 'free'], true)
             || !in_array($values['current'], ['', 'present', 'absent'], true)
@@ -90,6 +134,6 @@ final class InstallerDirectoryController extends PilotController
         ) throw new BadRequestHttpException();
         $digits = preg_replace('/[^0-9]+/', '', $values['q']) ?? '';
         $digits = ltrim($digits, '0');
-        return ['q' => $values['q'], 'tab' => $digits, 'status' => $values['status'], 'availability' => $values['availability'], 'current' => $values['current'], 'upcoming' => $values['upcoming'], 'page' => (int) $values['page']];
+        return ['q' => $values['q'], 'tab' => $digits, 'status' => $values['status'], 'availability' => $values['availability'], 'current' => $values['current'], 'upcoming' => $values['upcoming'], 'page' => (int) $values['page'], 'export' => $values['export']];
     }
 }

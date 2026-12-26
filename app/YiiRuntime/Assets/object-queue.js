@@ -62,6 +62,11 @@ if (form && !new URL(location.href).searchParams.has('chart')) {
         surface.querySelector(reset).href = nextSurface.querySelector(reset).getAttribute('href');
       } else if (directory) {
         surface.dataset.filteredCount = nextSurface.dataset.filteredCount;
+        const exportLink = document.querySelector('[data-assignment-export]');
+        const nextExport = next.querySelector('[data-assignment-export]');
+        if (nextExport && exportLink) exportLink.href = nextExport.getAttribute('href');
+        else if (nextExport) total.after(nextExport);
+        else exportLink?.remove();
         const reset = 'a[href="/pilot/installers"]';
         const nextReset = nextForm.querySelector(reset);
         if (!nextReset) form.querySelector(reset)?.remove();

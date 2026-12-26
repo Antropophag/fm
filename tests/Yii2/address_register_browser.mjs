@@ -72,6 +72,10 @@ try{
   await page.unroute(preferenceUrl);
  }
  const saved=page.waitForResponse(r=>r.url().endsWith('/address-register/preferences')&&r.request().method()==='POST');await page.locator('[data-register-save]').click();const sr=await saved;check(sr.status()===200,'save succeeds');const expected=await sr.json();check(expected.layoutVersion===2&&!('widths' in expected)&&!expected.visible.includes('comment'),'exact settings saved');
+ const link=page.getByRole('link',{name:'Скачать Excel'});
+ await page.waitForFunction(revision=>new URL(document.querySelector('[data-register-export]').href).searchParams.get('excel')===String(revision),expected.revision);
+ const [download]=await Promise.all([page.waitForEvent('download'),link.click()]);
+ check(download.suggestedFilename()==='address-register.xlsx'&&await download.failure()===null,'download after saving without reload');
  await page.reload();check(JSON.stringify(await visibleColumns(page))===JSON.stringify(expected.visible),'reload preserves order/visible');check((await state(page)).layoutVersion===2,'reload preserves adaptive version');
  // A new browser context means there is no localStorage or shared session state.
  const second=await browser.newContext(),p2=await second.newPage();await login(p2);await p2.goto(c.origin+'/pilot/address-register');check(JSON.stringify(await visibleColumns(p2))===JSON.stringify(expected.visible),'new browser uses account view');
