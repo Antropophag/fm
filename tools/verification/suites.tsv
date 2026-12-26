@@ -707,6 +707,7 @@ unit	python3	tests/Verification/fast_lane_118_classification_test.py	unit
 unit	python3	tests/Verification/fixture_reachability_001_test.py	unit
 unit	python3	tests/Verification/flaky_detection_001_test.py	unit
 unit	python3	tests/Verification/focused_check_cache_180_test.py	governance
+unit	php	tests/Verification/integration_monitor_001_test.php	governance
 unit	python3	tests/Verification/local_docker_storage_budget_001_test.py	governance
 unit	node	tests/Verification/original_upload_client_001_test.mjs	unit
 unit	python3	tests/Verification/quality_graph_current_report_001_test.py	unit
@@ -717,7 +718,6 @@ unit	python3	tests/Verification/review_source_001_test.py	unit
 unit	python3	tests/Verification/verification_delivery_deduplication_001_test.py	governance
 unit	python3	tests/Verification/yii2_dependency_setup_001_test.py	governance
 unit	python3	tests/Verification/yii2_local_quickstart_docs_001_test.py	unit
-unit	php	tests/Verification/integration_monitor_001_test.php	governance
 unit	php	tests/Verification/yii2_worktree_autoload_001_test.php	governance
 unit	php	tests/WeeklyFkrReport/weekly_report_001_test.php	integration
 unit	php	tests/WeeklyFkrReport/weekly_schedule_001_test.php	integration
