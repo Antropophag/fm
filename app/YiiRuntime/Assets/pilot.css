@@ -2140,8 +2140,19 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 @media (max-width: 680px) { .fm2-dashboard-header { align-items: flex-start; flex-direction: column; } .fm2-dashboard-metrics,.fm2-dashboard-lists,.fm2-dashboard-charts { grid-template-columns: minmax(0,1fr); } .fm2-dashboard-chart--stages { grid-column: auto; } .fm2-dashboard-chart:not(.fm2-dashboard-chart--stages) { --fm2-chart-header-size: 96px; } .fm2-dashboard-chart { padding: 18px 12px; } .fm2-chart-bars { min-block-size: 190px; gap: 6px; } .fm2-chart-weeks { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px 12px; } .fm2-chart-week__bars .fm2-chart-bar { grid-template-rows: 88px auto auto; } .fm2-chart-week__bars .fm2-chart-bar__mark-frame { block-size: 84px; } .fm2-chart-bar__label { font-size: 11px; } .fm2-dashboard-metric { min-block-size: 0; } .fm2-dashboard-register { inline-size: 100%; } }
 .shlz-modal__close{min-inline-size:40px!important;inline-size:40px!important;min-block-size:40px!important;block-size:40px!important}
 .fm2-object-edit{flex:0 0 40px;inline-size:40px;block-size:40px;padding:0;font-size:1.25rem}
-.fm2-object-details-modal fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0 0 24px;padding:0;border:0}
-.fm2-object-details-modal legend{grid-column:1/-1;margin-block-end:12px;font-weight:600}
+:is(.fm2-object-details-modal, .fm2-delay-modal) { --object-dialog-inset: var(--shlz-source-spacing-24); }
+:is(.fm2-object-details-modal, .fm2-delay-modal) :is(.shlz-modal__header, .shlz-modal__body, .shlz-modal__footer) { padding-inline: var(--object-dialog-inset); }
+:is(.fm2-object-details-modal, .fm2-delay-modal) .shlz-modal__title { margin: 0; font-size: var(--shlz-semantic-typography-role-overlay-title-size); line-height: var(--shlz-semantic-typography-role-overlay-title-line-height); text-wrap: balance; }
+:is(.fm2-object-details-modal, .fm2-delay-modal) .shlz-modal__body { padding-block: var(--object-dialog-inset); border-block: 1px solid var(--shlz-semantic-color-border-default); overflow-wrap: anywhere; }
+:is(.fm2-object-details-modal, .fm2-delay-modal) .shlz-field { inline-size: 100%; min-inline-size: 0; }
+:is(.fm2-object-details-modal, .fm2-delay-modal) .shlz-field__label { color: var(--shlz-semantic-color-text-supporting-accessible); }
+@media (max-width: 680px) {
+  :is(.fm2-object-details-modal, .fm2-delay-modal) { --object-dialog-inset: var(--shlz-source-spacing-16); }
+  :is(.fm2-object-details-modal, .fm2-delay-modal) .shlz-field__control { min-block-size: 44px; }
+}
+.fm2-object-details-modal fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.fm2-object-details-modal fieldset + fieldset { margin-block-start: var(--shlz-source-spacing-24); }
+.fm2-object-details-modal legend { grid-column: 1/-1; margin-block-end: 12px; padding: 0; font-size: 16px; font-weight: 600; }
 .fm2-details-field{display:grid;gap:6px;min-width:0}.fm2-event-change{display:block;margin-block-start:6px;overflow-wrap:anywhere}
 @media (width < 640px){.fm2-object-details-modal fieldset{grid-template-columns:1fr}}
 .fm2-otiz-ledger .shlz-table-wrap{display:block;max-width:100%;overflow-x:auto}.fm2-otiz-ledger .shlz-table{min-width:760px}
@@ -2921,13 +2932,11 @@ body.shlz-scope .fm2-shell [data-otiz-v2-calculation] .shlz-segment__input{inlin
 .fm2-reclamations button.shlz-link {background:none; border:0; cursor:pointer; padding:0; font:inherit}
 .fm2-reclamations td time {white-space:nowrap}
 .fm2-reclamations td .shlz-status {white-space:normal; block-size:auto; min-block-size:28px; padding-block:4px}
-.fm2-delay-modal .shlz-modal__body {display:grid; gap:16px; padding:20px 24px; overflow:auto}
+.fm2-delay-modal .shlz-modal__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .fm2-delay-modal .shlz-modal__body > label:not(.shlz-field) {display:flex; align-items:center; gap:10px; cursor:pointer; min-height:32px}
 .fm2-delay-modal [hidden] {display:none}
-.fm2-delay-modal :is(p,h2) {margin:0; overflow-wrap:anywhere}
-.fm2-delay-modal h2 {font-size:18px}
-.fm2-delay-modal textarea {min-height:72px; resize:vertical}
-.fm2-delay-modal .shlz-modal__footer {flex-wrap:wrap}
+.fm2-delay-modal p { margin: 0; }
+.fm2-delay-modal .shlz-field--textarea .shlz-field__control { block-size: 96px; }
 @container claims (min-width:520px) and (max-width:670px) {
   .fm2-reclamations .shlz-table__cell, .fm2-reclamations .shlz-link, .fm2-reclamations .shlz-status {font-size:12px; padding-inline:2px}
   .fm2-reclamations .shlz-status {padding-inline:6px}
