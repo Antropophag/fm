@@ -31,6 +31,9 @@ const layoutEvidence=async page=>page.evaluate(()=>{
   const path='/pilot/admin/factory-number-reconciliation?scope='+scope;
   await page.goto(base+path);await page.locator('#object-4512').waitFor();
   const order=await page.locator('[id^="object-"]').evaluateAll(nodes=>nodes.map(n=>n.id));
+  const {checkAdminForm}=await import('./admin_form_layout.mjs');
+  await checkAdminForm(page, '.fm2-reconcile-filters');
+  assert.equal(await page.locator('.fm2-reconcile-location > strong').first().evaluate(el=>getComputedStyle(el).fontWeight),'600');
   const desktopLayout=await layoutEvidence(page);
   const desktopOverflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
   fs.mkdirSync(artifacts,{recursive:true});await page.screenshot({path:artifacts+'/reconciliation-desktop.png',fullPage:true});

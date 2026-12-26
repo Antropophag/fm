@@ -1,4 +1,5 @@
 import {createRequire} from 'node:module';
+import {checkAdminForm} from '../Support/admin_form_layout.mjs';
 const require=createRequire(import.meta.url);
 let raw='';for await(const part of process.stdin)raw+=part;
 const input=JSON.parse(raw),{chromium}=require(input.playwright);
@@ -11,6 +12,15 @@ try {
   const page=await context.newPage();
   await page.goto(input.url+'/pilot/admin/users?q=Layout&status=active&role=9210');
   await page.locator('.fm2-user-table').waitFor();await page.evaluate(()=>document.fonts.ready);
+  if (width === 1440) {
+    await checkAdminForm(page, '.fm2-invite-panel');
+    const roles = await context.newPage();
+    await roles.goto(input.url+'/pilot/admin/roles');
+    await roles.locator('.fm2-role-name').first().evaluate(el => el.textContent = 'ДлинноеНазвание'.repeat(8));
+    await roles.setViewportSize({width:320,height:640});
+    check(await roles.locator('.fm2-role-surface').evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX === 'auto' && document.documentElement.scrollWidth <= innerWidth), 'long roles scroll only inside the table');
+    await roles.close();
+  }
   const geometry=await page.evaluate(()=>{
    const nav=document.querySelector('nav[aria-label="Страницы пользователей"]');
    const links=[...nav.querySelectorAll('a')],one=links.find(e=>e.textContent.trim()==='1').getBoundingClientRect(),two=links.find(e=>e.textContent.trim()==='2').getBoundingClientRect();
@@ -31,6 +41,7 @@ try {
   check(await page.locator('.fm2-user-table tbody tr').count()===2,`${width}: page two rows`);
   check(await page.getByRole('navigation',{name:'Страницы пользователей'}).locator('a[aria-current="page"]').textContent()==='2',`${width}: current page`);
   await page.locator('[data-user-editor-open]').first().click();await page.locator('[data-user-editor-dialog][open]').waitFor();
+  if (width === 1440) await checkAdminForm(page, '[data-user-role-form]');
   const dialog=page.getByRole('dialog',{name:'Доступ пользователя'});
   await dialog.waitFor();
   const roleForm=dialog.locator('[data-user-role-form]');

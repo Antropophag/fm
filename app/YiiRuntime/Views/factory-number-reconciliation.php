@@ -37,7 +37,13 @@ $comparison=static function(string$key,array$fm,array$candidate,bool$proposed=fa
 $url=static fn(array$delta):string=>$base.'?'.http_build_query(array_merge($query,$delta),'','&',PHP_QUERY_RFC3986);
 ViewSupport::begin($this,'Сличение заводских номеров',$identity,'admin-factory-reconciliation','wide');?>
 <main class="fm2-reconcile" data-reconcile>
- <header class="fm2-reconcile-head"><div><h1>Сличение заводских номеров</h1><p>Получите заводской номер из 1С по адресу и полному номеру подъезда. Ноль в FM означает, что номер не заполнен.</p></div><div class="fm2-reconcile-summary"><strong><?=intval($result['total']??0)?></strong><span><?=$query['view']==='objects'?'объектов FM в выборке':'строк 1С в выборке'?></span></div></header>
+ <header class="fm2-reconcile-head"><div><h1>Сличение заводских номеров</h1><p>Получите заводской номер из 1С по адресу и полному номеру подъезда. Ноль в FM означает, что номер не заполнен.</p></div><?php
+ $total = (int)($result['total'] ?? 0);
+ $forms = $query['view'] === 'objects' ? ['объект FM', 'объекта FM', 'объектов FM'] : ['строка 1С', 'строки 1С', 'строк 1С'];
+ $unit = ($total % 100 >= 11 && $total % 100 <= 14) ? $forms[2] : match ($total % 10) {
+     1 => $forms[0], 2, 3, 4 => $forms[1], default => $forms[2],
+ };
+ ?><div class="fm2-reconcile-summary"><strong><?=$total?></strong><span><?=$unit?> в выборке</span></div></header>
  <?php if(($daily['status']??'not_started')==='failed'):?><aside class="fm2-reconcile-truth fm2-reconcile-truth--error" role="alert"><strong><?=Html::encode($dailyFailures[$daily['failureCode']??'']??'Ежедневное обновление завершилось с ошибкой')?></strong><span>Новые данные не опубликованы. Ниже сохранён последний успешный результат<?=is_string($daily['lastSuccessAt']??null)?' от '.Html::encode($daily['lastSuccessAt']):''?>. Следующая попытка — <?=Html::encode($result['nextRunLabel']??'по расписанию')?>.</span></aside>
  <?php elseif(($result['sourceStatus']??'source_not_ready')!=='ready'):?><aside class="fm2-reconcile-truth" role="status"><strong>Предварительное сличение по сохранённому снимку 1С</strong><span>Автоматическое заполнение доступно только при подтверждённых данных источника. Расшифровки характеристик требуют проверки<?=is_string($result['observedAt']??null)?' · снимок '.Html::encode($result['observedAt']):''?>.</span></aside><?php endif?>
  <?php if(($result['status']??'')==='empty'):?><section class="shlz-empty-state"><h2 class="shlz-empty-state__title">Данные 1С ещё не загружены</h2><p class="shlz-empty-state__description">После загрузки снимка здесь появится очередь расхождений.</p></section>
@@ -45,7 +51,7 @@ ViewSupport::begin($this,'Сличение заводских номеров',$i
  <?php elseif(($result['status']??'')==='conflict'):?><section class="fm2-reconcile-preview"><h2>Данные изменились</h2><p>Обновите очередь и повторите действие.</p><p><?=Html::encode((string)($result['command']['reason']??''))?></p><a class="shlz-button shlz-button--primary" href="<?=$url([])?>">Обновить</a></section>
  <?php else:?>
  <form class="fm2-reconcile-filters" method="get" action="<?=$base?>"><?=Html::hiddenInput('scope',$query['scope'])?><?=Html::hiddenInput('view',$query['view'])?>
- <label class="shlz-field fm2-reconcile-search"><span class="shlz-field__label">Поиск по адресу или номеру</span><span class="shlz-field__control"><input class="shlz-input" name="q" maxlength="200" value="<?=Html::encode($query['q'])?>" placeholder="Улица, подъезд, регномер, заводской номер"></span></label>
+ <label class="shlz-field fm2-reconcile-search"><span class="shlz-field__label">Поиск по адресу или номеру</span><span class="shlz-field__control"><input class="shlz-input" name="q" maxlength="200" value="<?=Html::encode($query['q'])?>" placeholder="Улица, подъезд или номер" title="Улица, подъезд, регномер, заводской номер"></span></label>
  <?=ViewSupport::choice('status',$query['status'],[''=>'Все состояния']+($query['view']==='objects'?$displayLabels:$statusLabels)+['with_address'=>'Есть строки по адресу','without_address'=>'Нет строк по адресу'],'Состояние')?>
  <label class="shlz-field"><span class="shlz-field__label">Программа</span><span class="shlz-field__control"><input class="shlz-input" name="program" value="<?=Html::encode($query['program'])?>" placeholder="Все программы"></span></label>
  <?php if($query['view']==='objects'):?>
