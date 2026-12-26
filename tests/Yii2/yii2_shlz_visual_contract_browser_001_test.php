@@ -13,13 +13,14 @@ try {
     $fixture = new InstallerDirectoryFixture(dirname(__DIR__, 2));
     $fixture->open();
     $http = $fixture->http;
+    $cookies = [];
+    assertSameValue(303, $http->login($cookies)['status'], 'prepare authenticated directory session before read-only checks');
     $before = $http->facts();
     $config = $http->artifacts . '/shlz-visual-contract.json';
     $result = $http->artifacts . '/shlz-visual-contract-result.json';
     file_put_contents($config, json_encode([
         'origin' => 'http://127.0.0.1:' . $http->server['port'],
-        'email' => $http->emails[18],
-        'password' => $http->password,
+        'cookies' => $cookies,
         'artifacts' => $http->artifacts,
         'result' => $result,
         'playwright' => getenv('FMONITOR_TEST_PLAYWRIGHT_MODULE') ?: dirname($http->root) . '/shlz-ui/node_modules/playwright',

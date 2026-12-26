@@ -1422,6 +1422,8 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 .fm2-installer-table th:nth-child(3) { inline-size: 20%; }
 .fm2-installer-table th:nth-child(4) { inline-size: 28%; }
 .fm2-installer-table th:nth-child(5) { inline-size: 15%; }
+.fm2-installer-table .shlz-status--bright-green { color: #176539; }
+.fm2-installer-table .shlz-status--neutral { color: var(--fm2-muted); }
 .fm2-installer-table td > small, .fm2-installer-person small { display: block; margin-block-start: 3px; color: var(--fm2-muted); font-size: 11px; }
 .fm2-installer-person { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: center; }
 .fm2-installer-person .fm2-person-mark { inline-size: 34px; block-size: 34px; }
