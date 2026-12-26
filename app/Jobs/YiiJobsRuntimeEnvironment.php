@@ -23,7 +23,7 @@ final class YiiJobsRuntimeEnvironment
 
         $stagedToken = null;
         try {
-            if ($mode === 'worker') {
+            if ($mode === 'worker' && JobsWorkerRoles::fromEnvironment()->claimRole() !== 'mail') {
                 try {
                     $values = WorkerConfiguration::fromFile((string) getenv('FMONITOR_BITRIX_CONFIG'));
                     $stagedToken = WorkerConfiguration::stageToken($values['token']);

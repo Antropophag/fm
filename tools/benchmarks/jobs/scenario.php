@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 use FMonitor2\InstallationProcess\JobsSchemaMigration;
-use FMonitor2\Jobs\{JobHandlerClaim, JobsSchedulerProcess, JobWorkerProcess, MariaDbEquipmentFactsScheduler,
+use FMonitor2\Jobs\{JobHandlerClaim, JobsSchedulerProcess, JobsWorkerRoles, JobWorkerProcess, MariaDbEquipmentFactsScheduler,
     MariaDbJobQueue, MariaDbJobsSession, MariaDbOrderDocumentLinksScheduler, MariaDbWorkerHeartbeat,
     MariaDbWorkforceScheduler};
 
@@ -10,7 +10,10 @@ require '/bench/app/autoload.php';
 
 if ($argv[1] === 'handler') {
     $job = JobHandlerClaim::decode(stream_get_contents(STDIN));
-    if ($job['jobType'] === 'erp.factory-number.reconcile') sleep(4);
+    if ($job['jobType'] === 'erp.factory-number.reconcile') sleep($argv[2] === 'long' ? 4 : 12);
+    if ($job['jobType'] === 'outbox.dispatch' && in_array($argv[2], ['blocked','split'], true)) {
+        file_put_contents('/tmp/'.$argv[3].'deliveries', "sent\n", FILE_APPEND | LOCK_EX);
+    }
     $retry = $job['jobType'] === 'outbox.dispatch' && $job['payload']['intentId'] === 2 && $job['attempt'] === 1;
     echo $retry ? '{"status":"retryable","failureCode":"BENCH_RETRY"}' : '{"status":"completed","result":{"ok":true}}';
     exit;
@@ -44,7 +47,7 @@ if ($role === 'seed') {
 }
 if ($role === 'report') {
     $lastSeedId = (int)$argv[7];
-    $sql = "SELECT j.job_id,j.job_type,j.created_at_utc,j.available_at_utc,e.event_type,e.occurred_at_utc,e.attempt
+    $sql = "SELECT j.job_id,j.job_type,j.created_at_utc,j.available_at_utc,e.event_type,e.occurred_at_utc,e.attempt,e.worker_id
         FROM {$prefix}fm2_jobs j JOIN {$prefix}fm2_job_events e USING(job_id)
         WHERE j.job_id > $lastSeedId
         ORDER BY e.event_id";
@@ -63,10 +66,11 @@ pcntl_alarm((int)$duration);
 if ($role === 'scheduler') {
     $process = new JobsSchedulerProcess($workforce, null, $links, $heartbeat, $clock, 'scheduler:bench', equipmentFacts: $equipment);
 } else {
-    $queue = new MariaDbJobQueue($db, $prefix, $clock, null, $registry);
+    $roles = JobsWorkerRoles::fromEnvironment();
+    $queue = new MariaDbJobQueue($db, $prefix, $clock, null, $registry, $roles->claimRole());
     $initial = [];
-    if ($scenario === 'long') {
-        foreach ([0, 1, 2] as $id) {
+    if ($role === 'worker' && in_array($scenario, ['long','blocked','split'], true)) {
+        foreach (($scenario === 'long' ? [0, 1, 2] : [0, 1]) as $id) {
             $due = $base->modify("+$id seconds")->format($format);
             $job = $queue->enqueue([
                 'jobType'=>$id ? 'outbox.dispatch' : 'erp.factory-number.reconcile', 'payloadVersion'=>1,
@@ -78,7 +82,8 @@ if ($role === 'scheduler') {
         }
     }
     echo json_encode($initial, JSON_THROW_ON_ERROR);
-    $command = static fn() => [PHP_BINARY, __FILE__, 'handler'];
-    $process = new JobWorkerProcess($queue, $heartbeat, array_fill_keys($types, [1=>$command]), $clock, 'worker:bench', 1, 1_000_000);
+    $command = static fn() => [PHP_BINARY, __FILE__, 'handler', $scenario, $prefix];
+    $workerId = $roles->isMail() ? $roles->mailId('bench') : $roles->workerId('bench');
+    $process = new JobWorkerProcess($queue, $heartbeat, array_fill_keys($types, [1=>$command]), $clock, $workerId, 1, 1_000_000);
 }
 exit($process->run()['exitCode']);
