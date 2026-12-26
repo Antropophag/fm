@@ -485,6 +485,7 @@
         "app/Jobs/MariaDbMailStatusRead.php",
         "app/YiiRuntime/IntegrationInfrastructure.php",
         "app/Jobs/MariaDbProcessSignals.php",
+        "app/YiiRuntime/IntegrationMonitor.php",
         "app/YiiRuntime/Controllers/IntegrationStatusController.php",
         "app/YiiRuntime/Views/integration-diagnostics.php",
         "app/YiiRuntime/Views/integration-run.php",
@@ -496,7 +497,8 @@
         "tests/Yii2/yii2_address_reconciliation_read_test.php",
         "tests/Yii2/yii2_mail_status_read_test.php",
         "tests/Yii2/yii2_integration_run_read_test.php",
-        "tests/Yii2/yii2_integration_status_001_test.php"
+        "tests/Yii2/yii2_integration_status_001_test.php",
+        "tests/Verification/integration_monitor_001_test.php"
       ],
       "consumers": []
     },

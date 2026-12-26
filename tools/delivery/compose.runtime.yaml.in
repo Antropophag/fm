@@ -113,6 +113,7 @@ services:
     command: ["php-fpm", "-F", "--fpm-config", "deploy/runtime/php-fpm.conf"]
     environment:
       <<: *runtime-environment
+      FMONITOR_OSTICKET_ENABLED: "${FMONITOR_OSTICKET_ENABLED:-0}"
       FMONITOR_RUNTIME_ENV: "${FMONITOR_RUNTIME_ENV:-production}"
       FMONITOR_PUBLIC_BASE_URL: "${FMONITOR_PUBLIC_BASE_URL:-}"
       FMONITOR_PASSWORD_RECOVERY_KEY: "${FMONITOR_PASSWORD_RECOVERY_KEY:-}"

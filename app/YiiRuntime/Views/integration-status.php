@@ -7,11 +7,13 @@ use yii\helpers\Html;
 
 ShellAssetBundle::register($this);
 ViewSupport::begin($this, 'Состояние интеграций', $identity, 'admin-integrations');
-$tabs = ['documents'=>'Документация', 'workforce'=>'Кадры', 'equipment'=>'Готовность и отгрузки',
-    'addresses'=>'Сверка адресов', 'mail'=>'Рассылки', 'jobs'=>'Фоновые задания'];
-$sources = compact('documents', 'workforce', 'equipment') + $histories;
-$names = ['documents'=>'Документация Битрикс', 'workforce'=>'Кадры Битрикс', 'equipment'=>'1С ERP · Готовность и отгрузки',
-    'addresses'=>'1С ERP · Сверка адресов', 'mail'=>'Почтовые рассылки'];
+$sources = compact('documents', 'workforce', 'equipment') + $histories + ['osticket'=>$osticket];
+$tabs = $names = [];
+foreach (\FMonitor2\YiiRuntime\IntegrationMonitor::SOURCES as $key=>[$title,$name]) {
+    $tabs[$key]=$title;
+    $names[$key]=$name;
+}
+$tabs['jobs']='Фоновые задания';
 $date = static function (?string $value): string {
     if (!$value) return 'Не регистрируется';
     try {
@@ -33,6 +35,11 @@ $badge = static function (?string $status): string {
         'retry_scheduled', 'retryable' => ['Ожидает повтора', 'orange'],
         'expired' => ['Результат не подтверждён', 'orange'],
         'running', 'started', 'leased' => ['Выполняется', 'source-blue'],
+        'disabled' => ['Отключена', 'neutral'],
+        'bootstrap' => ['Нужен импорт CSV', 'orange'],
+        'imported' => ['История загружена', 'source-blue'],
+        'auth-paused' => ['Вход заблокирован', 'pink'],
+        'stale' => ['Данные устарели', 'orange'],
         'none' => ['Не запускалась', 'neutral'],
         'unavailable' => ['Данные недоступны', 'neutral'],
         default => ['Результат неизвестен', 'neutral'],
@@ -93,7 +100,7 @@ $pager = static function (string $name, array $data, string $source, array $extr
         $started = $attempt['started_at'] ?? $attempt['observed_at'] ?? null;
         $finished = $success['finished_at'] ?? $success['completed_at'] ?? $success['observed_at'] ?? null;
     ?>
-        <div class="fm2-monitor-line">
+        <div class="fm2-monitor-line" data-monitor="<?= Html::encode($key) ?>">
             <?= Html::a($names[$key], $url($key), ['class'=>'shlz-link']) ?>
             <?= $badge($status) ?>
             <span><small>Последняя попытка</small><?= $started ? Html::encode($date($started)) : '—' ?></span>
@@ -109,7 +116,7 @@ $pager = static function (string $name, array $data, string $source, array $extr
     </div>
     <?php foreach ($tabs as $source=>$label): $inDetail = $tab === $source && $detail !== null; ?>
         <div class="shlz-tabs__panel" role="tabpanel" id="panel-<?= $source ?>" aria-labelledby="tab-<?= $source ?>" <?= $tab === $source ? '' : 'hidden' ?>>
-            <?php if (!$inDetail || !empty($detail['rows'])): ?>
+            <?php if ($source !== 'osticket' && (!$inDetail || !empty($detail['rows']))): ?>
                 <form method="get" action="<?= $base ?>#integration-content" class="fm2-size" aria-label="Размер страницы: <?= $label ?>">
                     <?= Html::hiddenInput('tab', $source) ?>
                     <?php if ($inDetail): ?>
@@ -122,6 +129,21 @@ $pager = static function (string $name, array $data, string $source, array $extr
             <?php endif ?>
             <?php if ($inDetail): ?>
                 <?= $this->render('integration-run', compact('detail','source','date','badge','pager','url')) ?>
+            <?php elseif ($source === 'osticket'): ?>
+                <?php $state = $osticket['attempt']['status'] ?? 'unavailable'; ?>
+                <h2>osTicket · Рекламации</h2>
+                <?= $badge($state) ?>
+                <?php if ($osticket['available']): ?>
+                    <p>Заявок в истории: <?= $osticket['count'] ?>. Изменения проверены по: <?= $osticket['through'] ? Html::encode($date($osticket['through'])).' МСК' : '—' ?>.</p>
+                    <p><?= match ($state) {
+                        'disabled'=>'Автоматическая загрузка отключена. История и оценки сохранены.',
+                        'bootstrap'=>'Загрузите начальную выгрузку заявок перед первым запуском.',
+                        'auth-paused'=>'Проверьте учётную запись osTicket и возобновите синхронизацию. Автоматические входы остановлены.',
+                        'failed'=>'Не удалось получить изменения. Проверьте фоновое задание и доступ к osTicket.',
+                        'stale'=>'Отставание больше двух часов. Проверьте планировщик и обработчик заданий.',
+                        default=>'Изменения загружаются каждый час. Успешная загрузка включает первичный импорт CSV.',
+                    } ?></p>
+                <?php endif ?>
             <?php elseif ($source === 'documents'): ?>
                 <?= $this->render('integration-status-bitrix-documents', compact('documents','date','pager','url')) ?>
             <?php else: ?>
