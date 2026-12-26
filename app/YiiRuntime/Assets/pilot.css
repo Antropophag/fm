@@ -240,7 +240,11 @@
 html[data-fm2-sidebar="collapsed"] .fm2-shell { grid-template-columns: 72px minmax(0, 1fr) !important; transition: none; }
 html:not([data-fm2-sidebar-ready]) .fm2-shell { transition: none; }
 html[data-fm2-sidebar="collapsed"] :is(.fm2-nav-text, .fm2-nav-group, .fm2-logo-name, .fm2-nav-trigger-text, .fm2-sidebar-user-copy) { display: none !important; }
-html[data-fm2-sidebar="collapsed"] .fm2-logo { inline-size: 48px !important; }
+html[data-fm2-sidebar="collapsed"] .fm2-logo { inline-size: 48px !important; margin-inline: auto; }
+@media (min-width: 1181px) {
+  .fm2-sidebar:not(:has(.fm2-nav-state[open])) .fm2-logo { margin-inline: auto; }
+  .fm2-sidebar:not(:has(.fm2-nav-state[open])) :is(.fm2-nav-item, .fm2-nav-trigger) { justify-content: center; padding-inline: 0; }
+}
 
 .fm2-sidebar {
   position: sticky;
@@ -326,6 +330,7 @@ html[data-fm2-sidebar="collapsed"] .fm2-logo { inline-size: 48px !important; }
 
 .fm2-nav-item:hover { color: #fff; background: rgb(255 255 255 / 7%); }
 .fm2-nav-item[aria-current="page"] { color: #fff; background: rgb(255 255 255 / 10%); }
+.fm2-primary-nav .fm2-nav-item:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
 .fm2-nav-item--muted { opacity: .42; }
 .fm2-primary-nav a.fm2-nav-item[data-fm2-pending] {
   position: relative;
@@ -360,7 +365,7 @@ html[data-fm2-sidebar="collapsed"] .fm2-logo { inline-size: 48px !important; }
 svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width: initial; paint-order: normal; }
 .fm2-nav-text, .fm2-nav-group { display: none; }
 .fm2-nav-text { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fm2-nav-group { margin: 14px 13px 3px; color: rgb(255 255 255 / 38%); font-size: 10px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
+.fm2-nav-group { margin: 14px 13px 3px; color: rgb(255 255 255 / 68%); font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
 .fm2-shell:has(.fm2-nav-state[open]) :is(.fm2-nav-text, .fm2-nav-group, .fm2-logo-name, .fm2-nav-trigger-text) { display: block; }
 .fm2-shell:has(.fm2-nav-state[open]) .fm2-logo { inline-size: 100%; }
 .fm2-sidebar-user { display: flex; inline-size: 100%; min-block-size: 56px; padding: 10px 8px; align-items: center; gap: 10px; border-block-start: 1px solid rgb(255 255 255 / 10%); }
@@ -1275,7 +1280,9 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
   .fm2-sidebar { inline-size: 64px; min-inline-size: 64px; transition: inline-size 180ms ease,box-shadow 180ms ease; }
   html[data-fm2-tablet-drawer="open"] .fm2-sidebar { position: sticky; z-index: 50; inset-block-start: 0; inline-size: 260px; min-inline-size: 260px; block-size: 100dvh; box-shadow: 18px 0 38px rgb(11 22 35 / 28%); }
   html:not([data-fm2-tablet-drawer="open"]) :is(.fm2-nav-text,.fm2-nav-group,.fm2-logo-name,.fm2-nav-trigger-text,.fm2-sidebar-user-copy) { display: none !important; }
+  html:not([data-fm2-tablet-drawer="open"]) .fm2-sidebar { padding-inline: 8px; }
   html:not([data-fm2-tablet-drawer="open"]) .fm2-logo { inline-size: 48px !important; }
+  html:not([data-fm2-tablet-drawer="open"]) :is(.fm2-nav-item, .fm2-nav-trigger) { justify-content: center; padding-inline: 0; }
   html[data-fm2-tablet-drawer="open"] :is(.fm2-nav-text,.fm2-nav-group,.fm2-logo-name,.fm2-nav-trigger-text,.fm2-sidebar-user-copy) { display: block; }
   html[data-fm2-tablet-drawer="open"] .fm2-logo { inline-size: 100%; }
 }
@@ -1734,36 +1741,42 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 .fm2-photo-placeholder { display: grid; place-items: center; inline-size: 92px; block-size: 72px; background: #eef3f8; color: #5d6b7d; font-size: 12px; font-weight: 600; }
 
 /* Monthly daily-work calendar; shlz-ui owns Calendar Grid geometry and states. */
-.fm2-calendar-page { display: grid; gap: 16px; }
+.fm2-calendar-page, .fm2-dashboard-page { --fm2-muted: var(--shlz-semantic-color-text-supporting-accessible, #566171); }
+.fm2-calendar-page { display: grid; gap: 16px; min-inline-size: 0; }
 .fm2-calendar-header, .fm2-calendar-toolbar, .fm2-calendar-period { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .fm2-calendar-header { align-items: flex-start; }
 .fm2-calendar-header p { margin: 5px 0 0; color: var(--fm2-muted); font-size: 13px; }
 .fm2-calendar-toolbar { min-block-size: 58px; padding: 9px 12px; border-radius: var(--fm2-radius); background: var(--fm2-surface); }
-.fm2-calendar-period h2 { min-inline-size: 190px; margin: 0; text-align: center; font-size: 17px; font-weight: 500; }
-.fm2-calendar-period > span { color: var(--fm2-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fm2-calendar-period > span { font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .fm2-calendar-period .shlz-button { min-inline-size: 40px; padding-inline: 10px; text-decoration: none; }
 .fm2-calendar-layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 16px; align-items: start; min-inline-size: 0; }
 .fm2-calendar-grid { --shlz-calendar-grid-row-header-width: 12rem; --shlz-calendar-grid-column-width: 8rem; --shlz-calendar-grid-max-block-size: calc(100vh - 220px); }
 .fm2-calendar-grid thead [scope="colgroup"]:is([data-shlz-calendar-grid-state="past"],[data-shlz-calendar-grid-state="future"]) > .shlz-calendar-grid__group-label { position: sticky; inset-inline-start: calc(var(--shlz-calendar-grid-row-header-width) + 12px); display: inline-block; min-inline-size: max-content; }
 .fm2-calendar-grid .fm2-calendar-day { inline-size: 100%; padding: 3px; border: 0; border-radius: 6px; color: inherit; background: transparent; font: inherit; text-align: start; cursor: pointer; }
-.fm2-calendar-grid .fm2-calendar-day:hover, .fm2-calendar-grid .fm2-calendar-day.is-selected { color: var(--fm2-primary); background: var(--fm2-primary-soft); }
+.fm2-calendar-grid .fm2-calendar-day { min-block-size: 44px; padding-inline: 8px; }
+.fm2-calendar-grid .fm2-calendar-day:hover { background: var(--fm2-primary-soft); }
+.fm2-calendar-grid .fm2-calendar-day[aria-current="date"] { box-shadow: inset 0 -3px var(--fm2-primary); }
+.fm2-calendar-grid .fm2-calendar-day[aria-pressed="true"] { background: var(--fm2-primary); color: #fff; }
+.fm2-calendar-grid .fm2-calendar-day[aria-pressed="true"] > span { color: inherit; opacity: 1; }
+.fm2-calendar-grid .fm2-calendar-day:focus-visible { outline: 2px solid var(--fm2-ink); outline-offset: 2px; }
+.fm2-calendar-grid .shlz-calendar-grid__disclosure { min-block-size: 40px; }
 .fm2-calendar-grid .shlz-calendar-grid__disclosure { margin-block-start: var(--shlz-source-spacing-8, 8px); }
 .fm2-calendar-grid .shlz-calendar-grid__disclosure + .shlz-calendar-grid__items:not([hidden]) { margin-block-start: var(--shlz-source-spacing-8, 8px); }
-.fm2-calendar-event-link { display: grid; gap: 2px; color: inherit; font-size: 11px; line-height: 1.3; text-decoration: none; }
+.fm2-calendar-event-link { display: grid; align-content: center; min-block-size: 40px; gap: 2px; color: inherit; font-size: 12px; line-height: 1.3; text-decoration: none; }
 .fm2-calendar-event-link strong { font-size: 12px; font-weight: 600; }
 .fm2-calendar-event-link:hover strong { text-decoration: underline; text-underline-offset: 2px; }
 .fm2-calendar-cell-empty { color: var(--fm2-muted); opacity: .55; }
 .fm2-calendar-agenda { min-block-size: 240px; max-block-size: min(680px,calc(100dvh - 180px)); padding: 18px; overflow: hidden; border-radius: var(--fm2-radius); background: var(--fm2-surface); }
 .fm2-calendar-agenda [data-calendar-agenda] { max-block-size: min(590px,calc(100dvh - 280px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .fm2-calendar-agenda header { padding-block-end: 13px; border-block-end: 1px solid var(--fm2-border); }
-.fm2-calendar-agenda h2 { margin: 0; font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.fm2-calendar-agenda h2 { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .fm2-calendar-agenda header p { margin: 3px 0 0; color: var(--fm2-muted); font-size: 12px; }
 .fm2-agenda-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .fm2-agenda-item { display: grid; grid-template-columns: 8px minmax(0,1fr); gap: 10px; padding-block: 13px; border-block-end: 1px solid #edf0f4; }
 .fm2-agenda-item > div { display: grid; gap: 4px; min-inline-size: 0; }
 .fm2-agenda-item strong { font-size: 12px; }
 .fm2-agenda-item a { overflow-wrap: anywhere; font-size: 13px; font-weight: 500; }
-.fm2-agenda-item span:last-child { color: var(--fm2-muted); font-size: 11px; }
+.fm2-agenda-item span:last-child { color: var(--fm2-muted); font-size: 12px; }
 .fm2-agenda-tone { block-size: 100%; min-block-size: 34px; border-radius: var(--fm2-pill); background: var(--fm2-primary-soft); }
 .fm2-agenda-tone[data-tone="success"] { background: var(--shlz-source-color-aditional-bright-green-15); }
 .fm2-agenda-tone[data-tone="warning"] { background: var(--shlz-source-color-aditional-orange-15); }
@@ -1771,7 +1784,14 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 .fm2-calendar-empty, .fm2-calendar-note { margin: 18px 0 0; color: var(--fm2-muted); font-size: 12px; }
 .fm2-visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 1000px) { .fm2-calendar-layout { grid-template-columns: 1fr; } .fm2-calendar-agenda { min-block-size: 0; } }
-@media (max-width: 680px) { .fm2-main:has(.fm2-calendar-page) { padding-bottom: 92px; } .fm2-main:has(.fm2-calendar-page) > .fm2-breadcrumb { display: none; } .fm2-calendar-header p { display: none; } .fm2-calendar-toolbar { align-items: stretch; flex-direction: column; } .fm2-calendar-period { inline-size: 100%; } .fm2-calendar-period h2 { min-inline-size: 0; } .fm2-calendar-grid { --shlz-calendar-grid-max-block-size: 58vh; } }
+@media (max-width: 680px) { .fm2-main:has(.fm2-calendar-page) { padding-bottom: 92px; } .fm2-main:has(.fm2-calendar-page) > .fm2-breadcrumb { display: none; } .fm2-calendar-header p { display: none; }
+  .fm2-calendar-toolbar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 12px; }
+  .fm2-calendar-toolbar .shlz-button { min-inline-size: 0; min-block-size: 44px; padding-inline: 4px; font-size: 14px; }
+  .fm2-calendar-period { grid-row: 1; grid-column: 1 / -1; justify-content: center; }
+  .fm2-calendar-grid { --shlz-calendar-grid-max-block-size: 58vh; --shlz-calendar-grid-row-header-width: 8rem; --shlz-calendar-grid-column-width: clamp(7rem, calc(100vw - 8rem - 26px), 15rem); }
+  .fm2-calendar-grid table tr > th:first-child:is([rowspan], [scope="row"]) { min-inline-size: 8rem; inline-size: 8rem; max-inline-size: 8rem; }
+  .fm2-calendar-grid :is(.shlz-calendar-grid__disclosure, .fm2-calendar-event-link) { min-block-size: 44px; }
+ }
 @media (max-width: 680px) {
   .fm2-check-hero { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; padding-block-end: 12px; }
   .fm2-check-object { min-inline-size: 0; }
@@ -2116,7 +2136,7 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 .fm2-dashboard-lists { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
 .fm2-dashboard-list { min-inline-size: 0; padding: 24px; border: 1px solid var(--shlz-semantic-color-border-default); border-radius: 16px; background: var(--shlz-semantic-color-surface-base); }
 .fm2-dashboard-list > header { display: flex; justify-content: space-between; gap: 16px; }
-.fm2-dashboard-list h2 { margin: 0; font-size: 20px; }
+.fm2-dashboard-list h2 { margin: 0; font-size: 18px; font-weight: 600; }
 .fm2-dashboard-list ol { display: grid; gap: 1px; margin: 18px 0 0; padding: 0; list-style: none; background: var(--shlz-semantic-color-border-default); }
 .fm2-dashboard-list li { min-inline-size: 0; background: var(--shlz-semantic-color-surface-base); }
 .fm2-dashboard-list li a { display: grid; gap: 4px; min-inline-size: 0; padding: 14px 0; overflow-wrap: anywhere; }
@@ -2139,7 +2159,10 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 .fm2-dashboard-chart--stages { grid-column: 1/-1; }
 .fm2-dashboard-chart:not(.fm2-dashboard-chart--stages) { --fm2-chart-header-size: 64px; grid-template-rows: var(--fm2-chart-header-size) minmax(0,1fr); }
 .fm2-dashboard-chart:not(.fm2-dashboard-chart--stages) > .shlz-chart-widget__header { block-size: var(--fm2-chart-header-size); align-items: flex-start; }
-.fm2-dashboard-chart h2 { margin: 0; font-size: 20px; }
+.fm2-dashboard-chart h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.fm2-dashboard-page :is(.fm2-dashboard-basis, .fm2-chart-bar__label, .fm2-chart-week__label, .fm2-forecast-total),
+.fm2-dashboard-page .fm2-dashboard-chart .shlz-chart-widget__header p { color: var(--fm2-muted); }
+.fm2-dashboard-metric:focus-visible { outline: 3px solid var(--fm2-primary); outline-offset: 2px; }
 .fm2-dashboard-chart .shlz-chart-widget__header p { margin: 6px 0 0; color: var(--shlz-semantic-color-text-secondary); font-size: 12px; }
 .fm2-chart-bars { display: grid; align-items: end; gap: 10px; min-block-size: 190px; margin-block-start: 18px; }
 .fm2-chart-bars--six { grid-template-columns: repeat(6,minmax(0,1fr)); }
@@ -2172,13 +2195,18 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 .fm2-chart-bar--risk-ready .fm2-chart-bar__mark { color: var(--shlz-source-color-aditional-blue,#245b99); }
 .fm2-chart-bar--risk-opened .fm2-chart-bar__mark { color: var(--shlz-source-color-aditional-bright-green,#25983e); }
 .fm2-chart-bar__value { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.fm2-chart-bar__label { align-self: start; color: var(--shlz-semantic-color-text-secondary); font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; }
+.fm2-chart-bar__label { align-self: start; color: var(--shlz-semantic-color-text-secondary); font-size: 11px; line-height: 1.25; hyphens: auto; overflow-wrap: anywhere; }
+.fm2-chart-bars--six { gap: 4px; }
+.fm2-chart-bars--six .fm2-chart-bar__label { text-wrap: balance; }
+@media (max-width: 680px) {
+  .fm2-dashboard-chart .fm2-chart-bars > .fm2-chart-bar { grid-template-rows: 120px 27px auto; }
+}
 .fm2-chart-bar--legend-only { grid-template-rows: 120px auto; }
 .fm2-chart-key { display: inline-block; inline-size: 10px; block-size: 10px; margin-inline-end: 4px; border-radius: 2px; background: var(--shlz-source-color-aditional-bright-blue,#3d88de); }
 .fm2-chart-key--finish { background: var(--shlz-source-color-aditional-orange,#d47e2e); }
 @media (max-width: 1200px) { .fm2-dashboard-charts { grid-template-columns: minmax(0,1fr); } .fm2-dashboard-chart--stages { grid-column: auto; } }
 @media (max-width: 1050px) { .fm2-dashboard-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 680px) { .fm2-dashboard-header { align-items: flex-start; flex-direction: column; } .fm2-dashboard-metrics,.fm2-dashboard-lists,.fm2-dashboard-charts { grid-template-columns: minmax(0,1fr); } .fm2-dashboard-chart--stages { grid-column: auto; } .fm2-dashboard-chart:not(.fm2-dashboard-chart--stages) { --fm2-chart-header-size: 96px; } .fm2-dashboard-chart { padding: 18px 12px; } .fm2-chart-bars { min-block-size: 190px; gap: 6px; } .fm2-chart-weeks { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px 12px; } .fm2-chart-week__bars .fm2-chart-bar { grid-template-rows: 88px auto auto; } .fm2-chart-week__bars .fm2-chart-bar__mark-frame { block-size: 84px; } .fm2-chart-bar__label { font-size: 11px; } .fm2-dashboard-metric { min-block-size: 0; } .fm2-dashboard-register { inline-size: 100%; } }
+@media (max-width: 680px) { .fm2-dashboard-header { align-items: flex-start; flex-direction: column; } .fm2-dashboard-metrics,.fm2-dashboard-lists,.fm2-dashboard-charts { grid-template-columns: minmax(0,1fr); } .fm2-dashboard-chart--stages { grid-column: auto; } .fm2-dashboard-chart:not(.fm2-dashboard-chart--stages) { --fm2-chart-header-size: 96px; } .fm2-dashboard-chart { padding: 18px 12px; } .fm2-chart-bars { min-block-size: 190px; gap: 6px; } .fm2-chart-weeks { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px 12px; } .fm2-chart-week__bars .fm2-chart-bar { grid-template-rows: 88px auto auto; } .fm2-chart-week__bars .fm2-chart-bar__mark-frame { block-size: 84px; } .fm2-chart-bar__label { font-size: 11px; } .fm2-dashboard-metric { grid-template-rows: auto auto auto; gap: 8px; padding: 16px; } .fm2-dashboard-register { inline-size: 100%; } }
 .shlz-modal__close{min-inline-size:40px!important;inline-size:40px!important;min-block-size:40px!important;block-size:40px!important}
 .fm2-object-edit{flex:0 0 40px;inline-size:40px;block-size:40px;padding:0;font-size:1.25rem}
 :is(.fm2-object-details-modal, .fm2-delay-modal) { --object-dialog-inset: var(--shlz-source-spacing-24); }

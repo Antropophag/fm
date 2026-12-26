@@ -23,6 +23,28 @@ try{
   const firstObject=page.locator('[data-calendar-agenda] a[href^="/pilot/objects/"]').first();check(await firstObject.isVisible(),'object return link');
   await page.screenshot({path:input.artifacts+'/calendar-'+label+'.png',fullPage:true});
   if(label==='mobile')check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile shell no overflow');
+  if (label === 'desktop') {
+    for (const width of [1440, 1024, 768, 390, 320]) {
+      await page.setViewportSize({width, height: 900});
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForFunction(() => {
+        const grid = document.querySelector('[data-shlz-calendar-grid]');
+        const day = grid.querySelector('[aria-pressed="true"]').getBoundingClientRect();
+        const nav = document.querySelector('.fm2-primary-nav [aria-current="page"]').getBoundingClientRect();
+        return day.left >= grid.querySelector('thead th').getBoundingClientRect().right &&
+          day.right <= grid.getBoundingClientRect().right && day.height >= 44 &&
+          nav.left >= 0 && nav.right <= innerWidth && nav.height >= 44 &&
+          document.documentElement.scrollWidth <= innerWidth + 1;
+      }, null, {timeout: 3000}).catch(() => { throw Error(`selected day or menu clipped at ${width}px`); });
+    }
+    await day.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(u => u.searchParams.get('date') === '2026-10-16');
+    check(await page.locator('[data-calendar-date="2026-10-16"][aria-pressed="true"]:focus').count() === 1, 'keyboard focus follows day');
+    await page.goBack();
+    await day.locator('xpath=self::*[@aria-pressed="true"]').waitFor();
+  }
   await context.close();
  }
  console.log('PASS calendar shlz-ui grid desktop/mobile');
