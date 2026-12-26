@@ -137,7 +137,9 @@ export async function verifyDraftWorkflow(page, config) {
   assert.equal(await panel.locator('[data-otiz-group-toggle]').count(),1,'last page contains the remaining whole object');
   assert.ok((await panel.innerText()).includes('PAGE-11'),'natural registration order is deterministic');
   assert.deepEqual(await panel.locator('[data-otiz-allocation-row]').evaluateAll(rows=>rows.map(r=>[r.dataset.objectId,r.dataset.employeeId])),[['4610','A'],['4610','B']],'pagination never splits an object crew');
-  await Promise.all([page.waitForNavigation(),panel.locator('select[name="pageSize"]').selectOption('25')]);
+  const size=panel.locator('.fm2-otiz-v2-page-size');
+  await size.getByRole('combobox').click();
+  await Promise.all([page.waitForNavigation(),size.getByRole('option',{name:'25',exact:true}).click()]);
   panel=page.locator('[data-grouping="objects"]');assert.equal(await panel.locator('[data-otiz-group-toggle]').count(),11,'footer page-size change returns all eleven parents');
   assert.equal(await page.locator('input[type="search"][name="q"]').inputValue(),'PAGE','footer size change retains search');
   await page.goto(url+'?group=employees&pageSize=10');
@@ -148,7 +150,7 @@ export async function verifyDraftWorkflow(page, config) {
   const personal=page.locator('form[action$="/deductions"]').first();
   await page.keyboard.press('Escape');
   await openPersonalDeduction(page, '4512', 'A');
-  assert.equal(await personal.locator('select[name="employeeId"]').inputValue(),'A','personal scope uses exact stable recipient');
+  assert.equal(await personal.locator('input[type=hidden][name="employeeId"]').inputValue(),'A','personal scope uses exact stable recipient');
   await personal.getByLabel(/Сумма удержания/).fill('1 000,00');
   await personal.getByLabel(/Причина/).fill('Личное удержание А');
   await personal.getByRole('button',{name:'Предпросмотр',exact:true}).click();
@@ -163,7 +165,8 @@ export async function verifyDraftWorkflow(page, config) {
   await page.goto(url);
   await openCommonDeduction(page);
   const restored=page.locator('form[action$="/deductions"]').first();
-  await restored.locator('select[name="employeeId"]').selectOption('A');
+  await restored.getByRole('combobox',{name:/Вид удержания/}).click();
+  await restored.locator('[role=option][data-value="A"]').click();
   await restored.getByLabel(/Сумма удержания/).fill('1 000,00');
   await restored.getByLabel(/Причина/).fill('Проверка восстановления без сохранения');
   await restored.getByRole('button',{name:'Предпросмотр',exact:true}).click();
@@ -174,7 +177,7 @@ export async function verifyDraftWorkflow(page, config) {
   assert.equal(await page.locator('[data-preview-kind="deduction"]').isVisible(),true,'same row context retains matching preview');
   await page.keyboard.press('Escape');
   await openCommonDeduction(page, '4512');
-  assert.equal(await restored.locator('[name="employeeId"]').inputValue(),'','changing row context selects common deduction');
+  assert.equal(await restored.locator('input[type=hidden][name="employeeId"]').inputValue(),'','changing row context selects common deduction');
   assert.equal(await page.locator('[data-preview-kind="deduction"]').isVisible(),false,'personal preview is not shown for common scope');
   await page.keyboard.press('Escape');
   await openCommonDeduction(page,'4513');

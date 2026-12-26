@@ -7,7 +7,8 @@ enhanceCalendarGrids(document);
 enhanceTabs(document);
 export const enhanceDatePickers = (root = document) => {
   for (const nativeDate of root.querySelectorAll('input[type="date"][name]')) {
-    if (nativeDate.closest('[data-native-date-fallback]')) continue;
+    // The payment dialog owns its picker placement and close lifecycle.
+    if (nativeDate.closest('[data-native-date-fallback], [data-v2-payment-dialog]')) continue;
     const field = nativeDate.closest('.shlz-field');
     const label = field?.querySelector('.shlz-field__label')?.textContent?.trim()
       || nativeDate.getAttribute('aria-label')
@@ -39,6 +40,20 @@ export const enhanceDatePickers = (root = document) => {
 };
 globalThis.fm2EnhanceDatePickers = enhanceDatePickers;
 enhanceDatePickers(document);
+
+// A compound field has exactly one focus owner. Keep the actual input, its
+// listeners and its form association when completing older label markup.
+for (const input of document.querySelectorAll('input.shlz-input:not([type="date"]), textarea.shlz-input, textarea.shlz-textarea')) {
+  if (input.closest('.shlz-field__control')) continue;
+  const label = input.closest('label');
+  if (!label) continue;
+  label.classList.add('shlz-field');
+  if (input.tagName === 'TEXTAREA') label.classList.add('shlz-field--textarea');
+  const control = document.createElement('span');
+  control.className = 'shlz-field__control';
+  input.before(control);
+  control.append(input);
+}
 const choiceAtom = 'sel' + 'ect';
 const choiceRootQuery = `[data-shlz-${choiceAtom}]`;
 const fallbackQuery = `.shlz-${choiceAtom}-fallback ${choiceAtom}`;
@@ -46,6 +61,22 @@ const requiredAttribute = `data-shlz-${choiceAtom}-required`;
 export const enhanceFormControls = (scope = document) => {enhanceSelects(scope);for (const root of scope.querySelectorAll(choiceRootQuery)) {
   if(root.dataset.fm2ChoiceBound==='true')continue;root.dataset.fm2ChoiceBound='true';
   root.classList.add('is-enhanced');
+  const menu = root.querySelector('[role="listbox"]');
+  if (menu && root.closest('.fm2-list-surface')) {
+    // Leave room for the fixed bottom navigation when a toolbar is low on screen.
+    new MutationObserver(() => {
+      if (menu.hidden) {
+        menu.removeAttribute('data-fm2-above');
+        return;
+      }
+      const box = root.getBoundingClientRect();
+      const bottom = matchMedia('(max-width: 680px)').matches
+        ? document.querySelector('.fm2-sidebar')?.getBoundingClientRect().top ?? innerHeight
+        : innerHeight;
+      const below = bottom - box.bottom - 8;
+      menu.toggleAttribute('data-fm2-above', menu.offsetHeight > below && box.top > below);
+    }).observe(menu, { attributes: true, attributeFilter: ['hidden'] });
+  }
   const submittedValue = root.querySelector('input[type="hidden"]');
   const fallback = root.querySelector(fallbackQuery);
   if (submittedValue) submittedValue.disabled = false;
@@ -68,6 +99,28 @@ export const enhanceFormControls = (scope = document) => {enhanceSelects(scope);
   }
 }};
 enhanceFormControls(document);
+
+// Keep the public controller and its submitted value together when options
+// depend on another field. The disabled no-JS fallback never submits a duplicate.
+export function formChoice(form, name) {
+  const controller = enhanceSelects(form).find(item => item.input.name === name);
+  if (!controller) throw new Error(`Missing choice: ${name}`);
+  return controller;
+}
+
+export function replaceChoiceOptions(controller, entries, value) {
+  controller.close();
+  const template = controller.listbox.querySelector('[role="option"]');
+  const options = entries.map(([key, label]) => {
+    const option = template.cloneNode(false);
+    option.dataset.value = String(key);
+    option.textContent = label;
+    option.tabIndex = -1;
+    return option;
+  });
+  controller.listbox.replaceChildren(...options);
+  controller.setValue(String(value));
+}
 
 (() => {
   const state = document.getElementsByClassName('fm2-nav-state')[0];

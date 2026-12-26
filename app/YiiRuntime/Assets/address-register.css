@@ -2,13 +2,12 @@
 body:has(.fm2-address-register) { overflow: hidden; }
 .fm2-shell:has(.fm2-address-register) { block-size: 100dvh; min-block-size: 0; overflow: hidden; }
 .fm2-workspace:has(.fm2-address-register) { min-block-size: 0; background: var(--shlz-semantic-color-surface-base); }
-.fm2-main:has(> .fm2-address-register) { box-sizing: border-box; block-size: 100dvh; min-block-size: 0; max-inline-size: none; padding: 24px; }
+.fm2-main:has(> .fm2-address-register) { box-sizing: border-box; block-size: 100dvh; min-block-size: 0; max-inline-size: none; padding-bottom: 24px; }
 .fm2-address-register { display: flex; flex-direction: column; gap: 20px; block-size: 100%; min-block-size: 0; min-inline-size: 0; }
 .fm2-address-register [hidden] { display: none !important; }
-.fm2-register-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 16px; }
+.fm2-register-header { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .fm2-register-header-actions { display: flex; align-items: center; gap: 12px; }
 .fm2-register-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 16px; }
-.fm2-register-title h1 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; }
 .fm2-register-count,.fm2-register-notice,.fm2-register-drawer-intro,.fm2-register-column-tools { color: var(--shlz-semantic-color-text-supporting-accessible); font-size: 13px; }
 .fm2-register-toolbar { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 24px; }
 .fm2-register-search { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; max-inline-size: 620px; min-inline-size: 0; margin: 0; }
@@ -57,10 +56,9 @@ body:has(.fm2-address-register) .fm2-feedback-fab { display: none; }
   .fm2-register-search { flex-basis: 100%; max-inline-size: none; }
 }
 @media (max-width: 680px) {
-  .fm2-main:has(> .fm2-address-register) { block-size: calc(100dvh - 64px - env(safe-area-inset-bottom)); padding: 16px; }
+  .fm2-main:has(> .fm2-address-register) { block-size: calc(100dvh - 64px - env(safe-area-inset-bottom)); padding-bottom: 16px; }
   .fm2-address-register { gap: 16px; }
   .fm2-register-title { gap: 4px 12px; }
-  .fm2-register-title h1 { font-size: 22px; line-height: 28px; }
   .fm2-register-tools { inline-size: 100%; }
   .fm2-register-tools > .shlz-button { flex: 1; }
   body:has(.fm2-address-register) .fm2-feedback-fab { display: none; }

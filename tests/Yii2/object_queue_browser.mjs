@@ -26,6 +26,37 @@ try {
  }
  await nativeContext.close();
  await page.setViewportSize({width:1440,height:1000});
+ const sections=await context.newPage();
+ for(const width of [1440,390]){
+  await sections.setViewportSize({width,height:900});
+  let reference;
+  for(const path of ['objects','dashboard','calendar','activity-journal','completion-register','admin/users']){
+   await sections.goto(c.origin+'/pilot/'+path);
+   const issues=await sections.evaluate(()=>{
+    const problems=[];
+    for(const el of document.querySelectorAll('input,textarea,select,[role=combobox]')){
+     if(!el.getClientRects().length||getComputedStyle(el).visibility==='hidden')continue;
+     const name=el.name||el.getAttribute('role')||el.tagName;
+     if(el.matches('select,input[type=date]'))problems.push(`${name}: visible native picker`);
+     if(el.matches('input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=date]),textarea')){
+      if(!el.matches('.shlz-input,.shlz-textarea,.shlz-date-field__input')||!el.closest('.shlz-field__control,.shlz-date-field__control'))problems.push(`${name}: missing shared field`);
+     }
+     if(el.matches('[role=combobox]:not(input)')&&!el.closest('[data-shlz-select]'))problems.push(`${name}: custom picker`);
+    }
+    if(document.querySelector('.shlz-field .shlz-field'))problems.push('nested field');
+    return problems;
+   });
+   check(!issues.length,`${path} ${width}px: ${issues.join(', ')}`);
+   const title=await sections.locator('.fm2-main h1').first().evaluate(async el=>{
+    await document.fonts.ready;
+    const rect=el.getBoundingClientRect(),style=getComputedStyle(el);
+    return [rect.x,rect.y,style.fontSize,style.lineHeight,style.fontWeight,style.letterSpacing];
+   });
+   reference??=JSON.stringify(title);
+   check(JSON.stringify(title)===reference,`${path} heading shifted at ${width}: ${title} vs ${reference}`);
+  }
+ }
+ await sections.close();
  const button=page.locator('[data-inspection-schedule]').first();await button.focus();await page.keyboard.press('Enter');
  const dialog=page.locator('dialog[open]');await dialog.waitFor();
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -52,6 +83,23 @@ try {
  await page.locator('.fm2-object-filters button[type=submit]').click();
  await page.locator('.fm2-queue-empty').waitFor();
  check(await page.locator('.shlz-pagination').count()===0,'empty search removes stale pagination');
+ const statusField=page.locator('.fm2-object-filters .shlz-select-root');
+ for(const [width,height] of [[1440,900],[390,900],[390,540]]){
+  await page.setViewportSize({width,height});
+  await statusField.getByRole('combobox').click();
+  const last=statusField.getByRole('option').last();
+  await last.waitFor();
+  if(height===540)check(await statusField.getByRole('listbox').evaluate(el=>el.getBoundingClientRect().bottom<=el.parentElement.getBoundingClientRect().top),'low menu opens above the trigger');
+  await statusField.getByRole('listbox').evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  check(await last.evaluate(el=>{
+   const box=el.getBoundingClientRect();
+   return el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+  }),`last option clipped over empty results at ${width}px`);
+  await last.click();
+  await statusField.getByRole('combobox').click();
+  await statusField.getByRole('option').first().click();
+ }
+ await page.setViewportSize({width:1440,height:1000});
  check((await page.locator('[name=q]').count())===1,'search on actual second page');
  await page.locator('[name=q]').fill('REG-451201');
  const search=page.locator('[name=q]').locator('xpath=ancestor::form');await search.locator('button[type=submit]').click();await page.waitForURL(/q=REG-451201/);
@@ -75,7 +123,7 @@ try {
   // Observe after the application click handler, without leaving the test page.
   let result;
   window.addEventListener('click',event=>{
-   result=!event.defaultPrevented&&el.hasAttribute('data-fm2-pending')&&!el.hasAttribute('aria-current')&&getComputedStyle(el,'::after').animationName==='none';
+   result=!event.defaultPrevented&&!['progress','wait'].includes(getComputedStyle(el).cursor)&&el.hasAttribute('data-fm2-pending')&&!el.hasAttribute('aria-current')&&getComputedStyle(el,'::after').animationName==='none';
    event.preventDefault();
   },{once:true});
   el.click();
