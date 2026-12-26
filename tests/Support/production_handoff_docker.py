@@ -72,6 +72,11 @@ if a[0] == 'run':
         manifest = {'sourceCommit': a[a.index('--source-commit') + 1],
                     'imageReference': a[a.index('--image-reference') + 1],
                     'imageId': a[a.index('--image-id') + 1]}
+        manifest['formatVersion'] = 'fmonitor-runtime-backup-v1'
+        for section, name in [('database', 'database.sql'), ('state', 'state.tar')]:
+            payload = section.encode()
+            (directory / name).write_bytes(payload)
+            manifest[section] = {'sha256': hashlib.sha256(payload).hexdigest()}
         (directory / 'manifest.json').write_text(json.dumps(manifest))
     done()
 if a[0] == 'compose':

@@ -35,6 +35,7 @@ receipt(){ echo "receipt:$1" >>"$TRACE"; }
 qualify_integrations(){ echo integration-failed >>"$TRACE"; return 1; }
 installed_database_image(){ :; }
 backup_core(){ echo backup >>"$TRACE"; }
+rotate_after_success(){ :; }
 docker(){ printf aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; }
 if [[ $MODE == integration ]]; then update_cmd; else resume_update_cmd; fi
 '''
