@@ -295,6 +295,7 @@ db	php	tests/Yii2/provision_authorization_race_001_test.php	integration
 db	php	tests/Yii2/reliable_field_offline_001_test.php	integration
 db	php	tests/Yii2/yii2_activation_password_20261029_test.php	integration
 db	php	tests/Yii2/yii2_activity_journal_001_test.php	integration
+db	php	tests/Yii2/yii2_address_reconciliation_read_test.php	integration
 db	php	tests/Yii2/yii2_address_register_001_test.php	integration
 db	php	tests/Yii2/yii2_authentication_001_test.php	integration
 db	php	tests/Yii2/yii2_bitrix_documentation_status_001_test.php	integration
@@ -349,6 +350,7 @@ db	php	tests/Yii2/yii2_jobs_console_db_001_test.php	integration
 db	php	tests/Yii2/yii2_legacy_identity_link_001_test.php	integration
 db	php	tests/Yii2/yii2_legacy_import_db_001_test.php	integration
 db	php	tests/Yii2/yii2_local_runtime_provisioning_001_test.php	integration
+db	php	tests/Yii2/yii2_mail_status_read_test.php	integration
 db	php	tests/Yii2/yii2_main_navigation_001_test.php	integration
 db	php	tests/Yii2/yii2_minimal_operational_dashboard_001_test.php	integration
 db	php	tests/Yii2/yii2_object_actual_dates_20261030_test.php	integration

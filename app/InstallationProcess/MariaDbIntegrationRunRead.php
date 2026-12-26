@@ -18,6 +18,10 @@ final class MariaDbIntegrationRunRead
         'delivered_count' => 'Доставлено', 'material_change_count' => 'Изменено',
         'missing_count' => 'Отсутствуют', 'page_count' => 'Страниц',
     ];
+    private const WORKFORCE_CHANGE_FIELDS = [
+        'full_name' => 'ФИО', 'position' => 'Должность', 'employment_status' => 'Трудовой статус',
+        'employed_from' => 'Дата приёма', 'dismissal_effective_at' => 'Дата увольнения',
+    ];
     private const EQUIPMENT_COUNTS = [
         'matched' => 'Сопоставлено', 'changed' => 'Изменено', 'unchanged' => 'Без изменений',
         'unmatched' => 'Не найдено', 'ambiguous' => 'Неоднозначно',
@@ -27,8 +31,10 @@ final class MariaDbIntegrationRunRead
         private readonly Connection $db,
         private readonly string $prefix,
         private readonly MariaDbBitrixDocumentationStatusRead $documents,
+        private readonly int $pageSize = self::PAGE_SIZE,
     )
     {
+        if (!in_array($pageSize, [25, 50, 100], true)) throw new \InvalidArgumentException();
         if (preg_match('/^[A-Za-z0-9_]*$/D', $prefix) !== 1) {
             throw new \RuntimeException('Invalid table prefix.');
         }
@@ -41,7 +47,7 @@ final class MariaDbIntegrationRunRead
         $page = $this->page($page, $total);
         $time = $section === 'workforce' ? 'started_at' : 'observed_at';
         $rows = $runs->orderBy([$time => SORT_DESC, 'run_id' => SORT_DESC])
-            ->limit(self::PAGE_SIZE)->offset(($page - 1) * self::PAGE_SIZE)->all($this->db);
+            ->limit($this->pageSize)->offset(($page - 1) * $this->pageSize)->all($this->db);
         return [
             'available' => true, 'total' => $total, 'page' => $page,
             'rows' => array_map(fn(array $row): array => $this->run($section, $row), $rows),
@@ -125,22 +131,65 @@ final class MariaDbIntegrationRunRead
     private function workforce(string $id, int $page): array
     {
         $columns = [
-            'employee_number' => 'Табельный номер', 'full_name' => 'ФИО', 'position' => 'Должность',
-            'employment_status' => 'Трудовой статус', 'reconciliation_state' => 'Поставка',
+            'employee_number' => 'Табельный номер', 'full_name' => 'ФИО', 'changes' => 'Что изменилось',
+            'position' => 'Должность', 'employment_status' => 'Трудовой статус', 'reconciliation_state' => 'Поставка',
         ];
-        $changes = (new Query())->from($this->prefix.'fm2_workforce_observations')->where(['sync_run_id' => $id]);
+        $table = $this->prefix.'fm2_workforce_observations';
+        $changes = (new Query())->from($table)->where(['sync_run_id' => $id]);
         $total = (int) $changes->count('*', $this->db);
         $page = $this->page($page, $total);
-        $rows = $changes->select(array_keys($columns))->orderBy(['id' => SORT_ASC])
-            ->limit(self::PAGE_SIZE)->offset(($page - 1) * self::PAGE_SIZE)->all($this->db);
-        foreach ($rows as &$row) {
-            $row['employee_number'] = (string) $row['employee_number'];
-            $row['employment_status'] = $row['employment_status'] === 'employed' ? 'Трудоустроен' : 'Уволен';
-            $row['reconciliation_state'] = $row['reconciliation_state'] === 'delivered' ? 'Получен' : 'Нет в поставке';
+
+        // Limit the run before looking up each employee's preceding observation, which can belong to any run.
+        $fields = [...array_keys(self::WORKFORCE_CHANGE_FIELDS), 'reconciliation_state'];
+        $slice = $changes->select(['id', 'employee_number', ...$fields])->orderBy(['id' => SORT_ASC])
+            ->limit($this->pageSize)->offset(($page - 1) * $this->pageSize);
+        $previousId = (new Query())->select(new Expression('MAX([[o.id]])'))->from(['o' => $table])
+            ->where('[[o.employee_number]] = [[cur.employee_number]] AND [[o.id]] < [[cur.id]]');
+        $select = ['cur.*'];
+        foreach ($fields as $field) $select['old_'.$field] = 'prev.'.$field;
+        $observations = (new Query())->select($select)->from(['cur' => $slice])
+            ->leftJoin(['prev' => $table], ['=', 'prev.id', $previousId])->orderBy(['cur.id' => SORT_ASC])->all($this->db);
+
+        $rows = [];
+        foreach ($observations as $row) {
+            $rows[] = [
+                'employee_number' => (string) $row['employee_number'], 'full_name' => $row['full_name'],
+                'changes' => $this->workforceChanges($row), 'position' => $row['position'],
+                'employment_status' => $this->workforceValue('employment_status', $row['employment_status']),
+                'reconciliation_state' => $row['reconciliation_state'] === 'delivered' ? 'Получен' : 'Нет в поставке',
+            ];
         }
-        unset($row);
-        $notice = 'Показаны только изменения. Для работников, отсутствующих в поставке, приведены последние известные сведения.';
+        $notice = 'Показаны только изменения по сравнению с предыдущим наблюдением по тому же табельному номеру. '
+            .'Отсутствие в поставке не означает увольнение. Для таких работников приведены последние известные сведения.';
         return compact('columns', 'rows', 'total', 'page', 'notice');
+    }
+
+    private function workforceChanges(array $row): array
+    {
+        if ($row['old_reconciliation_state'] === null) return ['Впервые в истории'];
+        $changes = [];
+        if ($row['old_reconciliation_state'] !== $row['reconciliation_state']) {
+            $changes[] = $row['reconciliation_state'] === 'delivered' ? 'Вернулся в поставку' : 'Пропал из поставки';
+        }
+        foreach (self::WORKFORCE_CHANGE_FIELDS as $field => $label) {
+            $old = $row['old_'.$field];
+            $new = $row[$field];
+            if ($old !== $new) {
+                $changes[] = $label.': '.$this->workforceValue($field, $old).' → '.$this->workforceValue($field, $new);
+            }
+        }
+        // Synchronization also records changes to internal source and delivery identifiers.
+        return $changes ?: ['Изменились служебные данные'];
+    }
+
+    private function workforceValue(string $field, ?string $value): string
+    {
+        if ($value === null) return '—';
+        return match ($field) {
+            'employment_status' => $value === 'employed' ? 'Трудоустроен' : 'Уволен',
+            'employed_from', 'dismissal_effective_at' => implode('.', array_reverse(explode('-', $value))),
+            default => $value,
+        };
     }
 
     private function equipment(string $id, int $page): array
@@ -154,13 +203,13 @@ final class MariaDbIntegrationRunRead
         $factCount = (int) $facts->count('*', $this->db);
         $total = $factCount + (int) $diagnostics->count('*', $this->db);
         $page = $this->page($page, $total);
-        $offset = ($page - 1) * self::PAGE_SIZE;
+        $offset = ($page - 1) * $this->pageSize;
         $order = new Expression('LEFT([[source_order_hmac]], 12)');
         $rows = [];
         // Facts precede diagnostics; only the page crossing their boundary needs both slices.
         if ($offset < $factCount) {
             $rows = $facts->select(['object_id', 'order_ref' => $order, 'fact' => 'fact_type', 'old_value', 'new_value'])
-                ->orderBy(['id' => SORT_ASC])->limit(self::PAGE_SIZE)->offset($offset)->all($this->db);
+                ->orderBy(['id' => SORT_ASC])->limit($this->pageSize)->offset($offset)->all($this->db);
             foreach ($rows as &$row) {
                 $row['object_id'] = (string) $row['object_id'];
                 $row['fact'] = match ($row['fact']) {
@@ -172,9 +221,9 @@ final class MariaDbIntegrationRunRead
             }
             unset($row);
         }
-        if (count($rows) < self::PAGE_SIZE && $total > $factCount) {
+        if (count($rows) < $this->pageSize && $total > $factCount) {
             $issues = $diagnostics->select(['order_ref' => $order, 'reason'])->orderBy(['id' => SORT_ASC])
-                ->limit(self::PAGE_SIZE - count($rows))->offset(max(0, $offset - $factCount))->all($this->db);
+                ->limit($this->pageSize - count($rows))->offset(max(0, $offset - $factCount))->all($this->db);
             foreach ($issues as $issue) {
                 $rows[] = [
                     'object_id' => '—', 'order_ref' => $issue['order_ref'],
@@ -189,6 +238,6 @@ final class MariaDbIntegrationRunRead
 
     private function page(int $requested, int $total): int
     {
-        return max(1, min($requested, (int) ceil($total / self::PAGE_SIZE)));
+        return max(1, min($requested, (int) ceil($total / $this->pageSize)));
     }
 }
