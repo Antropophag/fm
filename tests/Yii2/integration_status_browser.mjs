@@ -15,14 +15,30 @@ try {
     page.setDefaultTimeout(5000);
     await page.goto(base);
     await page.evaluate(()=>document.fonts.ready);
-    assert.equal(await page.getByRole('tab').count(),4);
-    assert.equal(await page.locator('.fm2-monitor-line .shlz-status').count(),3);
+    assert.equal(await page.getByRole('tab').count(),6);
+    assert.equal(await page.locator('.fm2-monitor-line .shlz-status').count(),5);
     assert.equal(await page.locator('.fm2-monitor-line .shlz-status--pink').count(),2);
     assert.equal(await page.locator('.fm2-processes .shlz-status').count(),2);
     const capture = async name => {
       if (input.artifacts) await page.screenshot({path:`${input.artifacts}/${name}-${width}.png`,fullPage:true});
     };
     await capture('integrations');
+    for (const source of ['addresses','mail']) {
+      await page.locator('#tab-'+source).click();
+      const panel = page.locator('#panel-'+source);
+      await panel.locator('tbody a').first().click();
+      await panel.locator('.fm2-run .shlz-status').waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'detail overflow '+source);
+      await page.goto(base);
+    }
+    const docs = page.locator('#panel-documents');
+    await docs.locator('select[name=pageSize]').selectOption('50');
+    await docs.getByText('Применить').click();
+    assert.equal(await docs.locator('tbody tr').count(),27);
+    await docs.locator('tbody a').nth(1).click();
+    await docs.getByText('Обработчик не ответил вовремя.', {exact:false}).waitFor();
+    await docs.getByText('К истории запусков').click();
+    assert.equal(await docs.locator('select[name=pageSize]').inputValue(),'50');
     await page.locator('#tab-documents').focus();
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
@@ -35,7 +51,9 @@ try {
       assert.equal(await page.getByRole('tabpanel').count(),1);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'page overflow '+width+' '+source);
       assert.ok(await panel.locator('.shlz-table-wrap').evaluateAll(nodes=>nodes.every(e=>e.scrollHeight<=e.clientHeight+1)), 'no vertical table scroll');
-      const pager = panel.locator('nav a').first();
+      const pager = panel.locator('nav a[rel]').first();
+      assert.equal(await panel.locator('nav a[aria-current=page]').count(),1);
+      assert.equal(await panel.locator('nav a:not([rel])').count(),2);
       await pager.focus();
       assert.ok(await pager.evaluate(e=>document.activeElement===e));
       const target = new URL(await pager.getAttribute('href'),base).searchParams;
@@ -44,7 +62,7 @@ try {
         assert.equal(target.get(key),key===source+'Page'?(source==='documents'?'2':'1'):value);
       }
       if (source==='jobs') continue;
-      if (source==='documents') await pager.click();
+      if (source==='documents') await panel.locator('nav a:not([rel])').last().click();
       if (source==='equipment') await capture('equipment');
       const runs = panel.locator('tbody a[href*="run="]');
       await (source==='equipment'?runs.last():runs.first()).click();

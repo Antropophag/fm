@@ -6,7 +6,10 @@ namespace FMonitor2\YiiRuntime\Controllers;
 
 use FMonitor2\Jobs\MariaDbBitrixDocumentationStatusRead;
 use FMonitor2\InstallationProcess\MariaDbIntegrationRunRead;
+use FMonitor2\InstallationProcess\MariaDbAddressReconciliationRead;
+use FMonitor2\YiiRuntime\IntegrationInfrastructure;
 use FMonitor2\Jobs\MariaDbProcessSignals;
+use FMonitor2\Jobs\MariaDbMailStatusRead;
 use Throwable;
 use Yii;
 use yii\db\Connection;
@@ -16,7 +19,7 @@ use yii\web\ForbiddenHttpException;
 
 final class IntegrationStatusController extends PilotController
 {
-    private const PAGE_SIZE = 25;
+    private int $pageSize = 25;
 
     public $layout = false;
 
@@ -40,11 +43,15 @@ final class IntegrationStatusController extends PilotController
     public function actionIndex(): string
     {
         $tab = Yii::$app->request->get('tab');
-        if (!in_array($tab, ['documents', 'workforce', 'equipment', 'jobs'], true)) {
+        $size = Yii::$app->request->get('pageSize');
+        $this->pageSize = in_array($size, ['25','50','100'], true) ? (int)$size : 25;
+        if (!in_array($tab, ['documents', 'workforce', 'equipment', 'addresses', 'mail', 'jobs'], true)) {
             $tab = 'documents';
         }
         $run = Yii::$app->request->get('run');
         $pages = [
+            'mailRuns' => $this->page('mailRunsPage'),
+            'addressesRuns' => $this->page('addressesRunsPage'),
             'workforceRuns' => $this->page('workforceRunsPage'),
             'equipmentRuns' => $this->page('equipmentRunsPage'),
             'documents' => $this->page('documentsPage'),
@@ -55,21 +62,31 @@ final class IntegrationStatusController extends PilotController
         $db = Yii::$app->db;
         try {
             $prefix = (string) getenv('FMONITOR_PROCESS_TABLE_PREFIX');
-            $documentReader = new MariaDbBitrixDocumentationStatusRead($db, $prefix);
+            $infrastructure = IntegrationInfrastructure::read($db, getenv());
+            $documentReader = new MariaDbBitrixDocumentationStatusRead($db, $prefix, $this->pageSize);
             $documents = $this->safeRead(fn(): array => $documentReader->read($pages['documents']));
             $workforce = $this->safeRead(fn(): array => $this->workforce($db, $pages['workforce']));
             $equipment = $this->safeRead(fn(): array => $this->equipment($db, $pages['equipment']));
             $jobs = $this->safeRead(fn(): array => $this->jobs($db, $pages['jobs']));
             $processes = $this->safeRead(fn(): array => (new MariaDbProcessSignals())->read($db, $prefix, (string) getenv('FMONITOR_SESSION_INSTANCE')));
-            $reader = new MariaDbIntegrationRunRead($db, $prefix, $documentReader);
-            $histories = [];
+            $reader = new MariaDbIntegrationRunRead($db, $prefix, $documentReader, $this->pageSize);
+            $addresses = new MariaDbAddressReconciliationRead($db, $prefix, $this->pageSize);
+            $mail = new MariaDbMailStatusRead($db, $prefix, $this->pageSize);
+            $histories = [
+                'addresses'=>$this->safeRead(fn(): array => $addresses->history($pages['addressesRuns'])),
+                'mail'=>$this->safeRead(fn(): array => $mail->history($pages['mailRuns'])),
+            ];
             foreach (['workforce', 'equipment'] as $source) {
                 $histories[$source] = $this->safeRead(fn(): array => $reader->history($source, $pages[$source.'Runs']));
             }
             $detail = null;
             if ($run !== null && $tab !== 'jobs') {
                 $detail = is_string($run) && strlen($run) <= 64
-                    ? $this->safeRead(fn(): array => $reader->detail($tab, $run, $this->page('detailPage')) ?? ['missing' => true])
+                    ? $this->safeRead(fn(): array => match ($tab) {
+                        'addresses' => $addresses->detail($run, $this->page('detailPage')),
+                        'mail' => $mail->detail($run, $this->page('detailPage')),
+                        default => $reader->detail($tab, $run, $this->page('detailPage')),
+                    } ?? ['missing' => true])
                     : ['missing' => true];
             }
         } finally {
@@ -78,6 +95,7 @@ final class IntegrationStatusController extends PilotController
         return $this->render('@app/app/YiiRuntime/Views/integration-status', [
             'identity' => Yii::$app->user->identity,
             'processes' => $processes,
+            'infrastructure' => $infrastructure,
             'tab' => $tab,
             'histories' => $histories,
             'detail' => $detail,
@@ -86,7 +104,7 @@ final class IntegrationStatusController extends PilotController
             'equipment' => $equipment,
             'jobs' => $jobs,
             'pages' => $pages,
-            'pageSize' => self::PAGE_SIZE,
+            'pageSize' => $this->pageSize,
         ]);
     }
 
@@ -116,8 +134,8 @@ final class IntegrationStatusController extends PilotController
         $catalog = (new Query())->from($this->table('fm2_workforce_catalog'))->where(['reconciliation_state' => 'missing_from_delivery']);
         $total = (int) $catalog->count('*', $db);
         $page = $this->boundedPage($page, $total);
-        $offset = ($page - 1) * self::PAGE_SIZE;
-        $rows = $catalog->addSelect(['installer_tab_id','fio','position','employment_status','workforce_source_updated_at'])->orderBy(['installer_tab_id' => SORT_ASC])->limit(self::PAGE_SIZE)->offset($offset)->all($db);
+        $offset = ($page - 1) * $this->pageSize;
+        $rows = $catalog->addSelect(['installer_tab_id','fio','position','employment_status','workforce_source_updated_at'])->orderBy(['installer_tab_id' => SORT_ASC])->limit($this->pageSize)->offset($offset)->all($db);
         return ['available' => true, 'attempt' => $runs[0] ?? null, 'success' => $success[0] ?? null, 'rows' => $rows, 'total' => $total, 'page' => $page];
     }
 
@@ -134,8 +152,8 @@ final class IntegrationStatusController extends PilotController
         $diagnostics = (new Query())->from($this->table('fm2_equipment_fact_diagnostics'))->where(['reason' => ['OBJECT_NOT_FOUND','OBJECT_AMBIGUOUS','object_not_found','object_ambiguous']]);
         $total = (int) $diagnostics->count('*', $db);
         $page = $this->boundedPage($page, $total);
-        $offset = ($page - 1) * self::PAGE_SIZE;
-        $rows = $diagnostics->addSelect(['source_order_hmac','reason','created_at'])->orderBy(['id' => SORT_ASC])->limit(self::PAGE_SIZE)->offset($offset)->all($db);
+        $offset = ($page - 1) * $this->pageSize;
+        $rows = $diagnostics->addSelect(['source_order_hmac','reason','created_at'])->orderBy(['id' => SORT_ASC])->limit($this->pageSize)->offset($offset)->all($db);
         return ['available' => true, 'attempt' => $this->equipmentRun($runs[0] ?? null), 'success' => $this->equipmentRun($success[0] ?? null), 'rows' => $rows, 'total' => $total, 'page' => $page];
     }
 
@@ -156,14 +174,14 @@ final class IntegrationStatusController extends PilotController
         $jobs = (new Query())->from($this->table('fm2_jobs'))->where(['status' => 'dead']);
         $total = (int) $jobs->count('*', $db);
         $page = $this->boundedPage($page, $total);
-        $offset = ($page - 1) * self::PAGE_SIZE;
-        $rows = $jobs->addSelect(['job_id','job_type','attempt','created_at_utc','completed_at_utc','failure_code'])->orderBy(['job_id' => SORT_ASC])->limit(self::PAGE_SIZE)->offset($offset)->all($db);
+        $offset = ($page - 1) * $this->pageSize;
+        $rows = $jobs->addSelect(['job_id','job_type','attempt','created_at_utc','completed_at_utc','failure_code'])->orderBy(['job_id' => SORT_ASC])->limit($this->pageSize)->offset($offset)->all($db);
         return ['available' => true, 'rows' => $rows, 'total' => $total, 'page' => $page, 'attempt' => null, 'success' => null];
     }
 
     private function boundedPage(int $page, int $total): int
     {
-        return min($page, max(1, (int) ceil($total / self::PAGE_SIZE)));
+        return min($page, max(1, (int) ceil($total / $this->pageSize)));
     }
 
     private function table(string $name): string

@@ -7,9 +7,11 @@ use yii\helpers\Html;
 
 ShellAssetBundle::register($this);
 ViewSupport::begin($this, 'Состояние интеграций', $identity, 'admin-integrations');
-$tabs = ['documents'=>'Документация', 'workforce'=>'Кадры', 'equipment'=>'Оборудование', 'jobs'=>'Фоновые задания'];
-$sources = compact('documents', 'workforce', 'equipment');
-$names = ['documents'=>'Документация Битрикс', 'workforce'=>'Кадры Битрикс', 'equipment'=>'Оборудование ERP'];
+$tabs = ['documents'=>'Документация', 'workforce'=>'Кадры', 'equipment'=>'Готовность и отгрузки',
+    'addresses'=>'Сверка адресов', 'mail'=>'Рассылки', 'jobs'=>'Фоновые задания'];
+$sources = compact('documents', 'workforce', 'equipment') + $histories;
+$names = ['documents'=>'Документация Битрикс', 'workforce'=>'Кадры Битрикс', 'equipment'=>'1С ERP · Готовность и отгрузки',
+    'addresses'=>'1С ERP · Сверка адресов', 'mail'=>'Почтовые рассылки'];
 $date = static function (?string $value): string {
     if (!$value) return 'Не регистрируется';
     try {
@@ -21,36 +23,56 @@ $date = static function (?string $value): string {
 $badge = static function (?string $status): string {
     [$text, $tone] = match ($status) {
         'completed' => ['Успешно', 'green'],
-        'dead', 'failed' => ['Ошибка', 'pink'],
-        'retry_scheduled' => ['Ожидает повтора', 'orange'],
-        'expired' => ['Срок аренды истёк', 'orange'],
-        'running', 'started' => ['Выполняется', 'source-blue'],
+        'published' => ['Опубликовано', 'green'],
+        'unchanged' => ['Без изменений', 'green'],
+        'replayed' => ['Повторная сверка', 'source-blue'],
+        'conflict' => ['Данные изменились', 'orange'],
+        'delivered' => ['Принято сервером', 'green'],
+        'pending', 'ready' => ['В очереди', 'source-blue'],
+        'dead', 'failed', 'permanent' => ['Ошибка', 'pink'],
+        'retry_scheduled', 'retryable' => ['Ожидает повтора', 'orange'],
+        'expired' => ['Результат не подтверждён', 'orange'],
+        'running', 'started', 'leased' => ['Выполняется', 'source-blue'],
         'none' => ['Не запускалась', 'neutral'],
         'unavailable' => ['Данные недоступны', 'neutral'],
         default => ['Результат неизвестен', 'neutral'],
     };
     return Html::tag('span', $text, ['class'=>'shlz-status shlz-status--'.$tone]);
 };
-$url = static function (string $source, array $params = []) use ($pages): string {
-    $query = ['tab'=>$source];
-    foreach ($pages as $key=>$page) $query[$key.'Page'] = $page;
-    return '/pilot/admin/integrations?'.http_build_query(array_replace($query, $params), '', '&', PHP_QUERY_RFC3986).'#integration-content';
-};
-$pager = static function (string $name, array $data, string $source, array $extra = []) use ($url, $pageSize): string {
-    $page = (int) $data['page'];
-    $last = (int) ceil($data['total'] / $pageSize);
-    if ($last <= 1) return '';
-    $items = '';
-    foreach ([-1=>['Назад','Предыдущая страница'], 1=>['Далее','Следующая страница']] as $step=>[$label,$aria]) {
-        if ($page + $step < 1 || $page + $step > $last) continue;
-        $items .= '<li>'.Html::a($label, $url($source, [$name=>$page+$step] + $extra), ['class'=>'shlz-pagination__item','aria-label'=>$aria]).'</li>';
-    }
-    return '<nav class="shlz-pagination fm2-integration-pager" aria-label="Страницы списка"><ul class="shlz-pagination__list">'.$items.'</ul><span class="shlz-pagination__summary">Страница '.$page.' из '.$last.'</span></nav>';
+$base = '/pilot/admin/integrations';
+$query = ['pageSize'=>$pageSize];
+foreach ($pages as $key=>$page) $query[$key.'Page'] = $page;
+$url = static fn(string $source, array $params = []): string => $base.'?'.http_build_query(
+    ['tab'=>$source] + $params + $query, '', '&', PHP_QUERY_RFC3986
+).'#integration-content';
+$pager = static function (string $name, array $data, string $source, array $extra = []) use ($base, $query, $pageSize, $tabs): string {
+    if (!$data['total']) return '';
+    $page = (int)$data['page'];
+    $last = (int)ceil($data['total'] / $pageSize);
+    $label = $tabs[$source].' · '.match ($name) {
+        'detailPage'=>'Подробности', 'equipmentPage','workforcePage'=>'Диагностика', default=>'История',
+    };
+    $params = ['tab'=>$source] + $extra + $query;
+    $nav = ViewSupport::pagination($base, $page, $last, (int)$data['total'], $pageSize, $params, $label, $name, 'integration-content');
+    $summary = $last > 1 ? 'Страница '.$page.' из '.$last : 'Всего: '.(int)$data['total'];
+    return '<div class="fm2-integration-pager">'.$nav.'<span class="shlz-pagination__summary">'.$summary.'</span></div>';
 };
 ?>
-<header class="fm2-page-header"><div><h1>Состояние интеграций</h1><p>По результатам обмена. Время московское.</p></div></header>
+<header class="fm2-page-header"><div><h1>Состояние интеграций</h1>
+    <p>Проверено <?= $date($infrastructure['checkedAt']) ?> МСК<?= $infrastructure['build'] ? ' · Сборка '.Html::encode($infrastructure['build']) : '' ?></p></div>
+    <?php $refresh = isset($detail['run']) ? ['run'=>$detail['run']['id'], 'detailPage'=>$detail['page']] : []; ?>
+    <a class="shlz-button shlz-button--secondary" href="<?= Html::encode($base.'?'.http_build_query(['tab'=>$tab] + $refresh + $query)) ?>">Обновить</a>
+</header>
 <section class="fm2-integration-group fm2-monitor" aria-labelledby="monitor-title">
     <h2 id="monitor-title">Состояние сервисов</h2>
+    <div class="fm2-docs__summary">
+        <?php foreach ($infrastructure['services'] as $name=>[$tone,$state,$info]): ?>
+            <div class="fm2-docs__card"><h3><?= Html::encode($name) ?></h3>
+                <span class="shlz-status shlz-status--<?= $tone ?>"><?= Html::encode($state) ?></span>
+                <p><?= Html::encode($info) ?></p>
+            </div>
+        <?php endforeach ?>
+    </div>
     <div class="fm2-processes">
         <?php foreach (['scheduler'=>'Планировщик', 'worker'=>'Обработчик заданий'] as $key=>$name): $signal = $processes[$key] ?? null; ?>
             <div><strong><?= $name ?></strong>
@@ -63,7 +85,7 @@ $pager = static function (string $name, array $data, string $source, array $extr
             </div>
         <?php endforeach ?>
     </div>
-    <div class="fm2-monitor-line" aria-hidden="true"><span>Сервис</span><span>Результат</span><span>Последняя попытка</span><span>Последний успех</span></div>
+    <div class="fm2-monitor-line" aria-hidden="true"><span>Интеграция</span><span>Результат</span><span>Последняя попытка</span><span>Последний успех</span></div>
     <?php foreach ($sources as $key=>$data):
         $attempt = $data['attempt'];
         $success = $data['success'];
@@ -85,9 +107,20 @@ $pager = static function (string $name, array $data, string $source, array $extr
             <button type="button" class="shlz-tabs__tab" role="tab" id="tab-<?= $key ?>" aria-controls="panel-<?= $key ?>" aria-selected="<?= $key === $tab ? 'true' : 'false' ?>" <?= $key === $tab ? '' : 'tabindex="-1"' ?>><?= $label ?><?= $key === 'jobs' && $jobs['total'] ? ' ('.(int)$jobs['total'].')' : '' ?></button>
         <?php endforeach ?>
     </div>
-    <?php foreach ($tabs as $source=>$label): ?>
+    <?php foreach ($tabs as $source=>$label): $inDetail = $tab === $source && $detail !== null; ?>
         <div class="shlz-tabs__panel" role="tabpanel" id="panel-<?= $source ?>" aria-labelledby="tab-<?= $source ?>" <?= $tab === $source ? '' : 'hidden' ?>>
-            <?php if ($tab === $source && $detail !== null): ?>
+            <?php if (!$inDetail || !empty($detail['rows'])): ?>
+                <form method="get" action="<?= $base ?>#integration-content" class="fm2-size" aria-label="Размер страницы: <?= $label ?>">
+                    <?= Html::hiddenInput('tab', $source) ?>
+                    <?php if ($inDetail): ?>
+                        <?= Html::hiddenInput('run', $detail['run']['id']) ?>
+                        <?php foreach ($pages as $key=>$value): ?><?= Html::hiddenInput($key.'Page', $value) ?><?php endforeach ?>
+                    <?php endif ?>
+                    <label>На странице <?= Html::dropDownList('pageSize', $pageSize, [25=>25,50=>50,100=>100], ['class'=>'shlz-input']) ?></label>
+                    <button class="shlz-button shlz-button--secondary" type="submit">Применить</button>
+                </form>
+            <?php endif ?>
+            <?php if ($inDetail): ?>
                 <?= $this->render('integration-run', compact('detail','source','date','badge','pager','url')) ?>
             <?php elseif ($source === 'documents'): ?>
                 <?= $this->render('integration-status-bitrix-documents', compact('documents','date','pager','url')) ?>
@@ -97,5 +130,5 @@ $pager = static function (string $name, array $data, string $source, array $extr
         </div>
     <?php endforeach ?>
 </div>
-<footer class="fm2-integration-footnote">Состояние настройки: Не регистрируется. Показаны сохранённые результаты, без проверки доступности сервисов в реальном времени.</footer>
+<footer class="fm2-integration-footnote">Результаты обмена показаны по журналу запусков. Доступность внешних систем в реальном времени не проверяется. Состояние настройки обмена: Не регистрируется.</footer>
 <?php ViewSupport::end($this); ?>

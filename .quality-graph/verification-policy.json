@@ -139,6 +139,7 @@
         "app/YiiRuntime/CaseImportConsole.php",
         "app/YiiRuntime/FeedbackApplication.php",
         "app/YiiRuntime/InstallationProcessFactory.php",
+        "app/YiiRuntime/IntegrationInfrastructure.php",
         "app/YiiRuntime/LegacyImportConsole.php",
         "app/YiiRuntime/MainNavigation.php",
         "app/YiiRuntime/OtizEvidenceHtml.php",
@@ -473,7 +474,10 @@
     {
       "name": "admin-integration-status",
       "patterns": [
+        "app/InstallationProcess/MariaDbAddressReconciliationRead.php",
         "app/InstallationProcess/MariaDbIntegrationRunRead.php",
+        "app/Jobs/MariaDbMailStatusRead.php",
+        "app/YiiRuntime/IntegrationInfrastructure.php",
         "app/Jobs/MariaDbProcessSignals.php",
         "app/YiiRuntime/Controllers/IntegrationStatusController.php",
         "app/YiiRuntime/Views/integration-diagnostics.php",
@@ -483,6 +487,8 @@
       ],
       "verifiers": [
         "tests/Yii2/yii2_bitrix_documentation_status_001_test.php",
+        "tests/Yii2/yii2_address_reconciliation_read_test.php",
+        "tests/Yii2/yii2_mail_status_read_test.php",
         "tests/Yii2/yii2_integration_run_read_test.php",
         "tests/Yii2/yii2_integration_status_001_test.php"
       ],

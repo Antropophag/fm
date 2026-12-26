@@ -22,8 +22,9 @@ final class MariaDbBitrixDocumentationStatusRead
         'SECOND_ATTEMPT_FAILED',
     ];
 
-    public function __construct(private readonly Connection $db, private readonly string $prefix)
+    public function __construct(private readonly Connection $db, private readonly string $prefix, private readonly int $pageSize = self::PAGE_SIZE)
     {
+        if (!in_array($pageSize, [25, 50, 100], true)) throw new \InvalidArgumentException();
         if (preg_match('/^[A-Za-z0-9_]*$/D', $prefix) !== 1) {
             throw new \RuntimeException('Invalid table prefix.');
         }
@@ -49,8 +50,8 @@ final class MariaDbBitrixDocumentationStatusRead
 
         $claims = (new Query())->from(['e' => $events])->innerJoin(['j' => $jobs], '[[j.job_id]] = [[e.job_id]]')->where(['j.job_type' => self::JOB_TYPE, 'e.event_type' => 'claimed']);
         $total = (int) $claims->count('*', $this->db);
-        $page = min($requestedPage, max(1, (int) ceil($total / self::PAGE_SIZE)));
-        $rows = (new Query())->select(['e.event_id','e.job_id','e.attempt','started_at' => 'e.occurred_at_utc'])->from(['e' => $events])->innerJoin(['j' => $jobs], '[[j.job_id]] = [[e.job_id]]')->where(['j.job_type' => self::JOB_TYPE, 'e.event_type' => 'claimed'])->orderBy(['e.occurred_at_utc' => SORT_DESC, 'e.event_id' => SORT_DESC])->limit(self::PAGE_SIZE)->offset(($page - 1) * self::PAGE_SIZE)->all($this->db);
+        $page = min($requestedPage, max(1, (int) ceil($total / $this->pageSize)));
+        $rows = (new Query())->select(['e.event_id','e.job_id','e.attempt','started_at' => 'e.occurred_at_utc'])->from(['e' => $events])->innerJoin(['j' => $jobs], '[[j.job_id]] = [[e.job_id]]')->where(['j.job_type' => self::JOB_TYPE, 'e.event_type' => 'claimed'])->orderBy(['e.occurred_at_utc' => SORT_DESC, 'e.event_id' => SORT_DESC])->limit($this->pageSize)->offset(($page - 1) * $this->pageSize)->all($this->db);
         $outcomes = $this->outcomes($rows, $events);
         foreach ($rows as &$row) {
             $key = $row['job_id'].':'.$row['attempt'];
