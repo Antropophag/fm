@@ -74,6 +74,14 @@ final class ViewSupport
         return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
     }
 
+    public static function otizObjectCount(int $count): string
+    {
+        $noun = $count % 100 >= 11 && $count % 100 <= 14 ? 'объектов' : match ($count % 10) {
+            1 => 'объект', 2, 3, 4 => 'объекта', default => 'объектов',
+        };
+        return $count . ' ' . $noun;
+    }
+
     /** @param array<string|int,string> $options */
     public static function choice(string $name, string $value, array $options, string $label, array $attributes = []): string
     {
