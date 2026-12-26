@@ -4,7 +4,7 @@ require dirname(__DIR__).'/bootstrap.php';
 require dirname(__DIR__,2).'/app/autoload.php';
 
 use FMonitor2\InstallationProcess\JobsSchemaMigration;
-use FMonitor2\Jobs\{JobHandlerRuntime,JobsRuntimeConfiguration,MariaDbOrderDocumentLinksScheduler};
+use FMonitor2\Jobs\{JobHandlerRuntime,JobsRuntimeConfiguration,MariaDbOrderDocumentLinksScheduler,MariaDbEquipmentFactsScheduler};
 
 $host=getenv('FMONITOR_TEST_DB_HOST')?:'127.0.0.1';$port=(int)(getenv('FMONITOR_TEST_DB_PORT')?:23306);
 $user=getenv('FMONITOR_TEST_DB_ADMIN_USER')?:'root';$pass=getenv('FMONITOR_TEST_DB_ADMIN_PASSWORD')?:'fmonitor2_test_root_local';
@@ -26,5 +26,42 @@ try{
     $outcome=JobHandlerRuntime::handle(['jobType'=>'bitrix.order-document-links.sync','payloadVersion'=>1,'payload'=>['scheduleSlot'=>'2026-09-15T14']],$configuration,static function()use(&$syncCalls):array{$syncCalls++;return['status'=>'published','count'=>2];});
     assertSameValue(['completed',['published'=>2],1],[$outcome['status'],$outcome['result'],$syncCalls],'existing worker dispatches same sync composition once');
     $handler=(string)file_get_contents(dirname(__DIR__,2).'/app/Jobs/JobHandlerRuntime.php');foreach(['INSERT ','UPDATE ','DELETE ','->query(']as$forbidden)assertSameValue(false,str_contains($handler,$forbidden),'worker handler owns no links persistence');
+    // Both schedules run on the same connection at the same hour, but own distinct slots.
+    $equipment = new MariaDbEquipmentFactsScheduler($db, $p);
+    $start = new DateTimeImmutable('2026-09-15T12:00:00Z');
+    $format = 'Y-m-d\TH:i:s.u\Z';
+    $links = $scheduler->tick($start->format($format));
+    $facts = $equipment->tick($start->format($format));
+    assertSameValue([true, true, true], [$links['created'], $facts['created'], $links['jobId'] !== $facts['jobId']], 'independent hourly jobs');
+    $questions = static fn(): int => (int)$db->query("SHOW SESSION STATUS LIKE 'Questions'")->fetch_row()[1];
+    $before = $questions();
+    for ($i = 1; $i < 3600; ++$i) {
+        $now = $start->modify("+$i seconds")->format($format);
+        assertSameValue(array_replace($links, ['created'=>false]), $scheduler->tick($now), 'confirmed Bitrix slot');
+        assertSameValue(array_replace($facts, ['created'=>false]), $equipment->tick($now), 'confirmed ERP slot');
+    }
+    assertSameValue(1, $questions() - $before, 'only SHOW STATUS itself queries MariaDB after confirmation');
+
+    $next = '2026-09-15T13:00:00.000000Z';
+    $db->begin_transaction();
+    try {
+        $equipment->tick($next);
+        throw new TestFailure('ERP must check the new slot');
+    } catch (LogicException $error) {
+        assertSameValue('Jobs requires an idle connection.', $error->getMessage(), 'ERP check cannot start');
+    } finally {
+        $db->rollback();
+    }
+    assertSameValue(true, $scheduler->tick($next)['created'], 'Bitrix advances independently');
+    assertSameValue(true, $equipment->tick($next)['created'], 'ERP retries unconfirmed slot');
+    foreach ([$scheduler, $equipment] as $schedule) {
+        $current = $schedule->tick('2026-09-15T17:00:00.000000Z');
+        assertSameValue([true, 3], [$current['created'], $current['skippedSlots']], 'jump records missed hours');
+        $rewind = $schedule->tick('2026-09-15T15:00:00.000000Z');
+        assertSameValue(array_replace($current, ['created'=>false]), $rewind, 'no backfill on rewind');
+        $restart = new $schedule($db, $p);
+        assertSameValue($rewind, $restart->tick($current['dueAt']), 'restart reads the committed slot');
+    }
+    assertSameValue(8, (int)$db->query("SELECT COUNT(*) FROM {$p}fm2_jobs")->fetch_column(), 'two initial jobs and three per source');
     echo"PASS: BITRIX-ORDER-DOCUMENT-LINKS-001 hourly schedule\n";
 }finally{if($db instanceof mysqli)$db->close();$admin->query("DROP DATABASE IF EXISTS `$name`");$admin->close();}
