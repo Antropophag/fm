@@ -60,6 +60,51 @@ abstract class MariaDbOsTicketSync
         });
     }
 
+    /** One bounded operator batch. Never move the hourly watermark or reset a failed login. */
+    public function linkHistory(string $legacyPrefix, int $after = 0): array
+    {
+        if (!preg_match('/^[a-zA-Z0-9_]{0,28}$/D', $legacyPrefix) || $after < 0) {
+            throw new \InvalidArgumentException('INVALID_ARGUMENT');
+        }
+        return $this->exclusive(function () use ($legacyPrefix, $after): array {
+            if (!$this->canEnable()) return ['status'=>'paused','count'=>0];
+            $p = $this->prefix;
+            $effective = MariaDbEffectiveObjectDetails::sqlValue('zavnumber','m.zavnumber');
+            $query = $this->db->prepare("SELECT DISTINCT v.id,v.number FROM `{$p}fm2_osticket_versions` v
+                JOIN `{$p}fm2_osticket_numbers` n ON n.version_id=v.id
+                JOIN (SELECT TRIM($effective) AS factory FROM `{$legacyPrefix}fm_maintable` m
+                    LEFT JOIN `{$p}fm2_object_detail_edits` e ON e.object_id=m.id
+                    GROUP BY factory HAVING COUNT(*)=1) objects ON objects.factory=n.factory_number
+                WHERE v.id>? AND v.ticket_id IS NULL AND NOT EXISTS (
+                    SELECT 1 FROM `{$p}fm2_osticket_versions` newer WHERE newer.number=v.number AND newer.id>v.id)
+                ORDER BY v.id LIMIT 11");
+            $query->execute([$after]);
+            $rows = $query->get_result()->fetch_all(MYSQLI_ASSOC);
+            $next = count($rows)>10 ? (int)$rows[9]['id'] : null;
+            $batch = array_slice($rows,0,10);
+            $records = [];
+            $client = null;
+            try {
+                foreach ($batch as $row) {
+                    $client ??= $this->clientFactory ? ($this->clientFactory)() : new OsTicketClient($this->username,$this->password);
+                    $ticket = $client->findByNumber($row['number']);
+                    if ($ticket === null) continue;
+                    if ($ticket['number'] !== $row['number']) throw new \DomainException('OSTICKET_ID_CONFLICT');
+                    $records[] = $ticket;
+                }
+            } catch (\DomainException $error) {
+                if ($error->getMessage()==='OSTICKET_AUTH_FAILED') {
+                    $this->db->query("UPDATE `{$p}fm2_osticket_sync` SET failure='OSTICKET_AUTH_FAILED' WHERE id=1");
+                }
+                throw $error;
+            } finally {
+                $client?->close();
+            }
+            $result = $records ? (new OsTicketRegister($this->db,$p))->ingest($records,'lookup') : ['status'=>'ok','count'=>0];
+            return $result + ['checked'=>count($batch),'next'=>$next];
+        });
+    }
+
     public function importHistory(array $records,\DateTimeImmutable $since):array
     {
         $since=$since->setTimezone(new \DateTimeZone('UTC'));

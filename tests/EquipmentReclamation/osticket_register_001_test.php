@@ -23,6 +23,11 @@ try {
             if ($this->failure) throw new DomainException($this->failure);
             return $this->records;
         }
+        public function findByNumber(string $number):?array {
+            if ($this->failure) throw new DomainException($this->failure);
+            foreach ($this->records as $record) if ($record['number']===$number) return $record;
+            return null;
+        }
         public function byId($id):array {return $this->records[0];}
         public function close():void {}
     };
@@ -66,6 +71,7 @@ try {
     assertSameValue(false,$sync->canEnable(),'activation cannot clear authentication lock');
     $attempts=count($remote->windows);
     assertSameValue('paused',$sync->run()['status'],'bad password pauses automation');
+    assertSameValue('paused',$sync->linkHistory($p)['status'],'no lookup during login pause');
     assertSameValue($attempts,count($remote->windows),'no subsequent login');
     $sync=new OsTicketSync($db,$p,'replacement','',static fn()=>$remote);
     $sync->resume();$remote->failure=null;$sync->run();
@@ -105,5 +111,13 @@ try {
     $register->ingest([$second,array_replace($second,['number'=>'00A9'])],'csv');
     assertSameValue(2,count($read(6102)['tickets']),'multiple tickets on one lift');
     assertSameValue(4,$financial->reclamations(6101)['totalDays'],'loaded financial snapshot unchanged');
+    $before=$f->rows('fm2_osticket_sync');
+    $remote->records=[array_replace($second,['ticketId'=>78,'reason'=>'not a refresh','factoryNumbers'=>[]])];
+    $links=$sync->linkHistory($p);
+    assertSameValue([2,1,null],[$links['checked'],$links['count'],$links['next']],'only one of two numbers confirmed');
+    $linked=array_column($read(6102)['tickets'],null,'number');
+    assertSameValue([78,$second['reason'],null],[(int)$linked['00A8']['ticketId'],$linked['00A8']['reason'],$linked['00A9']['ticketId']],'append id without changing other fields');
+    assertSameValue(0,$sync->linkHistory($p)['count'],'idempotent backfill');
+    assertSameValue($before,$f->rows('fm2_osticket_sync'),'no changes to synchronization window');
     echo "PASS osTicket: history, refresh, decisions, card and financial inputs\n";
 } finally {$f->close();}

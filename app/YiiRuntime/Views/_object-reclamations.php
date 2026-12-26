@@ -53,7 +53,7 @@ $problem=match($ticketRegister['binding']) {
                     $direct=!empty($claim['ticketId']);
                     $url='https://service.shlz.ru/scp/tickets.php?'.($direct?'id='.(int)$claim['ticketId']:'a=search&query='.rawurlencode($claim['number'])); ?>
                     <a class="shlz-link" href="<?= Html::encode($url) ?>" target="_blank" rel="noopener noreferrer" title="<?= $direct?'Открыть заявку':'Найти по номеру' ?> в osTicket (новая вкладка)">
-                        № <?= $number ?><?= $direct?'':' · поиск' ?>
+                        № <?= $number ?>
                         <span aria-hidden="true">↗</span>
                     </a>
                     <?php if (!$claim['matched']): ?><small>Привязка изменилась</small><?php endif ?>
