@@ -1447,7 +1447,8 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 
 .fm2-directory-summary { display: grid; grid-template-columns: repeat(3, minmax(110px, 150px)) minmax(280px, 1fr); gap: 1px; margin-block-end: 16px; overflow: hidden; background: var(--fm2-border); border: 1px solid var(--fm2-border); border-radius: var(--fm2-radius); }
 .fm2-directory-summary > div, .fm2-directory-summary > p { display: grid; min-block-size: 72px; margin: 0; padding: 13px 16px; align-content: center; background: var(--fm2-surface); }
-.fm2-installer-directory-head { flex-wrap: wrap; align-items: center; gap: 12px; }
+.fm2-installer-directory-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.fm2-installer-directory-head .fm2-result-count { margin-inline-start: auto; }
 .fm2-directory-summary strong { color: var(--fm2-ink); font-size: 21px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .fm2-directory-summary:has(> div:nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .fm2-directory-summary:has(> div:nth-child(4):last-child) > div { align-content: start; }
@@ -2436,6 +2437,14 @@ body.shlz-scope:has(.fm2-control-queue){max-inline-size:100vw;overflow-x:clip;co
 .fm2-directory-filters .shlz-select-root .shlz-select-fallback select { min-block-size: var(--filter-height); }
 .fm2-directory-filters .shlz-link { display: inline-flex; align-items: center; }
 .fm2-directory-filters.fm2-object-filters { grid-template-columns: minmax(260px, 1fr) minmax(170px, min(32%, 280px)) auto auto; }
+@container directory (min-width: 900px) {
+  .fm2-directory-filters.fm2-user-toolbar:has([data-assignment-export]) { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(max-content, 1fr); }
+}
+@container directory (width < 900px) {
+  .fm2-directory-filters.fm2-user-toolbar:has([data-assignment-export]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fm2-directory-filters:has([data-assignment-export]) > .shlz-field:first-child,
+  .fm2-installer-actions { grid-column: 1 / -1; }
+}
 @container directory (max-width: 760px) {
   .fm2-directory-filters.fm2-user-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -2446,7 +2455,12 @@ body.shlz-scope:has(.fm2-control-queue){max-inline-size:100vw;overflow-x:clip;co
 @container directory (max-width: 460px) {
   .fm2-directory-filters.fm2-user-toolbar { grid-template-columns: minmax(0, 1fr); padding-inline: 12px; }
   .fm2-directory-actions .shlz-button { flex: 1; }
+  .fm2-directory-filters.fm2-user-toolbar:has([data-assignment-export]) { grid-template-columns: minmax(0, 1fr); }
   .fm2-list-toolbar:has(.fm2-directory-filters) { padding-inline: 12px; }
+}
+@media (max-width: 680px) {
+  .fm2-installer-actions :is(.shlz-button, .shlz-link) { flex: 0 0 100%; justify-content: center; }
+  .fm2-installer-actions [data-assignment-export] { white-space: normal; text-align: center; }
 }
 @media (max-width: 680px), (pointer: coarse) {
   .fm2-directory-filters { --filter-height: 44px; }

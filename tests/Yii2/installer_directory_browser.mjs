@@ -14,6 +14,26 @@ try {
  const objects=await context.newPage();
  await objects.goto(c.origin+'/pilot/objects');
  await objects.locator('.fm2-object-filters [data-shlz-select].is-enhanced').first().waitFor();
+ async function checkDirectoryHeader(width, filtered) {
+  const aligned = await page.locator('.fm2-installer-directory-head').evaluate(async (head, filtered) => {
+   await document.fonts.ready;
+   const title = head.querySelector('h1').getBoundingClientRect();
+   const badge = head.querySelector('.fm2-result-count').getBoundingClientRect();
+   const card = document.querySelector('.fm2-directory-summary').getBoundingClientRect();
+   const link = document.querySelector('.fm2-installer-actions [data-assignment-export]');
+   const button = link.getBoundingClientRect();
+   const show = link.parentElement.querySelector('button[type=submit]').getBoundingClientRect();
+   return Math.abs(badge.right - card.right) < 1 && Math.abs(title.left - card.left) < 1 &&
+    (filtered && badge.top >= title.bottom || badge.left >= title.right + 8 && Math.abs(title.top + title.bottom - badge.top - badge.bottom) < 2) &&
+    link.innerText.trim() === 'Скачать закрепления в Excel' && link.scrollWidth <= link.clientWidth + 1 &&
+    button.height === show.height && button.right <= card.right &&
+    (innerWidth <= 680
+     ? Math.abs(button.top - show.bottom - 12) < 1 && Math.abs(button.left - show.left) < 1 &&
+       Math.abs(button.width - show.width) < 1 && Math.abs(button.width - link.parentElement.clientWidth) < 1
+     : Math.abs(button.top - show.top) < 1 && Math.abs(button.left - show.right - 12) < 1);
+  }, filtered);
+  check(aligned, `${width}: count at right edge and full export action below Show on mobile, beside it on desktop`);
+ }
  for(const width of [320,390,768,1024,1440]){
   const titles=[];
   for(const [screen,choices] of [[objects,1],[page,4]]){
@@ -34,6 +54,7 @@ try {
    titles.push(metrics.title);
   }
   check(JSON.stringify(titles[0])===JSON.stringify(titles[1])&&titles[0][2]==='500',`${width}: directory heading typography`);
+  await checkDirectoryHeader(width, false);
   const status=objects.locator('.fm2-queue-table .shlz-status').filter({hasText:'Требуется распоряжение'});
   const contained=await status.first().evaluate(badge=>{
    const range=document.createRange();
@@ -88,6 +109,10 @@ try {
  await Promise.all([page.waitForURL(url=>url.searchParams.get('availability')==='free'),page.getByRole('button',{name:'Показать'}).click()]);
  check(await filters.evaluate(el=>el.isConnected),'combined filter keeps toolbar');
  check(await page.locator('[data-filtered-count]').getAttribute('data-filtered-count')==='40','filtered count updated');
+ for (const width of [320,390,768,1024,1440]) {
+  await page.setViewportSize({width,height:900});
+  await checkDirectoryHeader(width, true);
+ }
  const href = await page.getByRole('link',{name:'Скачать закрепления в Excel'}).getAttribute('href');
  const query = new URL(href,page.url()).searchParams;
  check(query.get('export')==='assignments' && query.get('status')==='dismissed' && query.get('availability')==='free' && !query.has('page'),'export follows applied filters');
