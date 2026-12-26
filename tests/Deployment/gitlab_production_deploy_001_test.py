@@ -25,7 +25,7 @@ class ProductionRunner(unittest.TestCase):
         path = ROOT / '.gitlab-ci.yml'
         self.assertTrue(path.is_file(), 'INTENDED_RED: corporate GitLab deployment job is missing')
         value = yaml.safe_load(path.read_text())
-        self.assertEqual({'stages', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid', 'enable_fm2_otiz_display', 'enable_fm2_osticket', 'monitor_fm2_public', 'monitor_fm2_midpoint'}, set(value))
+        self.assertEqual({'stages', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid', 'enable_fm2_otiz_display', 'enable_fm2_osticket', 'enable_fm2_mail_worker', 'disable_fm2_mail_worker', 'monitor_fm2_public', 'monitor_fm2_midpoint'}, set(value))
         self.assertEqual(['deploy'], value['stages'])
         job = value['deploy_fm2_production']
         self.assertEqual('deploy', job['stage'])
@@ -86,7 +86,8 @@ class ProductionRunner(unittest.TestCase):
         docker(){ echo "$CI_COMMIT_SHA"; }
         bash(){ echo "$1"; }
         """
-        for name in ('enable_fm2_hybrid', 'enable_fm2_otiz_display', 'enable_fm2_osticket'):
+        for name in ('enable_fm2_hybrid', 'enable_fm2_otiz_display', 'enable_fm2_osticket',
+                     'enable_fm2_mail_worker', 'disable_fm2_mail_worker'):
             script = adapters + '\n'.join(config[name]['script'][1:])
             current, stale = 'a' * 40, 'b' * 40
             for checkout, remote in [(current, current), (stale, current), (current, stale)]:
@@ -97,6 +98,15 @@ class ProductionRunner(unittest.TestCase):
                                                      CHECKOUT=checkout, REMOTE=remote))
                     self.assertNotEqual(0, result.returncode)
                     self.assertEqual('', result.stdout)
+
+    def test_mail_switch_uses_protected_deploy_and_can_stop_unhealthy_worker(self):
+        config = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())
+        baseline = config['enable_fm2_otiz_display']
+        for action in ('enable', 'disable'):
+            script = [line.replace('enable-otiz-display', action+'-mail-worker') for line in baseline['script']]
+            if action == 'disable':
+                script.remove('make status')  # Rollback must not require the mail process to be healthy.
+            self.assertEqual(dict(baseline, script=script), config[action+'_fm2_mail_worker'])
 
     def test_osticket_requires_manual_protected_deploy_without_inline_secrets(self):
         config = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())

@@ -717,6 +717,26 @@ osticket_config(){
   unset OSTICKET_LOGIN OSTICKET_SECRET
 }
 
+mail_worker_config(){
+  local backup
+  backup=$(installed_env_path)
+  regular_private "$backup" && cmp -s "$backup" "$ENV_FILE" || fail installation
+  (
+    umask 077
+    candidate=$(mktemp "$FMONITOR_DEPLOY_STATE_DIR/mail-candidate.XXXXXXXX")
+    trap 'rm -f -- "$candidate"' EXIT
+    awk '!/^FMONITOR_JOBS_MODE=/' "$backup" > "$candidate"
+    printf 'FMONITOR_JOBS_MODE=%s\n' "$target_mode" >> "$candidate"
+    bash "$ROOT/deploy/production/manage" check-config --env-file "$candidate"
+    staging=$(mktemp "$ENV_FILE.mail.XXXXXXXX")
+    trap 'rm -f -- "$candidate" "$staging"' EXIT
+    cp "$candidate" "$staging"
+    regular_private "$ENV_FILE" && cmp -s "$ENV_FILE" "$backup" || fail ENV_FILE
+    mv -f -- "$staging" "$ENV_FILE"
+  )
+  export FMONITOR_JOBS_MODE="$target_mode" FMONITOR_JOBS_WORKER_ROLE="$target_role"
+}
+
 enable_integration(){
   set +x
   [[ ${EXPECTED_SOURCE:-} =~ ^[0-9a-f]{40}$ && $EXPECTED_SOURCE == "$FMONITOR_SOURCE_REVISION" ]] || fail revision
@@ -724,8 +744,16 @@ enable_integration(){
   [[ $ENV_FILE == .env && $PWD == "$ROOT" && -O $ENV_FILE ]] || fail ENV_FILE
   declare -F update_locked >/dev/null || fail recovery
   lock; prereq; installed; installed_image
-  local configure
+  local configure target_mode target_role
   case $VERB in
+    enable-mail-worker|disable-mail-worker)
+      if [[ $VERB == enable-mail-worker ]]; then
+        target_mode=split; target_role=non-mail
+      else
+        target_mode=single; target_role=all
+      fi
+      if [[ $FMONITOR_JOBS_MODE == "$target_mode" ]]; then note 'JOBS_MODE_UNCHANGED'; return; fi
+      configure=mail_worker_config;;
     enable-otiz-display)
       if [[ ${FMONITOR_OTIZ_DISPLAY_ENABLED:-false} == true ]]; then note 'OTIZ_DISPLAY_ALREADY_ENABLED'; return; fi
       configure=otiz_display_config;;
@@ -769,7 +797,7 @@ main(){
   public_route_config
   case $VERB in
     public-check) public_check;;
-    enable-otiz-display|enable-osticket) enable_integration;;
+    enable-otiz-display|enable-osticket|enable-mail-worker|disable-mail-worker) enable_integration;;
     hybrid-enable) hybrid_enable;; rollback) hybrid_rollback;; nightly-backup) nightly_backup;;
     deploy) deploy;; status) status_cmd;; logs) hybrid_load; installed; installed_image; dc logs --follow;; stop) stop_cmd;; start) start_cmd;; backup) do_backup;; update) update_cmd;; resume-update) resume_update_cmd;; restore) restore_cmd;; release) release_cmd;; *) fail verb;;
   esac
