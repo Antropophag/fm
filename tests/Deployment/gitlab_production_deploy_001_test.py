@@ -10,6 +10,14 @@ import unittest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+STALE_MESSAGE = 'Pipeline source is no longer the current corporate main; update stopped.'
+SOURCE_CHECK = [
+    ['git', 'branch', '--show-current'], ['git', 'config', 'branch.main.remote'],
+    ['git', 'pull', '--ff-only', 'upstream', 'refs/heads/main'],
+    ['git', 'rev-parse', '--verify', 'HEAD'], ['git', 'rev-parse', '--verify', 'FETCH_HEAD'],
+]
+UPDATE = [['make', 'resume-update'], ['make', 'status'], ['make', 'update'],
+          ['make', 'public-check'], ['make', 'status']]
 
 
 class ProductionRunner(unittest.TestCase):
@@ -25,7 +33,7 @@ class ProductionRunner(unittest.TestCase):
         self.assertEqual([{'if': '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE != "schedule"'}], job['rules'])
         self.assertEqual('web-03-fm2', job['resource_group'])
         self.assertIs(False, job['interruptible'])
-        self.assertFalse(job.get('allow_failure', False))
+        self.assertEqual({'exit_codes': 42}, job['allow_failure'])
         self.assertNotIn('after_script', job, 'deployment steps must preserve failure status')
         self.assertNotIn('before_script', job, 'preflight and deployment share one checked script')
         self.assertEqual('cd /opt/fm2', job['script'][0])
@@ -63,6 +71,32 @@ class ProductionRunner(unittest.TestCase):
                                     env=dict(os.environ, CI_COMMIT_SHA='new', REMOTE=remote, LIVE=live, DIRTY=dirty))
             self.assertEqual('hybrid-enable' in calls, result.returncode == 0, result.stderr)
             self.assertEqual(calls, result.stdout.splitlines())
+
+    def test_manual_activations_stop_on_stale_checkout_or_remote(self):
+        config = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())
+        adapters = """
+        git(){
+          case $1 in
+            branch) echo main;; config) echo upstream;;
+            rev-parse) echo "$CHECKOUT";; ls-remote) echo "$REMOTE";;
+            status) :;; *) exit 99;;
+          esac
+        }
+        make(){ echo "$1"; }
+        docker(){ echo "$CI_COMMIT_SHA"; }
+        bash(){ echo "$1"; }
+        """
+        for name in ('enable_fm2_hybrid', 'enable_fm2_otiz_display'):
+            script = adapters + '\n'.join(config[name]['script'][1:])
+            current, stale = 'a' * 40, 'b' * 40
+            for checkout, remote in [(current, current), (stale, current), (current, stale)]:
+                with self.subTest(job=name, checkout=checkout, remote=remote):
+                    result = subprocess.run(['bash', '-eo', 'pipefail', '-c', script],
+                                            capture_output=True, text=True,
+                                            env=dict(os.environ, CI_COMMIT_SHA=stale, CI_DEBUG_TRACE='false',
+                                                     CHECKOUT=checkout, REMOTE=remote))
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertEqual('', result.stdout)
 
     def test_otiz_activation_is_manual_and_uses_the_installed_revision(self):
         config = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())
@@ -114,7 +148,7 @@ class ProductionRunner(unittest.TestCase):
                           'test -n "${EXPECTED_GENERATION:-}"',
                           'EXPECTED_SOURCE="$CI_COMMIT_SHA" make rollback', 'make public-check', 'make status'], job['script'])
 
-    def run_job(self, mode='success'):
+    def run_job(self, mode='success', exit_42_at=-1):
         job = self.config()
         with tempfile.TemporaryDirectory(prefix='fm-runner-') as temp:
             root = Path(temp)
@@ -129,10 +163,14 @@ name=pathlib.Path(sys.argv[0]).name;args=sys.argv[1:];root=pathlib.Path(os.envir
 prior=[json.loads(x) for x in trace.read_text().splitlines()] if trace.exists() else []
 with trace.open('a') as out:out.write(json.dumps([name,*args])+'\\n')
 mode=os.environ['FM_RUNNER_MODE']
+if len(prior)==int(os.environ['FM_RUNNER_EXIT_42_AT']):sys.exit(42)
 if name=='git':
  if args==['branch','--show-current']:print('feature' if mode=='branch' else 'main')
- elif args==['pull','--ff-only']:sys.exit(13 if mode=='pull' else 0)
- elif args==['rev-parse','HEAD']:print('a'*40 if mode=='source' else os.environ['CI_COMMIT_SHA'])
+ elif args==['config','branch.main.remote']:print('upstream')
+ elif args==['pull','--ff-only','upstream','refs/heads/main']:
+  if mode=='pull':sys.exit(13)
+ elif args==['rev-parse','--verify','HEAD']:print('a'*40 if mode in ('source','local_ahead') else 'b'*40)
+ elif args==['rev-parse','--verify','FETCH_HEAD']:print('a'*40 if mode=='source' else 'b'*40)
  else:sys.exit(91)
 elif args==['status']:
  count=sum(x==['make','status'] for x in prior)
@@ -149,7 +187,8 @@ else:sys.exit(92)
             env = os.environ.copy()
             env.update(PATH=str(bin_dir) + os.pathsep + env['PATH'],
                        FM_RUNNER_FIXTURE=str(root), FM_RUNNER_MODE=mode,
-                       CI_COMMIT_SHA='b' * 40)
+                       FM_RUNNER_EXIT_42_AT=str(exit_42_at),
+                       CI_COMMIT_SHA={'invalid_sha': 'invalid', 'zero_sha': '0' * 40}.get(mode, 'b' * 40))
             # The real job's fixed server cwd is mapped to an isolated temporary checkout.
             script = '\n'.join(['cd "$FM_RUNNER_FIXTURE"', *job['script'][1:]])
             result = subprocess.run(['bash', '-eo', 'pipefail', '-c', script], env=env,
@@ -157,15 +196,33 @@ else:sys.exit(92)
             calls = [json.loads(x) for x in (root / 'trace').read_text().splitlines()]
             self.assertEqual(before, env_file.read_bytes())
             self.assertNotIn('never-log-or-rewrite', result.stdout + result.stderr)
+            output = result.stdout + result.stderr
+            if mode == 'source':
+                self.assertEqual([STALE_MESSAGE], output.splitlines())
+            else:
+                self.assertNotIn(STALE_MESSAGE, output)
+                self.assertNotEqual(42, result.returncode)
             return result.returncode, calls
 
     def test_successful_update_uses_preflight_exact_source_and_postflight(self):
         code, calls = self.run_job()
         self.assertEqual(0, code)
-        self.assertEqual([['git', 'branch', '--show-current'],
-                          ['git', 'pull', '--ff-only'], ['git', 'rev-parse', 'HEAD'],
-                          ['make', 'resume-update'], ['make', 'status'],
-                          ['make', 'update'], ['make', 'public-check'], ['make', 'status']], calls)
+        self.assertEqual(SOURCE_CHECK + UPDATE, calls)
+
+    def test_real_exit_42_is_a_hard_failure_at_every_step(self):
+        steps = SOURCE_CHECK + UPDATE
+        for index, step in enumerate(steps):
+            with self.subTest(index=index, step=step):
+                code, calls = self.run_job(exit_42_at=index)
+                self.assertNotEqual(0, code)
+                self.assertEqual(steps[:index + 1], calls)
+
+    def test_unconfirmed_mismatch_is_a_hard_failure(self):
+        for mode in ('local_ahead', 'invalid_sha', 'zero_sha'):
+            with self.subTest(mode=mode):
+                code, calls = self.run_job(mode)
+                self.assertNotEqual(0, code)
+                self.assertFalse(any(call[0] == 'make' for call in calls))
 
     def test_bad_gateway_fails_an_internally_healthy_deploy(self):
         code, calls = self.run_job('bad_gateway')
@@ -180,8 +237,7 @@ else:sys.exit(92)
     def test_preflight_failure_after_exact_source_does_not_update(self):
         code, calls = self.run_job('preflight')
         self.assertNotEqual(0, code)
-        self.assertEqual([['git', 'branch', '--show-current'], ['git', 'pull', '--ff-only'],
-                          ['git', 'rev-parse', 'HEAD'], ['make', 'resume-update'], ['make', 'status']], calls)
+        self.assertEqual(SOURCE_CHECK + UPDATE[:2], calls)
 
     def test_failed_resume_stops_before_status_or_new_update(self):
         code, calls = self.run_job('resume')
@@ -192,14 +248,13 @@ else:sys.exit(92)
     def test_pull_failure_does_not_update(self):
         code, calls = self.run_job('pull')
         self.assertNotEqual(0, code)
-        self.assertEqual(['git', 'pull', '--ff-only'], calls[-1])
+        self.assertEqual(SOURCE_CHECK[:3], calls)
         self.assertNotIn(['make', 'update'], calls)
 
     def test_superseded_source_does_not_update(self):
         code, calls = self.run_job('source')
-        self.assertNotEqual(0, code)
-        self.assertEqual(['git', 'rev-parse', 'HEAD'], calls[-1])
-        self.assertNotIn(['make', 'update'], calls)
+        self.assertEqual(42, code)
+        self.assertEqual(SOURCE_CHECK, calls)
 
     def test_update_failure_stays_failed_without_start_or_retry(self):
         code, calls = self.run_job('update')
