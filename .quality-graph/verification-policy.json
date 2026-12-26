@@ -171,6 +171,7 @@
         "web/**",
         "app/YiiRuntime/ReadOnlySession.php",
         "app/YiiRuntime/SearchSuggestions.php",
+        "app/YiiRuntime/TableXlsx.php",
         "app/YiiRuntime/FactoryNumberReconciliationReturn.php"
       ],
       "tests": []

@@ -4,7 +4,6 @@
     "license": "proprietary",
     "require": {
         "ext-gd": "*",
-        "ext-zip": "*",
         "loilo/fuse": "7.1.1",
         "tecnickcom/tcpdf": "7.1.2",
         "php": ">=8.4 <8.6",

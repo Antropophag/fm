@@ -12,12 +12,7 @@ final class TableXlsx
     /** @param list<string> $headers @param iterable<list<string|int|float|\DateTimeImmutable|null>> $rows */
     public static function bytes(string $title, array $headers, iterable $rows): string
     {
-        $file = tempnam(sys_get_temp_dir(), 'fm-xlsx-');
-        if ($file === false) throw new \RuntimeException('Temporary file unavailable');
-        try {
-            $zip = new \ZipArchive();
-            if ($zip->open($file, \ZipArchive::OVERWRITE) !== true) throw new \RuntimeException('Cannot open XLSX');
-            $parts = [
+        return \FMonitor2\Runtime\WorkbookArchive::bytes([
                 '[Content_Types].xml' => '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
                     .'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
                     .'<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
@@ -29,15 +24,7 @@ final class TableXlsx
                     .'<Relationship Id="rId2" Type="'.self::REL.'/styles" Target="styles.xml"/></Relationships>',
                 'xl/styles.xml' => self::styles(),
                 'xl/worksheets/sheet1.xml' => self::sheet($headers, $rows),
-            ];
-            foreach ($parts as $path => $content) {
-                if (!$zip->addFromString($path, $content)) throw new \RuntimeException('Cannot write XLSX');
-            }
-            if (!$zip->close() || ($bytes = file_get_contents($file)) === false) throw new \RuntimeException('Cannot finish XLSX');
-            return $bytes;
-        } finally {
-            if (is_file($file)) unlink($file);
-        }
+        ]);
     }
 
     private static function sheet(array $headers, iterable $rows): string
