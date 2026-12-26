@@ -170,12 +170,23 @@ try {
     await modal.locator('[value="yes"]').check();
     const days = modal.locator('[name=delayDays]');
     await days.fill('4');
+    const title = modal.locator('.shlz-modal__title');
+    const originalTitle = await title.textContent();
+    await title.evaluate(el => { el.textContent += '123456789012345678901234567890'; });
+    await require('../Support/object_dialog_layout.cjs')(page, modal, 0);
+    await title.evaluate((el, text) => { el.textContent = text; }, originalTitle);
+    check(await days.inputValue() === '4', 'resizing preserves delay');
     await modal.locator('[name=note]').fill('Ожидание');
     await modal.locator('[value="no"]').check();
     check(await days.isDisabled(), 'no residual days');
     await page.keyboard.press('Escape');
     await opener.press('Enter');
     check(await days.isDisabled() && !(await modal.locator('[name=note]').inputValue()), 'cancel resets draft');
+    for (const name of ['Закрыть', 'Отмена']) {
+      await modal.getByRole('button', {name, exact:true}).click();
+      check(await opener.evaluate(el => document.activeElement === el), name + ' restores focus');
+      await opener.press('Enter');
+    }
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 1440, height: 1000 });
     await tabs.nth(1).click();

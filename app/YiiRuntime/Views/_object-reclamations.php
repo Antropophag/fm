@@ -82,13 +82,18 @@ $problem=match($ticketRegister['binding']) {
 <dialog class="shlz-modal fm2-delay-modal" id="decision-<?= $i ?>" aria-labelledby="decision-title-<?= $i ?>">
 <form method="post" action="<?= $claimPath ?>/assess" class="shlz-modal__surface">
     <?= Html::hiddenInput('_csrf',$csrf),Html::hiddenInput('requestId',ViewSupport::uuid()),Html::hiddenInput('versionId',$claim['version']),Html::hiddenInput('expectedRevision',$claim['revision']) ?>
+    <header class="shlz-modal__header">
+        <h2 class="shlz-modal__title" id="decision-title-<?= $i ?>">Задержка монтажа по заявке № <?= Html::encode($claim['number']) ?></h2>
+        <button class="shlz-modal__close" type="button" data-cancel-delay aria-label="Закрыть">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg>
+        </button>
+    </header>
     <div class="shlz-modal__body">
-        <h2 id="decision-title-<?= $i ?>">Задержка монтажа по заявке № <?= Html::encode($claim['number']) ?></h2>
         <p><?= $claim['closed']?'Обработка в osTicket':'С момента создания в osTicket' ?>: <?= $plural($duration) ?>. Эти дни не добавляются автоматически.</p>
         <label><input class="shlz-radio" type="radio" name="impact" value="no" required <?= $delay===0?'checked':'' ?>> Не повлияла на срок монтажа</label>
         <label><input class="shlz-radio" type="radio" name="impact" value="yes" <?= $delay>0?'checked':'' ?>> Задержала монтаж</label>
-        <label class="shlz-field" data-delay-field <?= $delay>0?'':'hidden' ?>><span class="shlz-field__label">Задержка, календарных дней</span><input class="shlz-input" type="number" name="delayDays" min="1" max="65535" required value="<?= $delay?:'' ?>" <?= $delay>0?'':'disabled' ?>></label>
-        <label class="shlz-field"><span class="shlz-field__label">Комментарий (необязательно)</span><textarea class="shlz-input" name="note" maxlength="500"><?= Html::encode($claim['note']) ?></textarea></label>
+        <label class="shlz-field" data-delay-field <?= $delay>0?'':'hidden' ?>><span class="shlz-field__label">Задержка, календарных дней</span><span class="shlz-field__control"><input class="shlz-input" type="number" name="delayDays" min="1" max="65535" required value="<?= $delay?:'' ?>" <?= $delay>0?'':'disabled' ?>></span></label>
+        <label class="shlz-field shlz-field--textarea"><span class="shlz-field__label">Комментарий (необязательно)</span><span class="shlz-field__control"><textarea class="shlz-textarea" name="note" maxlength="500"><?= Html::encode($claim['note']) ?></textarea></span></label>
         <?php if ($claim['history']): ?><details><summary>История оценок</summary>
             <?php foreach (array_reverse($claim['history']) as $entry): ?><p><?= $date($entry['recorded_at'].' UTC',true) ?> МСК · Пользователь № <?= (int)$entry['actor_user_id'] ?> · <?= $plural((int)$entry['delay_days']) ?><br><?= Html::encode($entry['note']) ?></p><?php endforeach ?>
         </details><?php endif ?>

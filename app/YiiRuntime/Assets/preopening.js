@@ -22,9 +22,12 @@
       form.reset();
       refresh();
       dialog.showModal();
+      dialog.querySelector('.shlz-modal__body').scrollTop = 0;
     });
     form.addEventListener('change', refresh);
-    dialog.querySelector('[data-cancel-delay]').addEventListener('click', () => dialog.close());
+    dialog.querySelectorAll('[data-cancel-delay]').forEach(control => {
+      control.addEventListener('click', () => dialog.close());
+    });
   });
 })();
 
@@ -230,7 +233,10 @@ if(detailsDialog&&detailsTrigger){
     }
   };
   const close=()=>{reset();detailsDialog.close();};
-  detailsTrigger.addEventListener('click',()=>detailsDialog.showModal());
+  detailsTrigger.addEventListener('click',()=>{
+    detailsDialog.showModal();
+    detailsDialog.querySelector('.shlz-modal__body').scrollTop = 0;
+  });
   detailsDialog.querySelector('[data-object-details-close]')?.addEventListener('click',close);
   detailsDialog.querySelector('[data-object-details-cancel]')?.addEventListener('click',close);
   detailsDialog.addEventListener('click',event=>{if(event.target===detailsDialog)close();});
