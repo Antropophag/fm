@@ -331,6 +331,19 @@
   ],
   "capability_ownership": [
     {
+      "name": "registry-workbooks",
+      "patterns": [
+        "app/Runtime/WorkbookArchive.php",
+        "app/YiiRuntime/TableXlsx.php"
+      ],
+      "verifiers": [
+        "tests/AddressRegister/export_001_test.php",
+        "tests/Yii2/yii2_installer_directory_export_test.php",
+        "tests/Otiz/settlement_v2_workbook_001_test.php"
+      ],
+      "consumers": ["address-register", "installer-utilization-stage-one", "otiz-settlement-v2-application"]
+    },
+    {
       "name": "inspection-activity-journal",
       "patterns": [
         "app/InspectionEvidence/ActivityJournalAccess.php",
@@ -366,6 +379,8 @@
       ],
       "verifiers": [
         "tests/AddressRegister/column_preferences_001_test.php",
+        "tests/AddressRegister/report_columns_001_test.php",
+        "tests/AddressRegister/export_001_test.php",
         "tests/Yii2/yii2_address_register_001_test.php",
         "tests/Yii2/yii2_address_register_browser_001_test.php",
         "tests/Yii2/yii2_main_navigation_001_test.php",
@@ -409,6 +424,7 @@
       "name": "installer-utilization-stage-one",
       "patterns": [
         "app/Workforce/MariaDbInstallerUtilization.php",
+        "app/YiiRuntime/Assets/object-queue.js",
         "app/Workforce/MariaDbYiiInstallerDirectory.php",
         "app/AssignmentOrderComposition/AssignmentOrderSelectionPortalQuery.php",
         "app/AssignmentOrderComposition/MariaDbSelectionPortalQuery.php",
@@ -421,6 +437,7 @@
         "config/yii/web.php"
       ],
       "verifiers": [
+        "tests/Yii2/yii2_installer_directory_export_test.php",
         "tests/Yii2/yii2_installer_utilization_stage_one_001_test.php",
         "tests/Yii2/yii2_installer_utilization_surfaces_001_test.php",
         "tests/Yii2/yii2_installer_utilization_browser_001_test.php",
@@ -546,6 +563,7 @@
         "tests/Otiz/excel_inputs_001_test.php",
         "tests/Otiz/excel_calculation_001_test.php",
         "tests/Otiz/historical_attribution_001_test.php",
+        "tests/Otiz/assignment_history_001_test.php",
         "tests/Otiz/object_register_paging_001_test.php",
         "tests/Otiz/reclamation_inputs_001_test.php"
       ],
