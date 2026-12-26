@@ -101,7 +101,7 @@ final class MariaDbNativePremiumInputs
             'deadlineDate' => $fact($deadlineAllowance['effectiveDeadline'], $certificate['certificateDate'] ?? substr($at, 0, 10), $deadlineAllowance['source']),
             'completionDate' => $fact($completion['date'], $completion['date'] ?? $date, $completion['evidence']['source']),
         ] : null;
-        [$composition] = $this->composition($case, $object, $date, $issues);
+        [$composition, $assignments] = $this->composition($case, $object, $date, $issues);
         [$progress, $progressProof, $contrib] = $this->progress($case, $date, $issues);
         $finance = $this->finance($object, $issues);
         $team = $this->team($contrib, $progressProof['works'], $issues);
@@ -146,6 +146,7 @@ final class MariaDbNativePremiumInputs
                 "deadlineAllowance" => $deadlineAllowance,
                 "completion" => $completion["evidence"],
                 "composition" => $composition,
+                "assignmentsByTab" => $assignments,
                 "progress" => $progressProof,
             ],
         ];

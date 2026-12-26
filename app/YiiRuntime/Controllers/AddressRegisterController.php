@@ -7,6 +7,8 @@ namespace FMonitor2\YiiRuntime\Controllers;
 use FMonitor2\AddressRegister\ColumnPreferences;
 use FMonitor2\AddressRegister\Columns;
 use FMonitor2\AddressRegister\PreferenceConflict;
+use FMonitor2\AddressRegister\RegisterExport;
+use FMonitor2\YiiRuntime\TableXlsx;
 use FMonitor2\YiiRuntime\InstallationProcessFactory;
 use FMonitor2\YiiRuntime\SearchSuggestions;
 use Yii;
@@ -38,15 +40,31 @@ final class AddressRegisterController extends PilotController
     public function actionIndex(): string|Response
     {
         $actor = $this->authorizedActor();
-        [$q, $status, $page] = $this->filters();
+        [$q, $status, $page, $excel] = $this->filters();
         try {
+            $preferences = $this->preferences()->read($actor);
+            if ($excel !== null && $excel !== (string)$preferences['revision']) {
+                $response = Yii::$app->response;
+                $response->statusCode = 409;
+                $response->headers->set('Cache-Control', 'no-store');
+                $response->content = 'Набор колонок изменился. Обновите адресный перечень и повторите выгрузку.';
+                return $response;
+            }
             $register = InstallationProcessFactory::addressRegister(
                 Yii::$app->db,
                 (string) (getenv('FMONITOR_PROCESS_TABLE_PREFIX') ?: ''),
                 (string) (getenv('FMONITOR_LEGACY_TABLE_PREFIX') ?: ''),
-            )->read($actor, $q, $status, $page);
+            )->read($actor, $q, $status, $page, $excel !== null);
+            if ($excel !== null) {
+                $visible = $preferences['visible'];
+                $bytes = TableXlsx::bytes('Адресный перечень', RegisterExport::headers($visible), RegisterExport::rows($visible, $register['objects']));
+                $response = Yii::$app->response->sendContentAsFile($bytes, 'address-register.xlsx', [
+                    'mimeType' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                ]);
+                $response->headers->set('Cache-Control', 'no-store');
+                return $response;
+            }
             if (SearchSuggestions::requested()) return SearchSuggestions::response(mb_strlen($q) < 2 ? [] : SearchSuggestions::objects($register['objects']));
-            $preferences = $this->preferences()->read($actor);
             $response = $this->render('@app/app/YiiRuntime/Views/address-register', $register + [
                 'identity' => Yii::$app->user->identity,
                 'catalogue' => Columns::catalogue(),
@@ -124,10 +142,10 @@ final class AddressRegisterController extends PilotController
             Yii::$app->canonicalAccess->checkAccess($actor, 'objects.read'));
     }
 
-    /** @return array{string,string,int} */
+    /** @return array{string,string,int,?string} */
     private function filters(): array
     {
-        $values = ['q' => '', 'status' => '', 'page' => '1'];
+        $values = ['q' => '', 'status' => '', 'page' => '1', 'excel' => null];
         $seen = [];
         $raw = (string) ($_SERVER['QUERY_STRING'] ?? '');
         foreach ($raw === '' ? [] : explode('&', $raw) as $part) {
@@ -144,7 +162,10 @@ final class AddressRegisterController extends PilotController
             || preg_match('/^[1-9][0-9]*$/D', $values['page']) !== 1 || strlen($values['page']) > 18) {
             throw new BadRequestHttpException();
         }
-        return [$values['q'], $values['status'], (int) $values['page']];
+        if ($values['excel'] !== null && (isset($seen['page']) || !preg_match('/^(0|[1-9][0-9]{0,18})$/D', $values['excel']))) {
+            throw new BadRequestHttpException();
+        }
+        return [$values['q'], $values['status'], (int) $values['page'], $values['excel']];
     }
 
     private function unavailable(): Response

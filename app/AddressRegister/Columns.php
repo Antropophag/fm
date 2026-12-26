@@ -4,6 +4,17 @@ namespace FMonitor2\AddressRegister;
 
 final class Columns
 {
+    private const OPTIONAL = [
+        'stops'=>['label'=>'Количество остановок','group'=>'Характеристики'],
+        'contractNormDays'=>['label'=>'Договорный норматив, дней','group'=>'Сроки'],
+        'certificateDate'=>['label'=>'Дата действующей справки','group'=>'Сроки'],
+        'transferredFinishDate'=>['label'=>'Срок по справке','group'=>'Сроки'],
+        'calculationDate'=>['label'=>'Срок для расчёта просрочки','group'=>'Сроки'],
+        'organizationType'=>['label'=>'Форма организации труда','group'=>'Участники'],
+        'orderNumber'=>['label'=>'Номер распоряжения в 1С ДО','group'=>'Документы'],
+        'orderDate'=>['label'=>'Дата распоряжения','group'=>'Документы'],
+    ];
+
     /** @return array<string,array{label:string,group?:string}> */
     public static function catalogue(): array
     {
@@ -30,7 +41,7 @@ final class Columns
             'ptoDate'=>['label'=>'Дата акта ПТО','group'=>'Документы'],
             'declarationDate'=>['label'=>'Дата декларации','group'=>'Документы'],
             'comment'=>['label'=>'Комментарий','group'=>'Объект'],
-        ];
+        ] + self::OPTIONAL;
     }
 
     /** @return array{revision:int,visible:list<string>,layoutVersion:int} */
@@ -38,7 +49,7 @@ final class Columns
     {
         return [
             'revision'=>0,
-            'visible'=>array_keys(self::catalogue()),
+            'visible'=>array_keys(array_diff_key(self::catalogue(), self::OPTIONAL)),
             'layoutVersion'=>2,
         ];
     }
