@@ -1631,7 +1631,7 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 .fm2-check-item.is-checked .fm2-check-box { border-color: var(--check-green); background: var(--check-green); }
 .fm2-check-item.is-checked .fm2-check-mark { color: #fff; opacity: 1; }
 .fm2-check-label { display: grid; gap: 3px; min-inline-size: 0; line-height: 1.3; overflow-wrap: anywhere; }
-.fm2-check-label small { color: #748194; font-size: 11px; }
+.fm2-check-label small { color: var(--fm2-muted, #566171); font-size: 13px; line-height: 1.4; }
 .fm2-check-item.is-checked .fm2-check-label small { color: var(--check-green); }
 .fm2-check-weight { color: var(--check-blue); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .fm2-item-installers { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-block-size: 36px; margin-inline-start: 42px; padding: 2px 2px 9px; border: 0; background: transparent; color: var(--check-blue); font: inherit; font-size: 12px; text-align: start; cursor: pointer; }
@@ -1674,7 +1674,8 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 .fm2-confirm-dialog__actions { display: flex; justify-content: flex-end; gap: 10px; margin-block-start: 24px; }
 .fm2-confirm-dialog__actions .shlz-button { min-block-size: 44px; }
 .fm2-confirm-dialog .shlz-field { display: grid; gap: 7px; margin-block-start: 18px; }
-.fm2-confirm-dialog textarea.shlz-input { min-block-size: 96px; resize: vertical; }
+.fm2-confirm-dialog :is(.shlz-field, .shlz-field__control, .shlz-textarea) { box-sizing: border-box; inline-size: 100%; min-inline-size: 0; }
+.fm2-confirm-dialog .shlz-textarea { min-block-size: 72px; resize: vertical; }
 .fm2-installer-dialog { inline-size: min(560px,calc(100vw - 32px)); max-block-size: min(760px,calc(100dvh - 32px)); padding: 0; border: 0; border-radius: 16px; background: transparent; color: var(--check-ink); }
 .fm2-installer-dialog::backdrop { background: rgba(12,24,41,.52); }
 .fm2-installer-dialog__surface { display: grid; grid-template-rows: auto minmax(0,1fr) auto; max-block-size: inherit; overflow: hidden; border-radius: inherit; background: #fff; box-shadow: 0 24px 64px rgba(19,34,56,.24); }
@@ -2231,8 +2232,29 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 .shlz-scope .shlz-button{white-space:nowrap;overflow-wrap:normal}
 .fm2-user-toolbar>.shlz-button{min-inline-size:120px;padding-inline:18px}
 .fm2-confirm-dialog .shlz-modal__surface,.fm2-installer-dialog .shlz-modal__surface,.fm2-inspection-dialog .shlz-modal__surface{background:#fff}
-.fm2-confirm-dialog :is(.shlz-modal__header,.shlz-modal__body,.shlz-modal__footer){padding-inline:24px}
-.fm2-confirm-dialog .shlz-modal__header{padding-block:22px 12px}.fm2-confirm-dialog .shlz-modal__body{padding-block:0 20px}.fm2-confirm-dialog .shlz-modal__footer{gap:10px;padding-block:14px 20px}
+dialog:is(.fm2-confirm-dialog, .fm2-installer-dialog, .fm2-field-review) {
+  --dialog-inset: 24px;
+  max-block-size: calc(100dvh - 32px);
+  padding: 0;
+  border: 0;
+}
+:is(.fm2-confirm-dialog, .fm2-installer-dialog, .fm2-field-review) > .shlz-modal__surface {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-block-size: inherit;
+  overflow: hidden;
+}
+:is(.fm2-confirm-dialog, .fm2-installer-dialog, .fm2-field-review) .shlz-modal__header { padding: 20px var(--dialog-inset) 12px; }
+:is(.fm2-confirm-dialog, .fm2-installer-dialog, .fm2-field-review) .shlz-modal__title { margin: 0; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+:is(.fm2-confirm-dialog, .fm2-installer-dialog, .fm2-field-review) .shlz-modal__body { min-inline-size: 0; overflow: auto; padding: 12px var(--dialog-inset) 20px; }
+:is(.fm2-confirm-dialog, .fm2-installer-dialog, .fm2-field-review) .shlz-modal__footer { gap: 10px; padding: 14px var(--dialog-inset) 20px; }
+.fm2-installer-dialog .shlz-choice { display: flex; align-items: center; min-block-size: 44px; overflow-wrap: anywhere; }
+.fm2-field-review [data-review-retry][hidden] { display: none; }
+@media (max-width: 680px) {
+  dialog:is(.fm2-confirm-dialog, .fm2-installer-dialog, .fm2-field-review) { --dialog-inset: 16px; max-block-size: calc(100dvh - 16px); }
+  :is(.fm2-confirm-dialog, .fm2-installer-dialog, .fm2-field-review) .shlz-modal__footer { display: grid; grid-template-columns: minmax(0, 1fr); padding-block: 12px max(16px, env(safe-area-inset-bottom)); }
+  :is(.fm2-confirm-dialog, .fm2-installer-dialog, .fm2-field-review) .shlz-modal__footer .shlz-button { box-sizing: border-box; inline-size: 100%; min-block-size: 44px; white-space: normal; }
+}
 .fm2-certificate-heading+.fm2-panel{max-inline-size:900px;padding:24px;background:#fff}
 .fm2-certificate-heading+.fm2-panel form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 20px;align-items:end}
 .fm2-certificate-heading+.fm2-panel .shlz-field{min-inline-size:0}.fm2-certificate-heading+.fm2-panel .shlz-input{box-sizing:border-box;inline-size:100%}.fm2-certificate-heading+.fm2-panel button{justify-self:start}
