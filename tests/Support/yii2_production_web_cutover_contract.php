@@ -97,7 +97,7 @@ return [
         'preloader.js'=>['0dd6e0d3c833218d4aa08538f94e905b5b7dc0f5265f6aebb3fa3602c88bc047','text/javascript; charset=UTF-8','public, max-age=3600'],
         'users.js'=>['74e79e23267b39fec2443d8eeed2fbd485e4edb1185580ebc48f2405feb22b4a','text/javascript; charset=UTF-8','public, max-age=3600'],
         'search-suggestions.js'=>['3cd86fec16b332ec6e1a4130477d746839cc120669cb0da0878fc8282240dedb','text/javascript; charset=UTF-8','public, max-age=3600'],
-        'object-queue.js'=>['92453bd7c1cff8a1091f91cac4263c00c9777ccc500d801b42229022e75fb782','text/javascript; charset=UTF-8','public, max-age=3600'],
+        'object-queue.js'=>['6a6b0390b08e7f6841823515bba331a143ef549d4c8a051292fafd29a7cbb636','text/javascript; charset=UTF-8','public, max-age=3600'],
         'inspection-schedule.js'=>['cc560b36636b71a1bc509b8ab6e5e359c0d1253f5fc91a4dd4416e0fb3a4eb17','text/javascript; charset=UTF-8','public, max-age=3600'],
         'preopening.js'=>['aebfceaf170dcd4bff65a8baa05fad5a3b3785a04fe1fe2b67e758233b0dd052','text/javascript; charset=UTF-8','public, max-age=3600'],
         'template-offer.js'=>['40ee9a754f29573e9215838bdcadf0b225f8e7fd72c50d14daf258edd51c2a3f','text/javascript; charset=UTF-8','public, max-age=3600'],

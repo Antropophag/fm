@@ -28,7 +28,7 @@ if (form && !new URL(location.href).searchParams.has('chart')) {
     return [...values].every(([key, value]) => value === (url.searchParams.get(key) || ''));
   }
 
-  async function update(url, paging) {
+  async function refreshResults(url, paging) {
     cancel();
     const request = pending = new AbortController();
     surface.setAttribute('aria-busy', 'true');
@@ -91,7 +91,7 @@ if (form && !new URL(location.href).searchParams.has('chart')) {
     const url = new URL(form.action);
     url.search = new URLSearchParams(new FormData(form));
     event.preventDefault();
-    update(url, false);
+    refreshResults(url, false);
   });
   surface.addEventListener('click', event => {
     const link = event.target.closest('.shlz-pagination a[href]');
@@ -100,7 +100,7 @@ if (form && !new URL(location.href).searchParams.has('chart')) {
     const url = new URL(link.href);
     if (!filtersMatch(url)) return;
     event.preventDefault();
-    update(url, true);
+    refreshResults(url, true);
   });
   form.addEventListener('input', cancel);
   form.addEventListener('change', cancel);
