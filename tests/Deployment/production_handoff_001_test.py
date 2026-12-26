@@ -328,6 +328,26 @@ class Handoff(unittest.TestCase):
         self.assertEqual(receipt, (self.state / 'installed').read_bytes())
         self.assertFalse(any('run' in x['args'] or 'up' in x['args'] for x in self.calls()[count:]))
 
+    def test_protected_mail_activation(self):
+        self.data.pop('FMONITOR_JOBS_MODE', None)
+        self.data.update(FMONITOR_SMTP_HOST='smtp.example.org', FMONITOR_SMTP_USERNAME='mailer',
+                         FMONITOR_SMTP_PASSWORD='fixture', FMONITOR_SMTP_FROM_ADDRESS='mail@example.org')
+        self.write()
+        self.make('deploy')
+        before = self.cfg.read_bytes()
+        enable = ['bash', 'deploy/production/manage', 'enable-mail-worker', '--env-file', '.env']
+        self.env['EXPECTED_SOURCE'] = '0'*40
+        self.assertNotEqual(0, self.call(enable).returncode)
+        self.assertTrue(before == self.cfg.read_bytes())
+        self.env['EXPECTED_SOURCE'] = self.receipt()['source']
+        self.call(enable, ok=True)
+        self.assertTrue(before + b'FMONITOR_JOBS_MODE=split\n' == self.cfg.read_bytes())
+        self.assertIn('jobs-mail', json.loads((self.home / 'docker.json').read_text())['running'])
+        self.assertIn('JOBS_MODE_UNCHANGED', self.call(enable, ok=True).stdout)
+        self.call(['bash', 'deploy/production/manage', 'disable-mail-worker', '--env-file', '.env'], ok=True)
+        self.assertTrue(before + b'FMONITOR_JOBS_MODE=single\n' == self.cfg.read_bytes())
+        self.assertNotIn('jobs-mail', json.loads((self.home / 'docker.json').read_text())['running'])
+
     def test_mail_topology_update_and_return(self):
         def running():
             return set(json.loads((self.home / 'docker.json').read_text())['running'])

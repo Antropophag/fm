@@ -35,7 +35,7 @@ deploy_fm2_production:
     - make public-check || exit 1
     - make status || exit 1
 
-enable_fm2_otiz_display:
+enable_fm2_otiz_display: &protected_activation
   stage: deploy
   tags: [web-03]
   needs: [deploy_fm2_production]
@@ -57,6 +57,35 @@ enable_fm2_otiz_display:
     - test -z "$checkout_status"
     - make status
     - EXPECTED_SOURCE="$CI_COMMIT_SHA" bash deploy/production/manage enable-otiz-display --env-file .env
+    - make public-check
+    - make status
+
+enable_fm2_mail_worker:
+  <<: *protected_activation
+  script:
+    - cd /opt/fm2
+    - test "${CI_DEBUG_TRACE:-false}" = false
+    - test "$(git branch --show-current)" = main
+    - test "$(git rev-parse HEAD)" = "$CI_COMMIT_SHA"
+    - test "$(git ls-remote "$(git config branch.main.remote)" refs/heads/main | cut -f1)" = "$CI_COMMIT_SHA"
+    - checkout_status=$(git status --porcelain --untracked-files=all)
+    - test -z "$checkout_status"
+    - make status
+    - EXPECTED_SOURCE="$CI_COMMIT_SHA" bash deploy/production/manage enable-mail-worker --env-file .env
+    - make public-check
+    - make status
+
+disable_fm2_mail_worker:
+  <<: *protected_activation
+  script:
+    - cd /opt/fm2
+    - test "${CI_DEBUG_TRACE:-false}" = false
+    - test "$(git branch --show-current)" = main
+    - test "$(git rev-parse HEAD)" = "$CI_COMMIT_SHA"
+    - test "$(git ls-remote "$(git config branch.main.remote)" refs/heads/main | cut -f1)" = "$CI_COMMIT_SHA"
+    - checkout_status=$(git status --porcelain --untracked-files=all)
+    - test -z "$checkout_status"
+    - EXPECTED_SOURCE="$CI_COMMIT_SHA" bash deploy/production/manage disable-mail-worker --env-file .env
     - make public-check
     - make status
 
