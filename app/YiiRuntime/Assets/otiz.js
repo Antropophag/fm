@@ -69,7 +69,7 @@ import {DatePickerController,enhancePopovers} from '/pilot/assets/shlz-behaviors
   const reversalDialog=document.querySelector('[data-v2-reversal-dialog]');document.querySelector('[data-v2-reversal-open]')?.addEventListener('click',()=>{reversalDialog?.showModal();reversalDialog?.querySelector('[name="reason"]')?.focus();});document.querySelector('[data-v2-reversal-cancel]')?.addEventListener('click',()=>reversalDialog?.close());
 
   const openers=new Map();
-  const close=dialog=>{if(!dialog.open)return;dialog.close();openers.get(dialog)?.focus();};
+  const close=dialog=>{if(dialog?.open)dialog.close();};
   document.addEventListener('click',event=>{
     const trigger=event.target.closest('[data-shlz-drawer-trigger]');
     if(trigger){const dialog=document.getElementById(trigger.dataset.shlzDrawerTrigger);if(dialog?.matches('dialog[data-shlz-drawer]')){openers.set(dialog,trigger);dialog.showModal();dialog.querySelector('.shlz-drawer__body')?.focus();}return;}
@@ -77,7 +77,11 @@ import {DatePickerController,enhancePopovers} from '/pilot/assets/shlz-behaviors
   });
   document.querySelectorAll('dialog[data-shlz-drawer][data-shlz-drawer-backdrop-close]').forEach(dialog=>{
     dialog.addEventListener('click',event=>{if(event.target===dialog)close(dialog);});
-    dialog.addEventListener('close',()=>openers.get(dialog)?.focus());
+    dialog.addEventListener('close', () => {
+      if (dialog.open) return;
+      openers.get(dialog)?.focus();
+      openers.delete(dialog);
+    });
   });
 
   const dateHost=document.querySelector('#otiz-report-date');
@@ -135,7 +139,17 @@ import {DatePickerController,enhancePopovers} from '/pilot/assets/shlz-behaviors
   const confirmed=new URL(location.href).searchParams;const confirmedType=confirmed.has('closed')?'closure':(confirmed.has('paid')?'payment':(confirmed.get('error')==='closure'?'closure':(confirmed.get('error')==='payment'?'payment':document.querySelector('[data-otiz-confirmed-outcome]')?.dataset.otizConfirmedOutcome)));
   if(pending&&((confirmedRecovery&&pending.type==='closure')||confirmedType===pending.type)){try{sessionStorage.removeItem(pendingKey);}catch{}pending=null;}
   if(pending&&pending.path===location.pathname){let form=null;if(pending.type==='closure')form=[...document.querySelectorAll('form[action$="/closures"]')].find(candidate=>candidate.elements.objectId?.value===pending.objectId);if(pending.type==='payment')form=document.querySelector('form[action$="/payments/complete"]');if(form){for(const name of['operationId','discipline','basis','artifact'])if(typeof pending[name]==='string'&&form.elements[name])form.elements[name].value=pending[name];const notice=document.createElement('p');notice.dataset.otizUnknownOutcome='';notice.dataset.operationId=pending.operationId;notice.setAttribute('role','alert');notice.textContent='Результат отправки неизвестен. Проверьте историю перед повтором действия.';form.prepend(notice);const drawer=form.closest('dialog[data-shlz-drawer]');if(drawer&&!drawer.open)drawer.showModal();}}
-  if(confirmedRecovery){const target=document.querySelector('[data-otiz-form-error][role="alert"], [aria-invalid="true"]');target?.focus();}
+  if (confirmedRecovery?.matches('dialog[data-otiz-drawer]')) {
+    const trigger = document.querySelector(`[data-shlz-drawer-trigger="${CSS.escape(confirmedRecovery.id)}"]`);
+    if (trigger) openers.set(confirmedRecovery, trigger);
+    if (!confirmedRecovery.matches(':modal')) {
+      confirmedRecovery.removeAttribute('open');
+      confirmedRecovery.showModal();
+    }
+    const target = confirmedRecovery.querySelector('[data-otiz-form-error][role="alert"], [aria-invalid="true"]')
+      ?? confirmedRecovery.querySelector('.shlz-drawer__body');
+    target?.focus();
+  }
   document.querySelectorAll('[data-financial-form]').forEach(form=>form.addEventListener('submit',event=>{if(form.dataset.inFlight==='1'){event.preventDefault();return;}form.dataset.inFlight='1';form.querySelectorAll('button[type="submit"],input[type="submit"]').forEach(control=>control.disabled=true);try{if(form.matches('form[action$="/closures"]'))sessionStorage.setItem(pendingKey,JSON.stringify({type:'closure',path:location.pathname,objectId:form.elements.objectId.value,operationId:form.elements.operationId.value,discipline:form.elements.discipline.value,basis:form.elements.basis.value,artifact:form.elements.artifact.value}));if(form.matches('form[action$="/payments/complete"]'))sessionStorage.setItem(pendingKey,JSON.stringify({type:'payment',path:location.pathname,operationId:form.elements.operationId.value}));}catch{}}));
   addEventListener('pageshow',()=>document.querySelectorAll('[data-financial-form]').forEach(form=>{delete form.dataset.inFlight;form.querySelectorAll('button[type="submit"],input[type="submit"]').forEach(control=>control.disabled=false);}));
 })();
