@@ -1,3 +1,4 @@
+import {checkOrderLayout} from '../Support/order_document_layout.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
@@ -22,6 +23,7 @@ try {
   assert.equal(await initialDetails.evaluate(node=>node.open),true,'user opens correction form');
   await form.locator('textarea[name="reason"]').fill('Черновик после неизвестного результата');
   await form.locator('input[name="declarationDetails"]').fill('Д-BROWSER-RECOVERY');
+  await checkOrderLayout(page, form, ['.shlz-date-field__control', '.shlz-field__control:has([name=declarationDetails])', '.shlz-field__control:has(textarea[name=reason])']);
   const dateRoot=form.locator('.shlz-date-picker');
   await dateRoot.locator('.shlz-date-field__input').fill('04.09.2026');await dateRoot.locator('.shlz-date-field__input').press('Tab');
   assert.equal(await dateRoot.locator('input[type="hidden"][name="declarationDate"]').inputValue(),'2026-09-04','initial public picker owns ISO value');
