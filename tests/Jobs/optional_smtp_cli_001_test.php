@@ -78,5 +78,26 @@ try{
     assertSameValue($intentBefore,$outbox->read($created['intentId']),'scheduling is not delivery');
     assertSameValue($historyBefore,$history(),'re-enable preserves historical mail jobs/events exactly');
     assertSameValue(0,(int)$db->query("SELECT COUNT(*) FROM {$prefix}fm2_outbox_attempt_events")->fetch_column(),'scheduler never attempts mail');
+    // Process health checks liveness, not the physical schema of unrelated queue tables.
+    $probe = ['FMONITOR_PROCESS_TABLE_PREFIX'=>'probe_'] + $env;
+    JobsSchemaMigration::apply($db, 'probe_');
+    $signals = new MariaDbWorkerHeartbeat($db, 'probe_');
+    $now = $db->query("SELECT DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%s.%fZ')")->fetch_column();
+    $signals->observe('worker:optional-smtp', $now);
+    [$exit,$body,$err] = osmtpCli(['process-health'], $probe);
+    assertSameValue([70,false,['stale_scheduler'],''], [$exit,$body['ok'],$body['reasons'],$err], 'missing scheduler');
+    $signals->observe('scheduler:optional-smtp', '2000-01-01T00:00:00.000000Z');
+    [$exit,$body,$err] = osmtpCli(['process-health'], $probe);
+    assertSameValue([70,false,['stale_scheduler'],''], [$exit,$body['ok'],$body['reasons'],$err], 'expired scheduler');
+    $signals->observe('scheduler:optional-smtp', $now);
+    $db->query('ALTER TABLE probe_fm2_jobs ADD COLUMN unexpected INT NULL');
+    [$exit,$body,$err] = osmtpCli(['process-health'], $probe);
+    assertSameValue([0,true,[],''], [$exit,$body['ok'],$body['reasons']??null,$err], 'fresh processes need no queue schema scan');
+    foreach (['health','scheduler','worker'] as $mode) {
+        assertSameValue([70,['ok'=>false,'error'=>'JOBS_UNAVAILABLE'],''], osmtpCli([$mode], $probe), $mode.' rejects schema drift');
+    }
+    $db->query('DROP TABLE probe_fm2_worker_heartbeats');
+    assertSameValue([70,['ok'=>false,'error'=>'JOBS_UNAVAILABLE'],''], osmtpCli(['process-health'], $probe), 'missing heartbeat table');
+    assertSameValue([70,['ok'=>false,'error'=>'JOBS_UNAVAILABLE'],''], osmtpCli(['process-health'], ['FMONITOR_DB_NAME'=>$name.'_missing'] + $probe), 'unavailable database');
     echo "PASS OPTIONAL-SMTP-001 real health/scheduler and pending history\n";
 }finally{$db->close();$admin->query("DROP DATABASE IF EXISTS `$name`");$admin->close();}
