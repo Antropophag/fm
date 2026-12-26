@@ -35,7 +35,7 @@ nightly_verify(){
 }
 
 nightly_backup(){
-  lock; prereq; installed; installed_image; verify_receipt_images
+  lock 20; prereq; installed; installed_image; verify_receipt_images
   [[ -z $ARG_PATH ]] || fail BACKUP
   if [[ $HYBRID == true ]]; then hybrid_check_active; fi
   local started name dir record context digest
@@ -55,4 +55,5 @@ nightly_backup(){
   fi
   mv "$record" "$HD/nightly"
   note 'Nightly backup verified; maximum age 86400 seconds.'
+  rotate_after_success "$dir"
 }

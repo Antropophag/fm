@@ -198,6 +198,7 @@ update_locked(){
   fi
   # External source outages must not leave an otherwise healthy update stopped.
   qualify_integrations || note 'Integration verification failed; updated application remains running.' >&2
+  rotate_after_success "$backup_path"
 }
 
 resume_update_cmd(){

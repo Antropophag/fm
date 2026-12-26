@@ -23,8 +23,13 @@ image(){ IMAGE_ID=new; }; docker(){ echo old; }
 backup_core(){ echo backup; [[ $result == ok ]]; }
 receipt(){ echo "$1"; }; provision(){ echo migrate; }; start_services(){ echo ready; }
 qualify_integrations(){ :; }
+rotate_after_success(){ echo rotate; }
 '''
-assert shell(fixture + 'result=ok; update_cmd') == ['backup','updating','migrate','ready','installed']
+assert shell(fixture + 'result=ok; update_cmd') == ['backup','updating','migrate','ready','installed','rotate']
+assert shell(fixture + '''
+stop_all_writers(){ :; }; note(){ :; }; provision(){ return 1; }
+result=ok; if update_cmd; then exit 1; fi
+''') == ['backup','updating','failed']
 assert shell(fixture + 'result=error; if update_cmd; then exit 1; fi') == ['backup']
 assert shell(fixture + '''
 echo state=installed > "$1/installed"; installed_image(){ echo verified; }; resume_update_cmd
