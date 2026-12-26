@@ -1,0 +1,22 @@
+x-runtime: &runtime
+  image: ${BENCH_PHP_IMAGE:-fm-jobs-bench-php:local}
+  build: .
+  working_dir: /bench
+  entrypoint: ["sleep", "infinity"]
+  healthcheck: {disable: true}
+  volumes:
+    - ../../../app:/bench/app:ro
+    - .:/bench/tools/benchmarks/jobs:ro
+services:
+  scheduler: *runtime
+  worker: *runtime
+  db:
+    image: mariadb:11.4.7-noble
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: '1'
+      MARIADB_DATABASE: bench
+      MARIADB_USER: bench
+      MARIADB_PASSWORD: synthetic
+    tmpfs: [/var/lib/mysql]
+networks:
+  default: {internal: true}
