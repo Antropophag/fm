@@ -56,13 +56,13 @@ export async function verifyReferenceTable(page, config) {
     await personal.click();
     const form=page.locator('dialog[open] form[data-recovery-deduction]');
     assert.equal(await form.locator('[name="objectId"]').inputValue(),'4512');
-    assert.equal(await form.locator('[name="employeeId"]').inputValue(),'A','row action preselects person');
+    assert.deepEqual(await form.evaluate(el=>new FormData(el).getAll('employeeId')),['A'],'row action submits only the selected person');
     await page.keyboard.press('Escape');
     await page.screenshot({path:config.artifacts+`/reference-${axis}-expanded.png`,fullPage:true});
   }
   await openCommonDeduction(page,'4512');
   const form=page.locator('dialog[open] form[data-recovery-deduction]');
-  assert.equal(await form.locator('[name="employeeId"]').inputValue(),'','common action clears previous personal scope');
+  assert.deepEqual(await form.evaluate(el=>new FormData(el).getAll('employeeId')),[''],'common action clears previous personal scope');
   await page.keyboard.press('Escape');
   const column=await page.locator('[data-grouping="objects"] [data-v2-deduction-open][data-object-id="4512"][data-employee-id=""]').evaluate(el=>el.closest('td').cellIndex);
   assert.equal(column,3,'common deduction belongs in reduction column');

@@ -56,9 +56,9 @@ const layoutEvidence=async page=>page.evaluate(()=>{
   assert.equal(await form.getByRole('button',{name:'Показать изменения',exact:true}).isDisabled(),true,'preview cannot submit a pending house search');
   releaseHouses();
   await page.waitForFunction(button=>!button.disabled,await searchButton.elementHandle());
-  const house=form.getByLabel('Дом ФИАС',{exact:true});
-  if(await house.evaluate(n=>n.tagName==='SELECT'))await house.selectOption('house-1');
-  else{await house.click();await page.getByRole('option',{name:/Тестовая/}).first().click();}
+  const house=form.getByRole('combobox',{name:/Дом ФИАС/});
+  assert.equal(await form.locator('select:visible').count(),0,'no native house or entrance picker');
+  await house.click();await page.getByRole('option',{name:/Тестовая/}).first().click();
   await form.getByLabel('Номер подъезда или лифта',{exact:true}).fill('1а');
   await form.getByLabel('Причина',{exact:true}).fill('Проверено в браузере');
   await form.getByRole('button',{name:'Показать изменения',exact:true}).click();

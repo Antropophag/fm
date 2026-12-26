@@ -8,6 +8,16 @@ try{
  const registerUrl=input.url+'/pilot/completion-register?mode=pto_without_declaration&q=TEST&page=1';await page.goto(registerUrl);
  check(await page.getByRole('heading',{name:'ПТО и декларации'}).isVisible(),'register heading');
  check(await page.locator('.shlz-table-wrap').evaluate(e=>getComputedStyle(e).overflowX==='auto'||e.scrollWidth<=e.clientWidth),'desktop table contained');
+ for(const selector of ['input[name=q]','.shlz-date-field__input','.shlz-select__trigger']){
+  const field=page.locator('.fm2-user-toolbar '+selector).first();
+  await field.focus();
+  check(await field.evaluate(el=>{
+   const shell=el.closest('.shlz-field__control,.shlz-date-field__control');
+   const style=getComputedStyle(shell);
+   return style.outlineWidth==='2px'&&style.boxShadow==='none'&&
+    (el===shell||getComputedStyle(el).outlineWidth==='0px');
+  }),`single focus outline on ${selector}`);
+ }
  const searchBox=await page.locator('input[name=q]').elementHandle();
  for(const q of ['NO-MATCH-999999','TEST']){
   await searchBox.fill(q);
@@ -17,6 +27,7 @@ try{
   check(new URL(page.url()).searchParams.get('mode')==='pto_without_declaration','mode preserved');
   check(await page.locator('.shlz-table__empty').count()===(q==='TEST'?0:1),'empty state follows filter');
  }
+ check(await page.locator('[data-object-id="4512"] td').first().evaluate(cell=>cell.querySelector('small').getBoundingClientRect().top>=cell.querySelector('strong').getBoundingClientRect().bottom),'address below registration number');
  const target=page.locator('a[href="/pilot/objects/4512#completion"]');check(await target.isVisible(),'direct completion link');await target.click();await page.waitForURL('**/pilot/objects/4512#completion');
  check(await page.locator('#completion').isVisible(),'completion target visible');
  const form=page.locator('[data-completion-form="record_declaration"]');check(await form.isVisible(),'existing declaration form');
