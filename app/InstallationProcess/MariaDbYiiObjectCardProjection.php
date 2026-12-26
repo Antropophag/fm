@@ -157,7 +157,14 @@ final readonly class MariaDbYiiObjectCardProjection
     {
         $orderId = (int) $row['assignment_order_id'];
         $revision = (string) ($row['current_revision_id'] ?? $row['original_revision_id']);
-        $meta = $this->one("SELECT v.byte_size,v.revision_number,v.document_date,v.uploaded_at_utc FROM `{$this->prefix}fm2_assignment_order_original_roots` r JOIN `{$this->prefix}fm2_assignment_order_original_revisions` v ON v.root_original_id=r.root_original_id AND v.revision_id=:revision WHERE r.installation_case_id=:case AND r.assignment_order_id=:order AND r.composition_identity=:identity AND r.composition_sha256=:hash LIMIT 2", [':revision' => $revision, ':case' => (int) $row['installation_case_id'], ':order' => $orderId, ':identity' => (string) $row['composition_identity'], ':hash' => (string) $row['composition_sha256']]);
+        $restored = \FMonitor2\AssignmentOrderOriginal\MariaDbRestoredOrderNumber::expression($this->prefix, 'v');
+        $meta = $this->one("SELECT v.byte_size,v.revision_number,v.document_date,v.uploaded_at_utc,
+            COALESCE(s.external_document_number,{$restored}) external_document_number
+            FROM `{$this->prefix}fm2_assignment_order_original_roots` r
+            JOIN `{$this->prefix}fm2_assignment_order_original_revisions` v ON v.root_original_id=r.root_original_id AND v.revision_id=:revision
+            LEFT JOIN `{$this->prefix}fm2_assignment_order_original_starts` s ON s.request_id=v.request_id
+                AND s.installation_case_id=r.installation_case_id AND s.assignment_order_id=r.assignment_order_id
+            WHERE r.installation_case_id=:case AND r.assignment_order_id=:order AND r.composition_identity=:identity AND r.composition_sha256=:hash LIMIT 2", [':revision' => $revision, ':case' => (int) $row['installation_case_id'], ':order' => $orderId, ':identity' => (string) $row['composition_identity'], ':hash' => (string) $row['composition_sha256']]);
         if ($meta === null) {
             throw new \RuntimeException('Original revision unavailable.');
         }
@@ -165,7 +172,7 @@ final readonly class MariaDbYiiObjectCardProjection
             throw new \RuntimeException('Malformed applied original linkage.');
         }
         $artifact = ['type' => 'signed_original', 'filename' => 'Подписанный оригинал.pdf', 'mediaType' => 'application/pdf', 'size' => (int) $meta['byte_size'], 'revisionNumber' => (int) $meta['revision_number'], 'uploadedAt' => $this->utc($meta['uploaded_at_utc']), 'href' => "/pilot/objects/{$objectId}/assignment-orders/{$orderId}/originals/{$revision}/download"];
-        return ['version' => (int) ($row['order_version'] ?? 0), 'status' => $status, 'orderDate' => (string) $row['document_date'], 'preparedAt' => $prepared, 'registrationNumber' => null, 'artifacts' => [$artifact], 'organizationType' => count($installers) === 1 ? 'individual' : 'brigade', 'engineer' => $engineer, 'installers' => $installers];
+        return ['version' => (int) ($row['order_version'] ?? 0), 'status' => $status, 'orderDate' => (string) $row['document_date'], 'preparedAt' => $prepared, 'registrationNumber' => null, 'externalDocumentNumber' => $meta['external_document_number'], 'artifacts' => [$artifact], 'organizationType' => count($installers) === 1 ? 'individual' : 'brigade', 'engineer' => $engineer, 'installers' => $installers];
     }
 
     private function events(int $caseId,int$objectId,?string$cursor): array

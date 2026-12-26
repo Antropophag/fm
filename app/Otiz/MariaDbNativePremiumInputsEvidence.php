@@ -50,10 +50,13 @@ trait MariaDbNativePremiumInputsEvidence
                 $this->issue($issues, 'COMPOSITION_EVIDENCE_INVALID');
                 return [null, []];
             }
+            // Do not change the stored composition proof or its source hash.
+            $number = $start['external_document_number'] ?? $r['restored_number'] ?? null;
+            unset($r['restored_number']);
             $current ??= [$r, $start, $effectiveDate];
             $assignment = [
                 'applicationId' => (int) $r['application_id'],
-                'number' => $start['external_document_number'] ?? null,
+                'number' => $number,
                 'date' => $r['document_date'],
                 'form' => count($s['selectedInstallers']) === 1 ? 'individual' : 'brigade',
             ];
