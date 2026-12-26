@@ -14,5 +14,43 @@ try{assertSameValue(true,JobsSchemaMigration::apply($db,$p)['applied'],'canonica
     $retryCommand=array_replace($a,['payload'=>['value'=>'retry'],'availableAtUtc'=>$now,'idempotencyKey'=>'33333333-3333-4333-8333-333333333333']);$retryJob=$queue->enqueue($retryCommand);$tokens[] = str_repeat('d',64);$retryLease=$queue->claim(['workerId'=>'worker-r','batch'=>1])[0];$retryTimes=[];foreach([1,2,3,4,5]as$attempt){$result=$queue->fail(['jobId'=>$retryJob['jobId'],'leaseToken'=>$retryLease['leaseToken'],'failureCode'=>'TEST_RETRY','retryable'=>true]);$retryTimes[]=$result['availableAtUtc']??$result['status'];if($attempt<5){$now=$result['availableAtUtc'];$tokens[] = str_repeat((string)($attempt+3),64);$retryLease=$queue->claim(['workerId'=>'worker-r','batch'=>1])[0];}}
     assertSameValue(['2026-09-09T07:07:00.000001Z','2026-09-09T07:12:00.000001Z','2026-09-09T07:27:00.000001Z','2026-09-09T08:27:00.000001Z','dead'],$retryTimes,'exact retry delays and fifth dead');
     $expiryCommand=array_replace($a,['payload'=>['value'=>'expiry-five'],'availableAtUtc'=>$now,'idempotencyKey'=>'44444444-4444-4444-8444-444444444444']);$expiryJob=$queue->enqueue($expiryCommand);$expiryTokens=[str_repeat('8',64),str_repeat('9',64),str_repeat('a',64),str_repeat('b',64),str_repeat('c',64)];$tokens=array_merge($tokens,$expiryTokens);$expiryLease=$queue->claim(['workerId'=>'worker-expiry','batch'=>1])[0];$observedTokens=[$expiryLease['leaseToken']];foreach([60,300,900,3600]as$delay){$failed=$queue->fail(['jobId'=>$expiryJob['jobId'],'leaseToken'=>$expiryLease['leaseToken'],'failureCode'=>'TEST_RETRY','retryable'=>true]);$now=$failed['availableAtUtc'];$oldToken=$expiryLease['leaseToken'];$expiryLease=$queue->claim(['workerId'=>'worker-expiry','batch'=>1])[0];$observedTokens[]=$expiryLease['leaseToken'];$stateBefore=$db->query("SELECT status,attempt,lease_token FROM `{$p}fm2_jobs` WHERE job_id=".(int)$expiryJob['jobId'])->fetch_assoc();assertSameValue('stale_lease',$queue->complete(['jobId'=>$expiryJob['jobId'],'leaseToken'=>$oldToken,'result'=>['ok'=>true]])['status'],'earlier expiry token rejected after reclaim');assertSameValue($stateBefore,$db->query("SELECT status,attempt,lease_token FROM `{$p}fm2_jobs` WHERE job_id=".(int)$expiryJob['jobId'])->fetch_assoc(),'stale expiry token zero mutation');}assertSameValue($expiryTokens,$observedTokens,'every expiry attempt receives a distinct exact token');assertSameValue(5,(int)$expiryLease['attempt'],'expiry fixture reaches fifth lease');$now=(new DateTimeImmutable($expiryLease['leaseExpiresAtUtc']))->modify('+1 microsecond')->format('Y-m-d\TH:i:s.u\Z');assertSameValue([], $queue->claim(['workerId'=>'worker-six','batch'=>1]),'expired fifth lease never creates attempt six');assertSameValue('dead',$db->query("SELECT status FROM `{$p}fm2_jobs` WHERE job_id=".(int)$expiryJob['jobId'])->fetch_column(),'expired fifth lease becomes dead');$terminal=array_column($db->query("SELECT event_type FROM `{$p}fm2_job_events` WHERE job_id=".(int)$expiryJob['jobId']." ORDER BY event_id DESC LIMIT 2")->fetch_all(MYSQLI_ASSOC),'event_type');assertSameValue(['dead','expired'],$terminal,'expired fifth lease appends exact terminal history');
+    // A worker role partitions claims, not enqueue or settlement. Exercise both sides of the lease predicate.
+    $types = ['erp.factory-number.reconcile', 'outbox.dispatch', 'weekly-fkr-report.generate', 'test.future'];
+    $all = new MariaDbJobQueue($db, $p, $clock, registry: array_fill_keys($types, [1]));
+    $enqueue = static function (string $type, int $id) use ($all, $a, &$now): int {
+        return $all->enqueue(array_replace($a, [
+            'jobType'=>$type, 'availableAtUtc'=>$now,
+            'idempotencyKey'=>sprintf('11111111-2222-4333-8444-%012d', $id),
+        ]))['jobId'];
+    };
+    foreach ($types as $i=>$type) $enqueue($type, $i);
+    $mail = new MariaDbJobQueue($db, $p, $clock, claimRole: 'mail');
+    $other = new MariaDbJobQueue($db, $p, $clock, claimRole: 'non-mail');
+    $mailClaim = ['workerId'=>'mail-worker','batch'=>1];
+    $otherClaim = ['workerId'=>'other-worker','batch'=>50];
+    $letters = $mail->claim($mailClaim);
+    assertSameValue(['outbox.dispatch'], array_column($letters, 'jobType'), 'mail filters before limit despite earlier ERP');
+    $rest = $other->claim($otherClaim);
+    assertSameValue([$types[0], $types[2], $types[3]], array_column($rest, 'jobType'), 'all other types remain eligible in queue order');
+    $letter = $letters[0];
+    $retry = $mail->fail(['jobId'=>$letter['jobId'], 'leaseToken'=>$letter['leaseToken'], 'failureCode'=>'TEST_RETRY', 'retryable'=>true]);
+    assertSameValue([], $mail->claim($mailClaim), 'retry delay still applies');
+    $now = $retry['availableAtUtc'];
+    assertSameValue([], $other->claim($otherClaim), 'non-mail cannot claim ready mail retry');
+    $secondMail = $mail->claim($mailClaim)[0];
+    assertSameValue([$letter['jobId'], 2], [$secondMail['jobId'], $secondMail['attempt']], 'mail retry stays in role');
+    $now = $rest[0]['leaseExpiresAtUtc'];
+    assertSameValue([], $mail->claim($mailClaim), 'mail cannot reclaim expired non-mail');
+    assertSameValue(array_column($rest, 'jobId'), array_column($other->claim($otherClaim), 'jobId'), 'non-mail recovers its own leases');
+    $now = $secondMail['leaseExpiresAtUtc'];
+    assertSameValue([], $other->claim($otherClaim), 'non-mail cannot reclaim expired mail');
+    assertSameValue($letter['jobId'], $mail->claim($mailClaim)[0]['jobId'], 'mail recovers its own lease');
+    $fallback = [$enqueue('outbox.dispatch', 4), $enqueue('test.future', 5)];
+    assertSameValue($fallback, array_column($all->claim(['workerId'=>'single','batch'=>2]), 'jobId'), 'default worker drains both roles');
+    try {
+        new MariaDbJobQueue($db, $p, $clock, claimRole: 'unknown');
+        throw new TestFailure('unknown role must not fall back to all jobs');
+    } catch (InvalidArgumentException) {}
+
     $events=$db->query("SELECT event_type FROM `{$p}fm2_job_events` WHERE job_id=".(int)$first['jobId']." ORDER BY event_id")->fetch_all(MYSQLI_ASSOC);assertSameValue(true,count($events)>=7,'append-only lifecycle history retained');echo"PASS: DURABLE-BACKGROUND-JOBS-001 durable queue lifecycle\n";
 }finally{$db->close();$admin->query("DROP DATABASE IF EXISTS `{$name}`");$admin->close();}

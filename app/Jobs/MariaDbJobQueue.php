@@ -7,8 +7,17 @@ final class MariaDbJobQueue implements JobQueue
 {
     private MariaDbJobsSession $sql;
     private \Closure $token;
-    public function __construct(\mysqli $db,string $prefix,?callable $clock=null,?callable $token=null,private array $registry=[])
+    private readonly string $claimFilter;
+
+    public function __construct(\mysqli $db,string $prefix,?callable $clock=null,?callable $token=null,private array $registry=[],string $claimRole='all')
     {
+        // Partition by dispatch, not by the jobs that produce mail. New types stay with non-mail workers.
+        $this->claimFilter = match ($claimRole) {
+            'all' => '',
+            'mail' => " AND job_type = 'outbox.dispatch'",
+            'non-mail' => " AND job_type <> 'outbox.dispatch'",
+            default => throw new \InvalidArgumentException('Unknown queue claim role.'),
+        };
         $this->sql=new MariaDbJobsSession($db,$prefix,$clock);
         $this->token=$token===null?static fn(): string=>bin2hex(random_bytes(32)):\Closure::fromCallable($token);
     }
@@ -24,7 +33,12 @@ final class MariaDbJobQueue implements JobQueue
         $batch=JobValues::number($command['batch'],1,50);
         return $this->sql->transaction(function()use($worker,$batch): array{
             $s=$this->sql;$now=$s->now();$out=[];
-            $rows=$s->rows('SELECT * FROM '.$s->table('fm2_jobs')." WHERE (status='ready' AND available_at_utc<=?) OR (status='leased' AND lease_expires_at_utc<=?) ORDER BY available_at_utc,job_id LIMIT ".$batch.' FOR UPDATE',[$now,$now]);
+            $rows = $s->rows(
+                'SELECT * FROM '.$s->table('fm2_jobs').
+                " WHERE ((status='ready' AND available_at_utc<=?) OR (status='leased' AND lease_expires_at_utc<=?))".
+                $this->claimFilter.' ORDER BY available_at_utc,job_id LIMIT '.$batch.' FOR UPDATE',
+                [$now, $now],
+            );
             foreach($rows as $job){
                 if($job['status']==='leased'){
                     $s->event($job,'expired',$now);
