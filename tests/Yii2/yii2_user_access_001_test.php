@@ -7,7 +7,25 @@ try {
 $f->start();$admin=[];$recipient=[];assertSameValue(303,$f->login($admin)['status'],'admin login');
 $owner=$pf->owner();$created=$owner->provision(9101,'new.person@shlz.ru','New Person');assertSameValue('created',$created['status'],'provision');$id=$created['userId'];
 assertSameValue('activated',$owner->setInitialPassword('new.person@shlz.ru',PasswordAccessFixture::PASSWORD,PasswordAccessFixture::PASSWORD)['status'],'initial password');
+$f->db->query("INSERT INTO {$f->p}fm2_password_events(user_id,action,occurred_at_utc) VALUES
+    (9401,'login_succeeded','2026-09-10 22:35:12.000001'),
+    (9401,'login_succeeded','2026-09-09 07:10:00'),
+    (9401,'password_reset','2026-09-15 10:30:00')");
+$loginLabel=static function(int $userId)use($f,&$admin):string{
+    $response=$f->page($admin);
+    assertSameValue(200,$response['status'],'admin directory response');
+    $document=new DOMDocument();
+    $document->loadHTML($response['body'],LIBXML_NOERROR|LIBXML_NOWARNING);
+    $xpath=new DOMXPath($document);
+    return $xpath->evaluate("normalize-space(//tr[@data-user-id='$userId']/td[@data-label='Статус']/small)");
+};
+assertSameValue('Последний вход: Нет данных',$loginLabel($id),'setting a password is not a login');
+assertSameValue('Последний вход: 11.09.2026 01:35 МСК',$loginLabel(9401),'latest successful login by user and time, not insertion order or reset');
 assertSameValue(303,$f->login($recipient,'new.person@shlz.ru',PasswordAccessFixture::PASSWORD)['status'],'recipient login');
+$loginUtc=$f->db->query("SELECT occurred_at_utc FROM {$f->p}fm2_password_events WHERE user_id=$id AND action='login_succeeded'")->fetch_column();
+assertSameValue(true,is_string($loginUtc),'successful password login recorded for the recipient');
+$loginMoscow=(new DateTimeImmutable($loginUtc,new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('Europe/Moscow'));
+assertSameValue('Последний вход: '.$loginMoscow->format('d.m.Y H:i').' МСК',$loginLabel($id),'recipient login shown to administrator');
 // Real forms have the same owner semantics as direct commands; events are literal independent oracles.
 assertSameValue(303,$f->post("/pilot/admin/users/$id/roles",['roleId'=>'9212','action'=>'attach'],$admin)['status'],'attach form');assertSameValue(303,$f->post("/pilot/admin/users/$id/roles/9212",['action'=>'detach'],$admin)['status'],'alternate detach route');$events=$f->db->query("SELECT action,actor_user_id FROM {$f->p}fm2_pilot_user_role_events WHERE user_id=$id ORDER BY id")->fetch_all(MYSQLI_ASSOC);assertSameValue(['role_attached','role_detached'],array_column($events,'action'),'append-only role history');assertSameValue([9101,9101],array_map('intval',array_column($events,'actor_user_id')),'role event actors');
 assertSameValue(303,$f->post("/pilot/admin/users/$id/status",['action'=>'block'],$admin)['status'],'block');assertSameValue(303,$f->page($recipient)['status'],'blocked old session invalid');assertSameValue(303,$f->post("/pilot/admin/users/$id/status",['action'=>'unblock'],$admin)['status'],'unblock');assertSameValue(3,(int)$f->user($id)['session_version'],'two invalidations');assertSameValue(303,$f->page($recipient)['status'],'old session not revived');$events=$f->db->query("SELECT action,actor_user_id FROM {$f->p}fm2_pilot_user_status_events WHERE user_id=$id ORDER BY id")->fetch_all(MYSQLI_ASSOC);assertSameValue(['user_blocked','user_unblocked'],array_column($events,'action'),'status history');

@@ -13,6 +13,7 @@ try {
     assertSameValue(303,$w->request('POST','/pilot/admin/users/create',['_csrf'=>$csrf,'email'=>'guest@shlz.ru','fullName'=>'Guest'],$guest)['status'],'anonymous cannot provision');
     assertSameValue($before,$f->snapshot(),'anonymous does not mutate');
     $regular=[];$regularForm=$w->request('GET','/pilot/login',[],$regular);$regularCsrf=$w->csrf($regularForm['body']);assertSameValue(303,$w->login($regular,'ordinary.person@shlz.ru')['status'],'regular login');
+    $before=$f->snapshot();
     assertSameValue(403,$w->request('POST','/pilot/admin/users/create',['_csrf'=>$regularCsrf,'email'=>'denied@shlz.ru','actorId'=>9101],$regular)['status'],'spoofed actor cannot provision');
     foreach(['GET','HEAD']as$method)assertSameValue(405,$w->request($method,'/pilot/admin/users/create',[],$admin)['status'],'create mutation method');
     assertSameValue(400,$w->request('POST','/pilot/admin/users/create',['_csrf'=>'wrong'],$admin)['status'],'create CSRF');
