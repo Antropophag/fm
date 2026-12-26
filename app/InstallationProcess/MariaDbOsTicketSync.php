@@ -14,6 +14,12 @@ abstract class MariaDbOsTicketSync
         if (!preg_match('/^[a-zA-Z0-9_]{0,25}$/D',$prefix)) throw new \InvalidArgumentException('INVALID_TABLE_PREFIX');
     }
 
+    public function canEnable():bool
+    {
+        $state=$this->db->query("SELECT through_at,failure FROM `{$this->prefix}fm2_osticket_sync` WHERE id=1")->fetch_assoc();
+        return !empty($state['through_at']) && $state['failure']!=='OSTICKET_AUTH_FAILED';
+    }
+
     public function run():array
     {
         return $this->exclusive(function():array {

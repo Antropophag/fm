@@ -25,7 +25,7 @@ class ProductionRunner(unittest.TestCase):
         path = ROOT / '.gitlab-ci.yml'
         self.assertTrue(path.is_file(), 'INTENDED_RED: corporate GitLab deployment job is missing')
         value = yaml.safe_load(path.read_text())
-        self.assertEqual({'stages', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid', 'enable_fm2_otiz_display', 'monitor_fm2_public', 'monitor_fm2_midpoint'}, set(value))
+        self.assertEqual({'stages', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid', 'enable_fm2_otiz_display', 'enable_fm2_osticket', 'monitor_fm2_public', 'monitor_fm2_midpoint'}, set(value))
         self.assertEqual(['deploy'], value['stages'])
         job = value['deploy_fm2_production']
         self.assertEqual('deploy', job['stage'])
@@ -86,7 +86,7 @@ class ProductionRunner(unittest.TestCase):
         docker(){ echo "$CI_COMMIT_SHA"; }
         bash(){ echo "$1"; }
         """
-        for name in ('enable_fm2_hybrid', 'enable_fm2_otiz_display'):
+        for name in ('enable_fm2_hybrid', 'enable_fm2_otiz_display', 'enable_fm2_osticket'):
             script = adapters + '\n'.join(config[name]['script'][1:])
             current, stale = 'a' * 40, 'b' * 40
             for checkout, remote in [(current, current), (stale, current), (current, stale)]:
@@ -97,6 +97,14 @@ class ProductionRunner(unittest.TestCase):
                                                      CHECKOUT=checkout, REMOTE=remote))
                     self.assertNotEqual(0, result.returncode)
                     self.assertEqual('', result.stdout)
+
+    def test_osticket_requires_manual_protected_deploy_without_inline_secrets(self):
+        config = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())
+        job = config['enable_fm2_osticket']
+        baseline = config['enable_fm2_otiz_display']
+        for field in ('stage','tags','needs','resource_group','interruptible','environment','rules'):
+            self.assertEqual(baseline[field], job[field])
+        self.assertEqual([line.replace('enable-otiz-display','enable-osticket') for line in baseline['script']], job['script'])
 
     def test_otiz_activation_is_manual_and_uses_the_installed_revision(self):
         config = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())

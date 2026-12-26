@@ -111,4 +111,34 @@ main enable-otiz-display --env-file .env
         again = activate()
         assert again.returncode == 0 and b'ALREADY_ENABLED' in again.stdout and live.read_bytes() == published
         assert not list(project.glob('.env.otiz.*')) and not list(state.glob('otiz-candidate.*'))
-print('PASS: production OTIZ display opt-in, legacy defaults, private shared volume and secret consumers')
+    # The second opt-in shares the installed receipt and recovery path with the display.
+    script = script.split('update_locked(){')[0] + '''
+dc(){
+  [[ $* == 'exec -T jobs-worker php bin/fmonitor2-osticket.php check-bootstrap' && ${BOOTSTRAP:-} == ready ]]
+}
+update_locked(){
+  [[ $FMONITOR_OSTICKET_ENABLED == 1 && $FMONITOR_OSTICKET_USERNAME == operator ]]
+  [[ $FMONITOR_OSTICKET_PASSWORD == "$EXPECTED_PASSWORD" ]]
+  if [[ ${SIMULATE_FAILURE:-} == before ]]; then return 75; fi
+  cp .env "$FMONITOR_DEPLOY_STATE_DIR/installed.env"
+  echo updated
+}
+main enable-osticket --env-file .env
+'''
+    password = 'fixture$notExpanded #=value!'
+    def enable_ticket(secret=password, bootstrap='ready', failure=''):
+        result = subprocess.run(['bash','-c',script,str(DEPLOY/'manage')],cwd=project,
+            env=dict(ENV,EXPECTED_SOURCE='a'*40,OSTICKET_LOGIN='operator',OSTICKET_SECRET=secret,
+                     EXPECTED_PASSWORD=password,BOOTSTRAP=bootstrap,SIMULATE_FAILURE=failure),capture_output=True,timeout=20)
+        assert password.encode() not in result.stdout + result.stderr
+        return result
+    for args in [{'secret':''},{'secret':'bad\nKEY=1'},{'bootstrap':'missing'},{'failure':'before'}]:
+        assert enable_ticket(**args).returncode != 0 and live.read_bytes() == published
+    assert enable_ticket().returncode == 0
+    assert live.stat().st_mode & 0o777 == 0o600 and live.read_bytes() == installed.read_bytes()
+    assert live.read_text().count('FMONITOR_OSTICKET_ENABLED=1') == 1
+    assert 'FMONITOR_OSTICKET_PASSWORD="'+password+'"' in live.read_text()
+    assert 'FMONITOR_OTIZ_DISPLAY_KEY='+key in live.read_text()
+    assert b'OSTICKET_ALREADY_ENABLED' in enable_ticket().stdout
+    assert not list(project.glob('.env.osticket.*')) and not list(state.glob('osticket-candidate.*'))
+print('PASS: production OTIZ display and osTicket opt-in, recovery and secret consumers')
