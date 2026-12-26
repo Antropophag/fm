@@ -1,4 +1,5 @@
 import {createRequire} from 'node:module';
+import {checkRegister} from '../Support/register_layout.mjs';
 const require=createRequire(import.meta.url);let raw='';for await(const part of process.stdin)raw+=part;
 const input=JSON.parse(raw),{chromium}=require(input.playwright),browser=await chromium.launch({headless:true});
 const check=(value,message)=>{if(!value)throw Error(message)};
@@ -7,6 +8,8 @@ try{
  const desktop=await context(1440),page=desktop.page;
  const registerUrl=input.url+'/pilot/completion-register?mode=pto_without_declaration&q=TEST&page=1';await page.goto(registerUrl);
  check(await page.getByRole('heading',{name:'ПТО и декларации'}).isVisible(),'register heading');
+ check(await page.locator('.fm2-result-count').innerText()==='1 объект','single object count');
+ await checkRegister(page, '.fm2-user-toolbar');
  check(await page.locator('.shlz-table-wrap').evaluate(e=>getComputedStyle(e).overflowX==='auto'||e.scrollWidth<=e.clientWidth),'desktop table contained');
  for(const selector of ['input[name=q]','.shlz-date-field__input','.shlz-select__trigger']){
   const field=page.locator('.fm2-user-toolbar '+selector).first();

@@ -25,7 +25,7 @@ if ($values['author'] !== '' && !isset($authors[$values['author']])) $authors[$v
 </div><span class="fm2-journal-readonly">Только просмотр</span></header>
 <form method="get" action="<?=Html::encode($path)?>" class="fm2-journal-filters<?=$objectId === null ? '' : ' fm2-journal-filters--history'?>" aria-label="Фильтры журнала">
 <?php if ($objectId === null): ?>
-<label class="shlz-field fm2-journal-search"><span class="shlz-field__label">Поиск объекта</span><input class="shlz-input" type="search" name="q" value="<?=Html::encode($values['q'])?>" placeholder="Адрес, ID, рег. или заводской номер" maxlength="200"></label>
+<label class="shlz-field fm2-journal-search"><span class="shlz-field__label">Поиск объекта</span><span class="shlz-field__control"><input class="shlz-input" type="search" name="q" value="<?=Html::encode($values['q'])?>" placeholder="Адрес, ID, рег. или заводской номер" maxlength="200"></span></label>
 <?php else: ?>
 <?=Html::hiddenInput('q', $values['q'])?><?=Html::hiddenInput('list_page', (string)$listPage)?><?=Html::hiddenInput('stale', $values['stale'])?>
 <?php endif ?>

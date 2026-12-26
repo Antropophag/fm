@@ -10,6 +10,14 @@ use yii\web\View;
 
 final class ViewSupport
 {
+    public static function objectCount(int $total): string
+    {
+        $unit = ($total % 100 >= 11 && $total % 100 <= 14) ? 'объектов' : match ($total % 10) {
+            1 => 'объект', 2, 3, 4 => 'объекта', default => 'объектов',
+        };
+        return $total . ' ' . $unit;
+    }
+
     public static function begin(View $view, string $title, object $identity, ?string $currentSection = null, string $shellVariant = '', ?string $csrfToken = null): void
     {
         PreopeningAssetBundle::register($view);
