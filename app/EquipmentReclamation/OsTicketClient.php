@@ -69,13 +69,15 @@ final class OsTicketClient
         }
         $next = $match[1];
         $seen = [];
+        $probe = null;
         $records = [];
         $utc = new DateTimeZone('UTC');
         $start = $from->setTimezone($utc)->format('Y-m-d H:i:s');
         $end = $until->setTimezone($utc)->format('Y-m-d H:i:s');
         for ($page = 1; $next !== null; $page++) {
             if ($page > 200) throw new DomainException('OSTICKET_INCOMPLETE');
-            $listing = OsTicketPage::listing(OsTicketPage::html($this->get($next)), $page, count($seen));
+            $listing = OsTicketPage::listing(OsTicketPage::html($this->get($next)), $page, count($seen), $probe);
+            $probe = $listing['probe'] ?? null;
             foreach ($listing['tickets'] as $id => $number) {
                 if (isset($seen[$id]) || count($seen) >= 5000) throw new DomainException('OSTICKET_INCOMPLETE');
                 $seen[$id] = true;

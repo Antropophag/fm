@@ -47,8 +47,8 @@ final class OsTicketPage
         return implode('&', $parts);
     }
 
-    /** @return array{tickets: array<int,string>, next: ?string} */
-    public static function listing(HTMLDocument $page, int $pageNumber, int $seen): array
+    /** @return array{tickets: array<int,string>, next: ?string, probe?: int} */
+    public static function listing(HTMLDocument $page, int $pageNumber, int $seen, ?int $probe = null): array
     {
         $tickets = [];
         foreach ($page->querySelectorAll('a.preview') as $link) {
@@ -75,6 +75,24 @@ final class OsTicketPage
             throw new DomainException(self::CHANGED);
         }
         [$first, $last, $total] = [(int)$range[1], (int)$range[2], (int)str_replace(',', '', $range[4])];
+        // osTicket may print the full page capacity and an estimated total even on empty pages.
+        // Only accept its known queue structure. A short page must be followed by an empty one.
+        if ($probe !== null || ($range[3] !== '' && $last !== $seen + count($tickets))) {
+            $table = $page->querySelector('table.list.queue.tickets');
+            $rows = $table?->querySelectorAll('tbody tr');
+            $capacity = $last - $first + 1;
+            if ($range[3] === '' || $capacity < 1 || $first !== ($probe ?? $seen + 1)
+                || $first !== 1 + ($pageNumber - 1) * $capacity || count($tickets) >= $capacity
+                || !$table?->querySelector('thead th') || !$table->querySelector('tfoot')
+                || !$table->querySelector('tbody') || $rows->length !== count($tickets)
+                || ($probe !== null && $tickets)) throw new DomainException('OSTICKET_INCOMPLETE');
+            foreach ($rows as $row) {
+                if ($row->querySelectorAll('a.preview')->length !== 1) throw new DomainException(self::CHANGED);
+            }
+            if (!$tickets) return ['tickets'=>[], 'next'=>null];
+            if ($next === null) throw new DomainException('OSTICKET_INCOMPLETE');
+            return ['tickets'=>$tickets, 'next'=>$next, 'probe'=>$last + 1];
+        }
         if (!$tickets) {
             if ($seen || $first || $last || $total || $higherPage || $range[3]) throw new DomainException(self::CHANGED);
         } elseif ($first !== $seen + 1 || $last !== $seen + count($tickets)
