@@ -24,7 +24,6 @@ const allRoutes = [
   ['installers', '/pilot/installers'],
   ['users', '/pilot/admin/users'],
   ['roles', '/pilot/admin/roles'],
-  ['feedback', '/pilot/feedback'],
   ['object-card', '/pilot/objects/39058'],
   ['checklist', '/pilot/objects/2232/checklist'],
   ['selection', '/pilot/objects/39058/assignment-order/selection'],

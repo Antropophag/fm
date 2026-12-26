@@ -98,6 +98,7 @@ try{
     ysfSafeFailure($writeFailure,$fixture,[...array_values($passwordCookies),$environment['FMONITOR_YII_COOKIE_VALIDATION_KEY'],$environment['FMONITOR_DB_PASSWORD']],'late session write failure');
     ysfAssertMarker($marker,'write');
     assertSameValue(2,$fixture->attemptCount(false),'INTENDED_RED: failed attempts survive late session write failure');
+    assertSameValue(0,$fixture->successfulLoginCount(),'late session write failure is not a successful login');
     ysfStop($server);@unlink($marker);
 
     $server=ysfStart($root,$environment,$port);$logoutCookies=[];

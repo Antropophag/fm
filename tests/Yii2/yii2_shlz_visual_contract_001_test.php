@@ -13,14 +13,13 @@ $check = static function (bool $condition, string $message) use (&$failures): vo
 $views = [
     '_otiz-nav.php', '_otiz-snapshot-list.php', 'activate.php', 'calendar.php',
     'checklist.php', 'completion.php', 'construction-control.php', 'dashboard.php',
-    'deadline-certificates.php', 'execution.php', 'feedback-admin.php',
-    'feedback-confirmation.php', 'feedback.php', 'installers.php', 'login.php',
+    'deadline-certificates.php', 'execution.php', 'installers.php', 'login.php',
     'object-card.php', 'objects.php', 'original-history.php', 'original.php',
     'otiz-snapshot.php', 'otiz.php', 'preopening-error.php', 'roles.php',
     'selection.php', 'users.php',
 ];
 
-$check(count($views) === 25, 'complete 25-view inventory');
+$check(count($views) === 22, 'complete 22-view inventory');
 foreach ($views as $view) $check(is_file($root . '/app/YiiRuntime/Views/' . $view), 'active view exists ' . $view);
 
 $css = (string) file_get_contents($root . '/app/YiiRuntime/Assets/pilot.css');

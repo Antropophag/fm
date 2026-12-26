@@ -26,7 +26,7 @@ ViewSupport::begin($this, 'Адресный перечень', $identity, 'addre
 <div class="fm2-address-register" data-register>
     <header class="fm2-register-header">
         <div class="fm2-register-title"><h1>Адресный перечень</h1><span class="fm2-register-count"><?=(int)$filters['total']?> объектов</span></div>
-        <div class="fm2-register-header-actions"><span class="fm2-register-notice" data-register-notice role="status"></span><a class="shlz-button shlz-button--sm shlz-button--icon" href="/pilot/feedback?from=%2Fpilot%2Faddress-register" aria-label="Обратная связь"><?=MainNavigation::icon('chat','shlz-button__icon')?></a></div>
+        <span class="fm2-register-notice" data-register-notice role="status"></span>
     </header>
     <div class="fm2-register-toolbar">
         <form method="get" action="/pilot/address-register" class="fm2-register-search">

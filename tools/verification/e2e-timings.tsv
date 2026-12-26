@@ -55,7 +55,6 @@ tests/Yii2/yii2_construction_control_mobile_list_browser_001_test.php	12.815
 tests/Yii2/yii2_construction_control_server_filtering_001_test.php	5.433
 tests/Yii2/yii2_control_search_focus_20261029_test.php	3.857
 tests/Yii2/yii2_documentary_browser_001_test.php	12.231
-tests/Yii2/yii2_feedback_browser_001_test.php	4.230
 tests/Yii2/yii2_inspection_browser_001_test.php	17.022
 tests/Yii2/yii2_inspection_planning_ui_255_browser_test.php	5.491
 tests/Yii2/yii2_installer_directory_browser_001_test.php	6.185

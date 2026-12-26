@@ -49,8 +49,9 @@ try {
     assertSameValue([200,$png],[$other['status'],$other['body']],'different read-only user sees exact bytes');
     $http->db->query("DELETE FROM {$http->p}fm2_pilot_role_permissions WHERE role_id=2 AND permission='checklist.read'");assertSameValue(200,$http->request('HEAD',$url,[],$fixture->cookies)['status'],'inspection.item.complete independently permits HEAD');
     $role=[];assertSameValue(303,$http->login($role,97)['status'],'role-access reader login');$http->db->query("DELETE FROM {$http->p}fm2_pilot_role_permissions WHERE role_id=7 AND permission='checklist.read'");assertSameValue(200,$http->request('HEAD',$url,[],$role)['status'],'role access independently permits HEAD without checklist.read or photo mutation permission');
-    $http->insert($http->p.'fm2_pilot_role_permissions',['role_id'=>2,'permission'=>'checklist.read']);$http->insert($http->p.'fm2_pilot_role_permissions',['role_id'=>7,'permission'=>'checklist.read']);$before=$http->facts();
+    $http->insert($http->p.'fm2_pilot_role_permissions',['role_id'=>2,'permission'=>'checklist.read']);$http->insert($http->p.'fm2_pilot_role_permissions',['role_id'=>7,'permission'=>'checklist.read']);
     $denied=[];assertSameValue(303,$http->login($denied,96)['status'],'denied user login');
+    $before=$http->facts();
     $forbidden=$http->request('GET',$url,[],$denied);
     assertSameValue([403,false,false],[$forbidden['status'],str_contains($forbidden['body'],'cross-device'),str_contains($forbidden['body'],'.bin')],'denial leaks no photo metadata');
     $guest=[];$guestResponse=$http->request('GET',$url,[],$guest);
@@ -58,7 +59,9 @@ try {
     assertSameValue(303,$http->request('HEAD',$url,[],$guest)['status'],'guest HEAD follows authentication flow');
     $http->db->query("UPDATE {$http->p}fm2_pilot_users SET status=0 WHERE user_id=95");
     try{assertSameValue(303,$http->request('GET',$url,[],$reader)['status'],'inactive GET reauthenticates');assertSameValue(303,$http->request('HEAD',$url,[],$reader)['status'],'inactive HEAD reauthenticates');}finally{$http->db->query("UPDATE {$http->p}fm2_pilot_users SET status=1 WHERE user_id=95");}
+    assertSameValue($before,$http->facts(),'denied photo reads preserve facts');
     $reader=[];assertSameValue(303,$http->login($reader,95)['status'],'reactivated reader obtains a fresh session');
+    $before=$http->facts();
     assertSameValue(403,$http->request('HEAD',$url,[],$denied)['status'],'denied HEAD parity');
     assertSameValue(404,$http->request('GET','/pilot/objects/4513/checklist/photos/'.$photo['id'],[],$fixture->cookies)['status'],'cross-object photo is not disclosed');
     assertSameValue(404,$http->request('GET','/pilot/objects/4512/checklist/photos/999999',[],$fixture->cookies)['status'],'unknown photo');

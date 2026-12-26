@@ -22,7 +22,6 @@ final class HelpController extends PilotController
         'screenshots/06-installer-picker.webp' => 'image/webp',
         'screenshots/07-calendar.webp' => 'image/webp',
         'screenshots/08-dashboard.webp' => 'image/webp',
-        'screenshots/09-feedback.webp' => 'image/webp',
         'screenshots/10-construction-control.webp' => 'image/webp',
         'screenshots/11-checklist-mobile.webp' => 'image/webp',
         'screenshots/12-otiz-register.webp' => 'image/webp',

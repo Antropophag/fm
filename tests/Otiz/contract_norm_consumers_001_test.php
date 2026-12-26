@@ -27,12 +27,13 @@ $f=new InspectionFixture(dirname(__DIR__,2));try{
  assertSameValue($before,N::facts($db,$p),'invalid input has no writes');
  assertSameValue(400,$h->request('POST',$url,array_replace($form,['_csrf'=>'invalid']),$cookies)['status'],'manual entry requires CSRF');
  assertSameValue(303,$h->request('POST',$url,$form,$cookies)['status'],'manual norm saved');
+ $readonly=[];$h->login($readonly,95);
  $after=N::facts($db,$p);assertSameValue(303,$h->request('POST',$url,$form,$cookies)['status'],'manual replay');assertSameValue($after,N::facts($db,$p),'manual replay no duplicate');
  assertSameValue(409,$h->request('POST',$url,array_replace($form,['requestId'=>'76161616-1616-4616-8616-000000000251']),$cookies)['status'],'stale manual form conflicts');
  $updated=$reader->forDate('2026-10-10')[0];assertSameValue('2026-10-01',$updated['deadline'],'manual norm feeds new calculation inclusively');
  assertSameValue($saved,$pub->read(96,$savedId),'manual edit preserves published money');
  $manualCard=$h->request('GET','/pilot/objects/4512',[],$cookies);assertSameValue(true,str_contains($manualCard['body'],'Ручной ввод: Пункт 4 договора'),'manual provenance visible');
- $readonly=[];$h->login($readonly,95);assertSameValue(403,$h->request('POST',$url,array_replace($form,['_csrf'=>$h->token($readonly)]),$readonly)['status'],'reader cannot set norm');
+ assertSameValue(403,$h->request('POST',$url,array_replace($form,['_csrf'=>$h->token($readonly)]),$readonly)['status'],'reader cannot set norm');
  assertSameValue($after,N::facts($db,$p),'conflict and reader no writes');
  echo "PASS A8 shared norm, dates, missing evidence, new inputs and immutable published history\n";
 }finally{$f->close();}

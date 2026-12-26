@@ -56,6 +56,12 @@ class Help(unittest.TestCase):
             response=conn.getresponse();return response.status,{k.lower():v for k,v in response.getheaders()},response.read()
         finally:conn.close()
 
+    def test_retired_feedback_removed(self):
+        page = self.request('/help/')[2].decode()
+        self.assertNotIn('feedback', page)
+        self.assertNotIn('Обратная связь', page)
+        self.assertEqual(self.request('/help/screenshots/09-feedback.webp')[0], 404)
+
     def test_page_aliases_and_head(self):
         expected=(ROOT/'public/help/index.html').read_bytes()
         for path in ['/help/','/help','/help/index.html']:

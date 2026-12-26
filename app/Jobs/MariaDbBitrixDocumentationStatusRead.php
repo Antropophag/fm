@@ -12,6 +12,7 @@ final class MariaDbBitrixDocumentationStatusRead
 {
     public const PAGE_SIZE = 25;
     private const JOB_TYPE = 'bitrix.order-document-links.sync';
+    private const PUBLISHED = "CASE WHEN JSON_VALID([[j.result_json]]) THEN JSON_EXTRACT([[j.result_json]], '$.published') ELSE NULL END";
     private const OUTCOMES = ['completed', 'retry_scheduled', 'dead', 'expired'];
     private const FAILURE_CODES = [
         'BITRIX_ORDER_DOCUMENT_LINKS_SYNC_FAILED',
@@ -43,7 +44,7 @@ final class MariaDbBitrixDocumentationStatusRead
         $latestClaim = (new Query())->select(['e.event_id','e.job_id','e.attempt','started_at' => 'e.occurred_at_utc'])->from(['e' => $events])->innerJoin(['j' => $jobs], '[[j.job_id]] = [[e.job_id]]')->where(['j.job_type' => self::JOB_TYPE, 'e.event_type' => 'claimed'])->orderBy(['e.occurred_at_utc' => SORT_DESC, 'e.event_id' => SORT_DESC])->limit(1)->one($this->db);
         $latestAttempt = is_array($latestClaim) ? $this->attempt($latestClaim, $events) : null;
 
-        $published = "CASE WHEN JSON_VALID([[j.result_json]]) THEN JSON_EXTRACT([[j.result_json]], '$.published') ELSE NULL END";
+        $published = self::PUBLISHED;
         $success = (new Query())->select(['j.job_id','finished_at' => 'e.occurred_at_utc','published' => new Expression("CAST(JSON_UNQUOTE($published) AS UNSIGNED)")])->from(['e' => $events])->innerJoin(['j' => $jobs], '[[j.job_id]] = [[e.job_id]] AND [[j.attempt]] = [[e.attempt]]')->where(['j.job_type' => self::JOB_TYPE, 'j.status' => 'completed', 'e.event_type' => 'completed'])->andWhere(new Expression("JSON_TYPE($published) = 'INTEGER' AND $published >= 0"))->orderBy(['e.occurred_at_utc' => SORT_DESC, 'e.event_id' => SORT_DESC])->limit(1)->one($this->db);
 
         $claims = (new Query())->from(['e' => $events])->innerJoin(['j' => $jobs], '[[j.job_id]] = [[e.job_id]]')->where(['j.job_type' => self::JOB_TYPE, 'e.event_type' => 'claimed']);
@@ -61,6 +62,25 @@ final class MariaDbBitrixDocumentationStatusRead
         unset($row);
 
         return ['available' => true, 'summary' => $summary, 'queue' => $queue, 'attempt' => $latestAttempt, 'success' => is_array($success) ? ['finished_at' => $success['finished_at'], 'published' => (int) $success['published']] : null, 'rows' => $rows, 'total' => $total, 'page' => $page];
+    }
+
+    public function readAttempt(string $eventId): ?array
+    {
+        if (preg_match('/^[1-9][0-9]{0,19}$/D', $eventId) !== 1) return null;
+        $events = $this->table('fm2_job_events');
+        $published = self::PUBLISHED;
+        $claim = (new Query())->select([
+            'e.event_id', 'e.job_id', 'e.attempt', 'started_at' => 'e.occurred_at_utc',
+            'published' => new Expression("CASE WHEN [[j.status]] = 'completed' AND [[j.attempt]] = [[e.attempt]]
+                AND JSON_TYPE($published) = 'INTEGER' AND $published >= 0 THEN JSON_UNQUOTE($published) END"),
+        ])->from(['e' => $events])->innerJoin(['j' => $this->table('fm2_jobs')], '[[j.job_id]] = [[e.job_id]]')
+            ->where(['j.job_type' => self::JOB_TYPE, 'e.event_type' => 'claimed', 'e.event_id' => $eventId])
+            ->limit(1)->one($this->db);
+        if (!$claim || (string) $claim['event_id'] !== $eventId) return null;
+        $attempt = $this->attempt($claim, $events);
+        $count = filter_var($claim['published'], FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
+        $attempt['published'] = $attempt['outcome'] === 'completed' ? $count : null;
+        return $attempt;
     }
 
     private function queueState(array $job, string $events): array

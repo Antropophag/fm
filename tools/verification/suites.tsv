@@ -343,6 +343,7 @@ db	php	tests/Yii2/yii2_installer_utilization_forecast_001_test.php	integration
 db	php	tests/Yii2/yii2_installer_utilization_observations_001_test.php	integration
 db	php	tests/Yii2/yii2_installer_utilization_stage_one_001_test.php	integration
 db	php	tests/Yii2/yii2_installer_utilization_surfaces_001_test.php	integration
+db	php	tests/Yii2/yii2_integration_run_read_test.php	integration
 db	php	tests/Yii2/yii2_integration_status_001_test.php	integration
 db	php	tests/Yii2/yii2_jobs_console_db_001_test.php	integration
 db	php	tests/Yii2/yii2_legacy_identity_link_001_test.php	integration
@@ -453,7 +454,6 @@ e2e	php	tests/Yii2/yii2_completion_document_register_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_construction_control_mobile_list_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_construction_control_server_filtering_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_documentary_browser_001_test.php	e2e
-e2e	php	tests/Yii2/yii2_feedback_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_inspection_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_inspection_planning_ui_255_browser_test.php	e2e
 e2e	php	tests/Yii2/yii2_installer_directory_browser_001_test.php	e2e

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace FMonitor2\YiiRuntime\Controllers;
 
 use FMonitor2\Jobs\MariaDbBitrixDocumentationStatusRead;
+use FMonitor2\InstallationProcess\MariaDbIntegrationRunRead;
+use FMonitor2\Jobs\MariaDbProcessSignals;
 use Throwable;
 use Yii;
 use yii\db\Connection;
@@ -37,7 +39,14 @@ final class IntegrationStatusController extends PilotController
 
     public function actionIndex(): string
     {
+        $tab = Yii::$app->request->get('tab');
+        if (!in_array($tab, ['documents', 'workforce', 'equipment', 'jobs'], true)) {
+            $tab = 'documents';
+        }
+        $run = Yii::$app->request->get('run');
         $pages = [
+            'workforceRuns' => $this->page('workforceRunsPage'),
+            'equipmentRuns' => $this->page('equipmentRunsPage'),
             'documents' => $this->page('documentsPage'),
             'workforce' => $this->page('workforcePage'),
             'equipment' => $this->page('equipmentPage'),
@@ -45,15 +54,33 @@ final class IntegrationStatusController extends PilotController
         ];
         $db = Yii::$app->db;
         try {
-            $documents = $this->safeRead(fn(): array => (new MariaDbBitrixDocumentationStatusRead($db, (string) getenv('FMONITOR_PROCESS_TABLE_PREFIX')))->read($pages['documents']));
+            $prefix = (string) getenv('FMONITOR_PROCESS_TABLE_PREFIX');
+            $documentReader = new MariaDbBitrixDocumentationStatusRead($db, $prefix);
+            $documents = $this->safeRead(fn(): array => $documentReader->read($pages['documents']));
             $workforce = $this->safeRead(fn(): array => $this->workforce($db, $pages['workforce']));
             $equipment = $this->safeRead(fn(): array => $this->equipment($db, $pages['equipment']));
             $jobs = $this->safeRead(fn(): array => $this->jobs($db, $pages['jobs']));
+            $processes = $this->safeRead(fn(): array => (new MariaDbProcessSignals())->read($db, $prefix, (string) getenv('FMONITOR_SESSION_INSTANCE')));
+            $reader = new MariaDbIntegrationRunRead($db, $prefix, $documentReader);
+            $histories = [];
+            foreach (['workforce', 'equipment'] as $source) {
+                $histories[$source] = $this->safeRead(fn(): array => $reader->history($source, $pages[$source.'Runs']));
+            }
+            $detail = null;
+            if ($run !== null && $tab !== 'jobs') {
+                $detail = is_string($run) && strlen($run) <= 64
+                    ? $this->safeRead(fn(): array => $reader->detail($tab, $run, $this->page('detailPage')) ?? ['missing' => true])
+                    : ['missing' => true];
+            }
         } finally {
             $db->close();
         }
         return $this->render('@app/app/YiiRuntime/Views/integration-status', [
             'identity' => Yii::$app->user->identity,
+            'processes' => $processes,
+            'tab' => $tab,
+            'histories' => $histories,
+            'detail' => $detail,
             'documents' => $documents,
             'workforce' => $workforce,
             'equipment' => $equipment,

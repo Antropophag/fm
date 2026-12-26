@@ -37,19 +37,6 @@
     },
     {
       "categories": [
-        "integration"
-      ],
-      "fast_class": "bounded-server-rendered-presentation",
-      "name": "server-rendered-presentation",
-      "patterns": [
-        "app/YiiRuntime/Views/feedback-confirmation.php"
-      ],
-      "tests": [
-        "tests/Yii2/yii2_feedback_001_test.php"
-      ]
-    },
-    {
-      "categories": [
         "e2e"
       ],
       "name": "sensitive-offline-ui",
@@ -448,13 +435,14 @@
       ]
     },
     {
-      "name": "feedback-application",
+      "name": "feedback-retirement",
       "patterns": [
+        "app/InstallationProcess/FeedbackSchemaMigration.php",
+        "app/InstallationProcess/MariaDbFeedback.php",
         "app/YiiRuntime/FeedbackApplication.php"
       ],
       "verifiers": [
-        "tests/Yii2/yii2_feedback_001_test.php",
-        "tests/Yii2/yii2_feedback_browser_001_test.php"
+        "tests/Yii2/yii2_feedback_001_test.php"
       ],
       "consumers": [
         "address-register"
@@ -485,6 +473,24 @@
         "tests/Runtime/erp_equipment_facts_readiness_001_test.php",
         "tests/WeeklyFkrReport/weekly_schedule_001_test.php",
         "tests/Yii2/yii2_jobs_console_001_test.php"
+      ],
+      "consumers": []
+    },
+    {
+      "name": "admin-integration-status",
+      "patterns": [
+        "app/InstallationProcess/MariaDbIntegrationRunRead.php",
+        "app/Jobs/MariaDbProcessSignals.php",
+        "app/YiiRuntime/Controllers/IntegrationStatusController.php",
+        "app/YiiRuntime/Views/integration-diagnostics.php",
+        "app/YiiRuntime/Views/integration-run.php",
+        "app/YiiRuntime/Views/integration-status-bitrix-documents.php",
+        "app/YiiRuntime/Views/integration-status.php"
+      ],
+      "verifiers": [
+        "tests/Yii2/yii2_bitrix_documentation_status_001_test.php",
+        "tests/Yii2/yii2_integration_run_read_test.php",
+        "tests/Yii2/yii2_integration_status_001_test.php"
       ],
       "consumers": []
     },
@@ -1628,8 +1634,7 @@
   },
   "verification_lanes": {
     "FAST": [
-      "bounded-ui",
-      "server-rendered-presentation"
+      "bounded-ui"
     ],
     "CRITICAL": [
       "auth",
@@ -1637,27 +1642,7 @@
       "sensitive-offline-ui"
     ]
   },
-  "fast_classes": {
-    "bounded-server-rendered-presentation": {
-      "companion_boundaries": [
-        "bounded-ui"
-      ],
-      "negative_boundaries_checked": [
-        "schema-migration",
-        "persistence-write",
-        "authoritative-current-state",
-        "domain-application-mutation",
-        "authorization-rbac-session-admission",
-        "csrf-security",
-        "offline-cache-service-worker-synchronization",
-        "external-integration",
-        "jobs-outbox-scheduler",
-        "verification-admission-policy",
-        "runtime-deployment-configuration",
-        "product-spec-semantics"
-      ]
-    }
-  },
+  "fast_classes": {},
   "runtimes": {
     ".mjs": "node",
     ".php": "php",

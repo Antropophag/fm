@@ -8,7 +8,7 @@ try{
  $state=$h->artifacts.'/private-state';mkdir($state,0700);$h->start(extraEnvironment:['FMONITOR_SESSION_STATE_ROOT'=>$state]);
  $guest=[];$r=$h->request('GET','/pilot/address-register',[],$guest);assertSameValue([303,'/pilot/login'],[$r['status'],$r['headers']['location'][0]??null],'INTENDED_RED address register guest route');
  $return=$h->login($guest);assertSameValue('/pilot/address-register',$return['headers']['location'][0]??null,'guest login returns to register');
- $a=[];assertSameValue(303,$h->login($a)['status'],'login');$before=$f->facts();
+ $a=[];assertSameValue(303,$h->login($a)['status'],'login');$denied=[];$h->login($denied,'ordinary.person@shlz.ru');$before=$f->facts();
  $r=$h->request('GET','/pilot/address-register',[],$a);assertSameValue(200,$r['status'],'real register');
  foreach(['Адресный перечень','REG-451201','Синтетический адрес','data-register-table','data-register-open','/pilot/objects/451201']as$m)assertSameValue(true,str_contains($r['body'],$m),'register content '.$m);
  assertSameValue('no-store',$r['headers']['cache-control'][0]??null,'private response');assertSameValue($before,$f->facts(),'GET no business/schema mutations');
@@ -22,7 +22,7 @@ try{
  }
  assertSameValue(false,str_contains($r['body'],'/preloader.js'),'unused preloader not emitted');
  $head=$h->request('HEAD','/pilot/address-register',[],$a);assertSameValue([200,''],[$head['status'],$head['body']],'HEAD');
- $denied=[];$h->login($denied,'ordinary.person@shlz.ru');assertSameValue(403,$h->request('GET','/pilot/address-register',[],$denied)['status'],'objects.read required');
+ assertSameValue(403,$h->request('GET','/pilot/address-register',[],$denied)['status'],'objects.read required');
  $csrf=$h->csrf($r['body']);$defaults=FMonitor2\AddressRegister\Columns::defaults();
  $form=['_csrf'=>$csrf,'expectedRevision'=>'0','visible'=>json_encode(['registrationNumber','address','comment'])];$path='/pilot/address-register/preferences';
  assertSameValue(405,$h->request('GET',$path,[],$a)['status'],'write POST only');assertSameValue(405,$h->request('HEAD',$path,[],$a)['status'],'write rejects HEAD');assertSameValue(405,$h->request('POST','/pilot/address-register',['_csrf'=>$csrf],$a)['status'],'index rejects POST');assertSameValue(400,$h->request('POST',$path,array_replace($form,['_csrf'=>'wrong']),$a)['status'],'native CSRF');

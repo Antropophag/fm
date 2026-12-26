@@ -195,7 +195,7 @@ try {
     proc_close($browserProcess); $browserProcess = null;
     $browser = json_decode((string) file_get_contents($fixture->artifacts . '/object-card-browser-result.json'), true, flags: JSON_THROW_ON_ERROR);
     foreach ($browser['failures'] as $item) $failures[] = 'browser ' . $item;
-    $check($before === $fixture->facts(), 'browser no writes');
+    FMonitor2\Tests\Support\SuccessfulLoginFacts::assertOnly($fixture, $before, [95, 18, 18], 'browser no writes');
     if ($failures) throw new TestFailure('INTENDED_RED object card presentation: ' . implode(' | ', $failures));
     echo "PASS: YII2-OBJECT-CARD-PRESENTATION-001 HTTP/browser/no-write\n";
 } finally {
