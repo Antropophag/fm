@@ -35,9 +35,9 @@ assert shell(fixture + '''
 echo state=installed > "$1/installed"; installed_image(){ echo verified; }; resume_update_cmd
 ''') == ['verified']
 assert shell(fixture + '''
-dc(){ if [[ $1 == ps ]]; then if [[ ! -e $1.flag ]]; then printf '%s\\n' web php jobs-worker jobs-scheduler; fi; else echo "$2" >> trace; [[ $2 != php ]] || touch ps.flag; fi; }
+dc(){ if [[ $1 == ps ]]; then if [[ ! -e $1.flag ]]; then printf '%s\\n' web php jobs-worker jobs-scheduler jobs-mail; fi; else echo "$2" >> trace; [[ $2 != php ]] || touch ps.flag; fi; }
 cd "$1"; recovery_stop_writers running; printf '%s\\n' "${running[@]}"
-''') == ['jobs-scheduler','jobs-worker','web','php']
+''') == ['jobs-scheduler','jobs-worker','jobs-mail','web','php']
 
 public = fixture + '''
 source deploy/production/public-route.sh

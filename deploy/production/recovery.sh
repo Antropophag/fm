@@ -3,8 +3,8 @@
 
 recovery_running_writers(){
   local service inventory
-  inventory=$(dc ps --status running --services) || return 1
-  for service in jobs-scheduler jobs-worker web green-web php green-php; do
+  inventory=$(dc ps --all --status running --status restarting --status paused --services) || return 1
+  for service in jobs-scheduler jobs-worker jobs-mail web green-web php green-php; do
     if grep -qx "$service" <<<"$inventory"; then printf '%s\n' "$service" || return 1; fi
   done
 }
@@ -14,13 +14,13 @@ recovery_stop_writers(){
   if [[ ${HYBRID:-false} == true ]]; then hybrid_no_oneoffs || return 1; fi
   inventory=$(recovery_running_writers) || return 1
   eval "$running_name=()"
-  for service in jobs-scheduler jobs-worker web green-web php green-php; do
+  for service in jobs-scheduler jobs-worker jobs-mail web green-web php green-php; do
     if grep -qx "$service" <<<"$inventory"; then
       eval "$running_name+=(\"$service\")"
       dc stop "$service" || return 1
     fi
   done
-  final_inventory=$(dc ps --status running --services) || return 1
+  final_inventory=$(dc ps --all --status running --status restarting --status paused --services) || return 1
   while IFS= read -r service; do
     case $service in db|router|'') continue;; esac
     note 'Writer still running after stop.' >&2; return 1
