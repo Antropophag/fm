@@ -83,6 +83,11 @@ final class Yii2AuthFixture
         return (int) $this->db->query("SELECT COUNT(*) n FROM `{$this->prefix}fm2_pilot_auth_attempts` WHERE email_normalized='{$this->email}' AND succeeded={$value}")->fetch_assoc()['n'];
     }
 
+    public function successfulLoginCount(): int
+    {
+        return (int) $this->db->query("SELECT COUNT(*) FROM `{$this->prefix}fm2_password_events` WHERE user_id=9101 AND action='login_succeeded'")->fetch_column();
+    }
+
     public function clearAttempts(): void
     {
         $this->db->query("DELETE FROM `{$this->prefix}fm2_pilot_auth_attempts`");

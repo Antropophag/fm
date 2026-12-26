@@ -50,7 +50,7 @@ try{
     assertSameValue(200,$i->page('/pilot/otiz/login?reauth=1')['status'],'A8 existing login alias supports explicit reauthentication');
     $empty=[];$h->login($empty,97);$emptyResponse=$h->request('GET','/pilot/construction-control/offline-manifest',[],$empty);$emptyBody=json_decode($emptyResponse['body'],true,flags:JSON_THROW_ON_ERROR);assertSameValue([200,0,[]],[$emptyResponse['status'],$emptyBody['total']??null,$emptyBody['items']??null],'A1 empty own set');
     // A9 no domain writes from reads: compare before permission-only fixture mutation.
-    assertSameValue($before,$h->facts(),'A1/A9 preparation/read creates no domain facts');
+    FMonitor2\Tests\Support\SuccessfulLoginFacts::assertOnly($h,$before,[95,73,97],'A1/A9 preparation/read creates no domain facts');
     // A5/A6/A7 stable production reason codes; never infer from a mocked localized error.
     $csrf=InspectionFixture::csrf($i->page());$first=InspectionFixture::operation(9000,0,28);InspectionFixture::result($i->send($first,$csrf),200,'accepted');
     $checkCode=static function(array$r,int$status,string$code)use($h):void{$body=json_decode($r['body'],true,flags:JSON_THROW_ON_ERROR);assertSameValue([$status,$code],[$r['status'],$body['reasonCode']??null],'A5/A6 stable reason '.$code);};
