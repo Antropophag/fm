@@ -131,4 +131,16 @@ foreach (['short','empty','missing-link','truncated','unexpected-row','wrong-ran
         assertSameValue(false,in_array($case,['short','empty'],true),'valid estimated page '.$case);
     } finally {$client->close();}
 }
+$candidate=['value'=>'00A7','id'=>'00A7','ticket_id'=>51];
+foreach ([[$candidate,['value'=>'00A70','ticket_id'=>52]],[$candidate,['value'=>'00A7','ticket_id'=>53]],[],[['value'=>'00A7','ticket_id'=>56]]] as $index=>$hits) {
+    $calls=[];
+    $client=mockSource(['GET ajax.php/tickets/lookup?q=00A7'=>['status'=>200,'body'=>json_encode($hits)]]+$responses,$calls);
+    try {
+        $ticket=$client->findByNumber('00A7');
+        assertSameValue(false,$index===3,'reject mismatched card');
+        assertSameValue($index===0?51:null,$ticket['ticketId']??null,'exact unique ticket only');
+    } catch (DomainException $error) {
+        assertSameValue([3,'OSTICKET_ID_CONFLICT'],[$index,$error->getMessage()],'lookup checks card number');
+    } finally {$client->close();}
+}
 echo "PASS osTicket HTTP source (offline)\n";

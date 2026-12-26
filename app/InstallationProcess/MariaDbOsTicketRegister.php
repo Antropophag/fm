@@ -14,7 +14,7 @@ abstract class MariaDbOsTicketRegister
 
     public function ingest(array $records,string $origin,?\DateTimeImmutable $through=null,?int $cursor=null):array
     {
-        if (!in_array($origin,['csv','http'],true) || ($origin==='csv' && $cursor!==null)) throw new \InvalidArgumentException('INVALID_SOURCE');
+        if (!in_array($origin,['csv','http','lookup'],true) || ($origin!=='http' && $cursor!==null) || ($origin==='lookup' && $through!==null)) throw new \InvalidArgumentException('INVALID_SOURCE');
         if ((int)$this->db->query('SELECT @@in_transaction')->fetch_column()) throw new \LogicException('Caller transaction not supported');
         $batch=[];
         foreach ($records as $record) {
@@ -49,6 +49,16 @@ abstract class MariaDbOsTicketRegister
                     $remote->execute([$ticket]);$number=$remote->get_result()->fetch_column();
                     if (($number!==false && $number!==$r['number']) || (isset($old['ticket_id']) && (int)$old['ticket_id']!==(int)$ticket)) throw new \DomainException('OSTICKET_ID_CONFLICT');
                 }
+                if ($origin==='lookup') {
+                    if (!$old || $ticket===null) throw new \DomainException('OSTICKET_ID_CONFLICT');
+                    if ($old['ticket_id']!==null) continue;
+                    // Enrich identity only. A single lookup is not a complete synchronization window.
+                    $add->execute([$old['number'],$ticket,$old['category'],$old['status'],$old['reason'],$old['created_at'],$old['updated_at'],$old['closed_at'],$origin,$old['digest']]);
+                    $this->db->prepare("INSERT INTO `{$p}fm2_osticket_numbers` (version_id,factory_number) SELECT ?,factory_number FROM `{$p}fm2_osticket_numbers` WHERE version_id=?")
+                        ->execute([$add->insert_id,$old['id']]);
+                    $added++;
+                    continue;
+                }
                 $digest=hash('sha256',json_encode([$r['number'],$r['category'],$r['status'],$r['reason'],$r['createdAt'],$r['closedAt'],$r['factoryNumbers']],JSON_THROW_ON_ERROR));
                 if ($old) {
                     $previous=$old['updated_at']??$old['observed_at'];
@@ -65,7 +75,7 @@ abstract class MariaDbOsTicketRegister
                 $until=$through?->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
                 if ($until===null || $until<($state['through_at']??'')) throw new \DomainException('OSTICKET_WINDOW_INVALID');
                 $this->db->prepare("UPDATE `{$p}fm2_osticket_sync` SET through_at=?,last_success=UTC_TIMESTAMP(),failure=NULL,recheck_cursor=? WHERE id=1")->execute([$until,$cursor??0]);
-            } else {
+            } elseif ($origin==='csv') {
                 $since=$through?->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
                 $this->db->prepare("UPDATE `{$p}fm2_osticket_sync` SET through_at=COALESCE(through_at,?),last_success=COALESCE(last_success,UTC_TIMESTAMP()) WHERE id=1")->execute([$since]);
             }

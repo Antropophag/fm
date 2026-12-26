@@ -153,6 +153,9 @@ try {
     await state(0, "initial");
     await page.locator('[data-claims-open]').click();
     await state(1, 'summary');
+    const claimLink = page.locator('#equipment-reclamations tbody a');
+    check((await claimLink.innerText()).includes('00A7') && !(await claimLink.innerText()).includes('поиск'), 'only the ticket number is displayed');
+    check((await claimLink.getAttribute('href')).endsWith('a=search&query=00A7'), 'CSV fallback never guesses a ticket id');
     const opener = page.locator('[data-assess]');
     for (const width of [1440, 1100, 390]) {
       await page.setViewportSize({ width, height: 900 });
