@@ -54,7 +54,7 @@ final class OtizEvidenceController extends PilotController
             'scope' => Yii::$app->request->get('scope') === 'unresolved' ? 'unresolved' : '',
         ];
         $model = (new \MigratedEvidenceProjectionStore($this->db(), $this->prefix()))->reconciliation($filters, $this->page(), 50);
-        return OtizEvidenceHtml::reconciliation($model,$filters,Yii::$app->request->csrfToken);
+        return $this->diagnostics('Сверка перенесённых свидетельств', OtizEvidenceHtml::reconciliation($model,$filters,Yii::$app->request->csrfToken));
     }
 
     public function actionQuarantine(): string
@@ -65,14 +65,14 @@ final class OtizEvidenceController extends PilotController
             'code' => (string) Yii::$app->request->get('code', ''),
         ], $this->page());
         $history=[];foreach((new \MigrationQuarantineDecisionLedger($this->db(),$this->prefix()))->all()as$d)$history[$d['source_locator'].'|'.$d['source_cutoff_at'].'|'.$d['source_digest'].'|'.$d['classification_version'].'|'.$d['quarantine_code']][]=$d;
-        return OtizEvidenceHtml::quarantine($model,$history,Yii::$app->request->csrfToken);
+        return $this->diagnostics('Карантин перед импортом', OtizEvidenceHtml::quarantine($model,$history,Yii::$app->request->csrfToken));
     }
 
     public function actionActiveBaselines(): string
     {
         $this->loadEvidenceOwners();
         $filters=['state'=>$this->oneOf('state',['ready','blocked']),'coverage'=>$this->oneOf('coverage',['both','partial','none'])];$model=(new \LegacyActiveBaselineReadModel($this->db(),$this->prefix()))->read($filters,$this->page());
-        return OtizEvidenceHtml::activeBaselines($model,$filters);
+        return $this->diagnostics('Исходные данные на дату перехода', OtizEvidenceHtml::activeBaselines($model,$filters));
     }
 
     public function actionHistoricalReplay(): string
@@ -80,7 +80,17 @@ final class OtizEvidenceController extends PilotController
         $this->loadEvidenceOwners();
         try{$model=\HistoricalPremiumReplayReadModel::page($this->db(),$this->prefix(),$this->page(),50);}
         catch(\Throwable$e){throw new ServiceUnavailableHttpException('Historical replay temporarily unavailable',0,$e);}
-        $model['page']=$this->page();$model['pages']=max(1,(int)ceil($model['total']/50));return OtizEvidenceHtml::historicalReplay($model);
+        $model['page']=$this->page();$model['pages']=max(1,(int)ceil($model['total']/50));
+        return $this->diagnostics('Историческое воспроизведение премии', OtizEvidenceHtml::historicalReplay($model));
+    }
+
+    private function diagnostics(string $title, string $content): string
+    {
+        return $this->render('@app/app/YiiRuntime/Views/otiz-evidence', [
+            'title' => $title,
+            'content' => $content,
+            'identity' => Yii::$app->user->identity,
+        ]);
     }
 
     public function actionReconciliationDecision(): Response
