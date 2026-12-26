@@ -34,7 +34,6 @@ try {
         '/pilot/admin/users' => '/pilot/admin/users',
         '/pilot/admin/roles' => '/pilot/admin/roles',
         '/pilot/admin/integrations' => '/pilot/admin/integrations',
-        '/pilot/feedback' => null,
     ];
     $labels = [
         '/help/' => 'Инструкция',
@@ -47,7 +46,6 @@ try {
         '/pilot/installers' => 'Монтажники',
         '/pilot/construction-control' => 'Стройконтроль',
         '/pilot/otiz' => 'ОТиЗ',
-        '/pilot/feedback' => 'Обратная связь',
         '/pilot/admin/users' => 'Пользователи',
         '/pilot/admin/roles' => 'Роли',
         '/pilot/admin/integrations' => 'Интеграции',
@@ -90,7 +88,7 @@ try {
         return $signature;
     };
     $sourceSignature = static function (string $name) use ($svgSignature): array {
-        $digests=['bar-chart-square-plus'=>'825f88af3e7a314f9a21e1650a0729561edc080ef2ef4ff9a6cb6273cf08adfa','docs'=>'df3fdf628b01a4d6a2931d78f315cccce3a07d95604e7bd34b8b86062417245e','folder-file-open'=>'c6bbeccbe6b8351fe7d4401ebef95fcca76adec022c891e8126905c8bc1ffb66','eye'=>'a57c6b98acd1138f22941cc3ffa44dc5826e62b0e3cdebddc0e89dee7d3e177e','graph'=>'3bd0df2b308d820e1fda0bec8caaefe47f13bc540d89158f930975ee36969186','settings'=>'e42ddd91b345915469df6de7fc7f92e9b1162dd2562fa230447e2ed5a1162c6d','user'=>'760ce6aeb5dcb044fe34a4f768b3e61b0e8f99f6c2c747250f5ae5460e77c23f','calendar-interface'=>'f916a796bdc803cbf0ef8496c7a297a8fb5fa53f278ccc8e18c00f0c9d001d7a','chat'=>'e9f9b5909e20b379d3fb3bd394a23bd227cc549c8991b83b6b7b6072b1959441','chevron-left-duo'=>'c07cf377ff53529a6e1dd12deb7142cc3e0df15c10ec9d0cd4ba9eb5020716aa','chevron-right-duo'=>'95af60d983a376e4b61ccf073ff449881d0e8c3ccc38ec78fa4a3d904e85e496','user-sidebar'=>'da954ca48eba978e5c2c0004b9dbd542e391daabe5293f0d3fc2fa98ff3ce260'];
+        $digests=['bar-chart-square-plus'=>'825f88af3e7a314f9a21e1650a0729561edc080ef2ef4ff9a6cb6273cf08adfa','docs'=>'df3fdf628b01a4d6a2931d78f315cccce3a07d95604e7bd34b8b86062417245e','folder-file-open'=>'c6bbeccbe6b8351fe7d4401ebef95fcca76adec022c891e8126905c8bc1ffb66','eye'=>'a57c6b98acd1138f22941cc3ffa44dc5826e62b0e3cdebddc0e89dee7d3e177e','graph'=>'3bd0df2b308d820e1fda0bec8caaefe47f13bc540d89158f930975ee36969186','settings'=>'e42ddd91b345915469df6de7fc7f92e9b1162dd2562fa230447e2ed5a1162c6d','user'=>'760ce6aeb5dcb044fe34a4f768b3e61b0e8f99f6c2c747250f5ae5460e77c23f','calendar-interface'=>'f916a796bdc803cbf0ef8496c7a297a8fb5fa53f278ccc8e18c00f0c9d001d7a','chevron-left-duo'=>'c07cf377ff53529a6e1dd12deb7142cc3e0df15c10ec9d0cd4ba9eb5020716aa','chevron-right-duo'=>'95af60d983a376e4b61ccf073ff449881d0e8c3ccc38ec78fa4a3d904e85e496','user-sidebar'=>'da954ca48eba978e5c2c0004b9dbd542e391daabe5293f0d3fc2fa98ff3ce260'];
         $path=dirname(__DIR__,2).'/app/YiiRuntime/Assets/shlz-icons/'.$name.'.svg';$bytes=is_file($path)?file_get_contents($path):false;
         assertSameValue(true,is_string($bytes),'pinned shlz icon exists '.$name);assertSameValue($digests[$name]??null,hash('sha256',$bytes),'immutable pinned shlz digest '.$name);
         $document=new DOMDocument();assertSameValue(true,$document->loadXML($bytes),'pinned shlz icon parses '.$name);
@@ -112,7 +110,6 @@ try {
             $response = $http->request('GET', $route, [], $cookies);
             assertSameValue(200, $response['status'], 'available route ' . $route);
             [$links, , $xpath, $main] = $navigation($response['body']);
-            $feedback = '/pilot/feedback?from=' . rawurlencode($route);
             $expected = [];
             foreach ($expectedSections as $href) $expected[] = ['href' => $href, 'label' => $labels[$href]];
             $actual = array_map(static fn(array $link): array => array_intersect_key($link, ['href' => true, 'label' => true]), $links);
@@ -120,20 +117,10 @@ try {
             $membership = $actual;
             usort($membership, static fn(array $a, array $b): int => strcmp($a['href'], $b['href']));
             assertSameValue($expected, $membership, 'INTENDED_RED exact permitted MAIN membership and labels on ' . $route);
-            $order = array_map(static fn(array $link): string => str_starts_with($link['href'], '/pilot/feedback?') ? '/pilot/feedback' : $link['href'], $links);
+            $order = array_column($links, 'href');
             $expectedOrder = array_values(array_filter(['/pilot/objects', '/pilot/address-register','/pilot/completion-register','/pilot/construction-control','/pilot/activity-journal','/pilot/calendar','/pilot/otiz','/pilot/installers','/pilot/dashboard','/help/','/pilot/admin/users','/pilot/admin/roles','/pilot/admin/integrations'], static fn(string $href): bool => in_array($href, $expectedSections, true)));
             assertSameValue($expectedOrder, $order, 'INTENDED_RED exact MAIN order on ' . $route);
-            assertSameValue(0, $xpath->query('.//a[starts-with(@href,"/pilot/feedback")]', $main)->length, 'INTENDED_RED feedback is not a MAIN navigation item on ' . $route);
-            $floatingFeedback = $xpath->query('//a[contains(concat(" ",normalize-space(@class)," ")," fm2-feedback-fab ") and starts-with(@href,"/pilot/feedback")]');
-            $feedbackExpected=$route==='/pilot/feedback'?0:1;
-            assertSameValue($feedbackExpected, $floatingFeedback->length, 'INTENDED_RED floating feedback presence on ' . $route);
-            if($feedbackExpected===1){
-                assertSameValue($feedback, html_entity_decode($floatingFeedback->item(0)->getAttribute('href'), ENT_QUOTES | ENT_HTML5, 'UTF-8'), 'floating feedback preserves source route');
-                assertSameValue('Обратная связь', $floatingFeedback->item(0)->getAttribute('aria-label'), 'floating feedback has accessible name');
-                $fabSvg=$xpath->query('.//*[name()="svg" and @data-shlz-icon="chat"]',$floatingFeedback->item(0))->item(0);
-                assertSameValue(true,$fabSvg instanceof DOMElement,'feedback shlz chat icon');
-                assertSameValue($sourceSignature('chat'),$svgSignature($fabSvg),'feedback geometry equals pinned shlz chat');
-            }
+            assertSameValue(0, $xpath->query('//a[starts-with(@href,"/pilot/feedback") or starts-with(@href,"/pilot/admin/feedback")]')->length, 'no feedback link on ' . $route);
             $groups = [];
             foreach ($xpath->query('./span[contains(concat(" ",normalize-space(@class)," ")," fm2-nav-group ")]', $main) as $group) {
                 $groups[] = trim($group->textContent);
@@ -228,7 +215,7 @@ try {
     $db->query("DELETE FROM {$prefix}fm2_pilot_role_permissions WHERE role_id=9201 AND permission='objects.read'");
     $phaseBefore = $fixture->facts();
     $withoutObjects = ['/pilot/dashboard', '/pilot/calendar', '/pilot/completion-register', '/pilot/installers', '/pilot/construction-control', '/pilot/otiz', '/pilot/admin/users', '/pilot/admin/roles', '/pilot/admin/integrations'];
-    $withoutObjectsAvailable=array_values(array_diff($withoutObjects,['/pilot/completion-register']));$assertMatrix($withoutObjects, array_intersect_key($routes, array_fill_keys([...$withoutObjectsAvailable, '/pilot/feedback'], true)));
+    $withoutObjectsAvailable=array_values(array_diff($withoutObjects,['/pilot/completion-register']));$assertMatrix($withoutObjects, array_intersect_key($routes, array_fill_keys($withoutObjectsAvailable, true)));
     assertSameValue(403, $http->request('GET', '/pilot/objects', [], $cookies)['status'], 'direct objects authorization unchanged');
     assertSameValue(403,$http->request('GET','/pilot/address-register',[],$cookies)['status'],'register shares objects.read guard');
     assertSameValue(503, $http->request('GET', '/pilot/installers', [], $cookies)['status'], 'incomplete object-scoped utilization is unavailable, not a partial directory');
@@ -240,7 +227,7 @@ try {
     $db->query("DELETE FROM {$prefix}fm2_pilot_role_permissions WHERE role_id=9201 AND permission IN ('access.administer','inspection.schedule')");
     $phaseBefore = $fixture->facts();
     $withoutAdmin = ['/pilot/dashboard', '/pilot/objects', '/pilot/address-register', '/pilot/calendar', '/pilot/construction-control', '/pilot/installers', '/pilot/otiz'];
-    $assertMatrix($withoutAdmin, array_intersect_key($routes, array_fill_keys([...$withoutAdmin, '/pilot/feedback'], true)));
+    $assertMatrix($withoutAdmin, array_intersect_key($routes, array_fill_keys($withoutAdmin, true)));
     foreach (['/pilot/admin/users', '/pilot/admin/roles', '/pilot/admin/integrations', '/pilot/completion-register'] as $adminRoute) {
         assertSameValue(403, $http->request('GET', $adminRoute, [], $cookies)['status'], 'both direct admin routes retain access.administer guard ' . $adminRoute);
     }
@@ -250,7 +237,7 @@ try {
     $db->query("DELETE FROM {$prefix}fm2_pilot_role_permissions WHERE role_id=9201 AND permission IN ('otiz.manage','construction_control.read')");
     $phaseBefore = $fixture->facts();
     $restricted = ['/pilot/dashboard', '/pilot/objects', '/pilot/address-register', '/pilot/completion-register', '/pilot/calendar', '/pilot/installers', '/pilot/admin/users', '/pilot/admin/roles', '/pilot/admin/integrations'];
-    $assertMatrix($restricted, array_intersect_key($routes, array_fill_keys([...$restricted, '/pilot/feedback'], true)));
+    $assertMatrix($restricted, array_intersect_key($routes, array_fill_keys($restricted, true)));
     assertSameValue($phaseBefore, $fixture->facts(), 'restricted admin combination reads create no facts');
 
     $guest = [];
