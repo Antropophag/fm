@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {checkRegister} from '../Support/register_layout.mjs';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),c=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 const {chromium}=require(c.playwright),browser=await chromium.launch({headless:true});
@@ -11,6 +12,7 @@ try{
  page.on('response',r=>{if(new URL(r.url()).pathname.startsWith('/pilot/assets/')&&r.status()>=400)assetFailures.push(r.status()+' '+r.url());});
  await login(page);const r=await page.goto(c.origin+'/pilot/address-register');check(r.status()===200,'INTENDED_RED address register unavailable');
  await page.getByRole('heading',{name:'Адресный перечень',exact:true}).waitFor();const initial=await visibleColumns(page);check(initial.length===22&&initial[0]==='registrationNumber','confirmed default visible columns');
+ await checkRegister(page, '.fm2-register-search');
  check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'desktop contained width');
  check(await page.evaluate(()=>document.scrollingElement.scrollHeight<=innerHeight+1),'INTENDED_RED no second document scrollbar');
  for(const size of [{width:390,height:844},{width:1024,height:768},{width:1920,height:1080},{width:1440,height:960}]){await page.setViewportSize(size);check(await page.evaluate(()=>document.scrollingElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1),'single viewport '+size.width);const bounds=await page.locator('[data-register-table]').locator('..').boundingBox();check(bounds.x>=12&&bounds.x+bounds.width<=size.width-12,'table has side insets '+size.width);}

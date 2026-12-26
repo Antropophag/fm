@@ -25,12 +25,12 @@ ViewSupport::begin($this, 'Адресный перечень', $identity, 'addre
 ?>
 <div class="fm2-address-register" data-register>
     <header class="fm2-register-header">
-        <div class="fm2-register-title"><h1>Адресный перечень</h1><span class="fm2-register-count"><?=(int)$filters['total']?> объектов</span></div>
+        <div class="fm2-register-title"><h1>Адресный перечень</h1><span class="fm2-register-count"><?=ViewSupport::objectCount((int)$filters['total'])?></span></div>
         <span class="fm2-register-notice" data-register-notice role="status"></span>
     </header>
     <div class="fm2-register-toolbar">
         <form method="get" action="/pilot/address-register" class="fm2-register-search">
-            <label class="shlz-field"><span class="shlz-visually-hidden">Найти объект</span><span class="shlz-field__control"><?=MainNavigation::icon('search','shlz-field__icon')?><input class="shlz-input" type="search" name="q" maxlength="120" value="<?=Html::encode($q)?>" placeholder="Адрес, регномер или завномер" data-search-suggestions autocomplete="off"></span></label>
+            <label class="shlz-field"><span class="shlz-visually-hidden">Найти объект</span><span class="shlz-field__control"><?=MainNavigation::icon('search','shlz-field__icon')?><input class="shlz-input" type="search" name="q" maxlength="120" value="<?=Html::encode($q)?>" placeholder="Адрес или номер" title="Адрес, регномер или завномер" data-search-suggestions autocomplete="off"></span></label>
             <?=Html::hiddenInput('status',$status)?><button class="shlz-button shlz-button--primary" type="submit">Найти</button>
         </form>
         <div class="fm2-register-tools">

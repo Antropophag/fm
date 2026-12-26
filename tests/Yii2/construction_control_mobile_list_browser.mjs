@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {checkRegister} from '../Support/register_layout.mjs';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 
@@ -19,6 +20,7 @@ try{
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'no document overflow '+viewport.width);
     const mobile=viewport.width<=680,tablet=viewport.width>680&&viewport.width<=1180,toolbar=page.locator('.fm2-control-toolbar');
     assert.equal(await toolbar.count(),1,'white toolbar exists');
+    if (viewport.width === 320) await checkRegister(page, '.fm2-control-toolbar');
     assert.equal(await toolbar.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)','toolbar surface');
     for(const selector of['.fm2-control-header h1','.fm2-control-description'])assert.equal(await page.locator(selector).isVisible(),!mobile,'responsive visibility '+selector+' '+viewport.width);
     assert.equal(await page.locator('.fm2-control-table thead').isVisible(),!mobile,'responsive table heading '+viewport.width);
