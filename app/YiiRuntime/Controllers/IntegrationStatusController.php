@@ -174,9 +174,9 @@ final class IntegrationStatusController extends PilotController
 
     private function osticket(Connection $db): array
     {
-        $sync = (new Query())->select(['through_at','last_success','failure'])
+        $sync = (new Query())->addSelect(['through_at','last_success','failure'])
             ->from($this->table('fm2_osticket_sync'))->where(['id'=>1])->one($db);
-        $job = (new Query())->select(['job_id','status'])->from($this->table('fm2_jobs'))
+        $job = (new Query())->addSelect(['job_id','status'])->from($this->table('fm2_jobs'))
             ->where(['job_type'=>'osticket.sync'])->orderBy(['job_id'=>SORT_DESC])->one($db);
         $started = (new Query())->from(['e'=>$this->table('fm2_job_events')])
             ->innerJoin(['j'=>$this->table('fm2_jobs')], 'j.job_id=e.job_id')

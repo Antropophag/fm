@@ -127,6 +127,7 @@
         "app/YiiRuntime/FeedbackApplication.php",
         "app/YiiRuntime/InstallationProcessFactory.php",
         "app/YiiRuntime/IntegrationInfrastructure.php",
+        "app/YiiRuntime/IntegrationMonitor.php",
         "app/YiiRuntime/LegacyImportConsole.php",
         "app/YiiRuntime/MainNavigation.php",
         "app/YiiRuntime/OtizEvidenceHtml.php",
