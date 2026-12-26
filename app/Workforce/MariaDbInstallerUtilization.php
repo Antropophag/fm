@@ -234,7 +234,8 @@ final class MariaDbInstallerUtilization
             ->leftJoin(['e'=>$edits],'e.object_id=a.object_id');
         if($onlyTabs!==null){$membership=['or'];foreach($onlyTabs as$tabId)$membership[]=new Expression("JSON_CONTAINS([[a.selected_snapshot_json]],JSON_OBJECT('tabId',:nativeTab{$tabId}),'$.selectedInstallers')=1",[":nativeTab{$tabId}"=>$tabId]);$nativeBase->andWhere($membership);}
         if ($includeOrder) {
-            $nativeBase->addSelect(['order_number'=>'os.external_document_number'])
+            $restored = \FMonitor2\AssignmentOrderOriginal\MariaDbRestoredOrderNumber::expression($this->processPrefix, 'ov');
+            $nativeBase->addSelect(['order_number'=>new Expression("COALESCE(os.external_document_number,{$restored})")])
                 ->leftJoin(['ov'=>$this->processPrefix.'fm2_assignment_order_original_revisions'], 'ov.revision_id=a.original_revision_id')
                 ->leftJoin(['os'=>$this->processPrefix.'fm2_assignment_order_original_starts'], 'os.request_id=ov.request_id AND os.installation_case_id=a.installation_case_id AND os.assignment_order_id=a.assignment_order_id');
         }

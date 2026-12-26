@@ -293,6 +293,7 @@ db	php	tests/Yii2/production_performance_concurrency_001_test.php	integration
 db	php	tests/Yii2/production_performance_reads_001_test.php	integration
 db	php	tests/Yii2/provision_authorization_race_001_test.php	integration
 db	php	tests/Yii2/reliable_field_offline_001_test.php	integration
+db	php	tests/Yii2/restore_order_numbers_001_test.php	integration
 db	php	tests/Yii2/yii2_activation_password_20261029_test.php	integration
 db	php	tests/Yii2/yii2_activity_journal_001_test.php	integration
 db	php	tests/Yii2/yii2_address_reconciliation_read_test.php	integration

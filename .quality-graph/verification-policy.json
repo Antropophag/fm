@@ -1397,6 +1397,18 @@
       ]
     },
     {
+      "name": "historical-order-numbers",
+      "patterns": [
+        "app/AssignmentOrderOriginal/MariaDbRestoredOrderNumber.php",
+        "app/AssignmentOrderOriginal/MariaDbRestoreHistoricalOrderNumbers.php"
+      ],
+      "verifiers": [
+        "tests/Yii2/restore_order_numbers_001_test.php",
+        "tests/Yii2/yii2_installer_directory_export_test.php"
+      ],
+      "consumers": ["address-register", "yii-object-read-presentation", "installer-utilization-stage-one", "otiz-premium-norms", "assignment-contractual-period-output"]
+    },
+    {
       "name": "historical-assignment-composition",
       "patterns": [
         "app/AssignmentOrderComposition/MariaDbSelectionState.php",

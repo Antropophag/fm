@@ -63,6 +63,7 @@ $eventLabels = [
     'assignment_order_composition_applied' => 'Состав распоряжения применён',
     'assignment_order_selection_replaced' => 'Состав нового распоряжения обновлён',
     'assignment_order_template_generated' => 'Шаблон распоряжения сформирован',
+    'order_external_number_restored' => 'Восстановлен номер распоряжения',
     'assignment_order_signed_original_uploaded' => 'Подписанный оригинал загружен',
     'assignment_order_original_accepted' => 'Подписанный оригинал загружен',
     'assignment_order_signed_original_corrected' => 'Скан оригинала заменён',
@@ -318,6 +319,9 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                     <?php if ($order === null && $pendingComposition !== null): ?><div class="fm2-quiet-empty"><strong>Распоряжение ФН<?= (int) $pendingComposition['orderId'] ?></strong><span>Выберите дату начала работ и сформируйте шаблон на экране состава.</span></div><div class="fm2-document-actions shlz-cluster"><?php if($canSelect):?><a class="shlz-button shlz-button--primary" href="/pilot/objects/<?= (int)$id ?>/assignment-order/selection">К составу и шаблону</a><?php endif?><?php if ($canUpload): ?><a class="shlz-button shlz-button--secondary" href="/pilot/objects/<?= (int) $id ?>/assignment-orders/<?= (int) $pendingComposition['orderId'] ?>/originals/submit">Загрузить оригинал</a><?php endif ?></div>
                     <?php elseif ($order === null): ?><div class="fm2-quiet-empty"><strong>Документов пока нет</strong><span>Сначала выберите состав.</span></div><?php if ($canSelect): ?><div class="fm2-document-actions shlz-cluster"><a class="shlz-button shlz-button--primary" href="/pilot/objects/<?= (int) $id ?>/assignment-order/prepare">Выбрать состав</a></div><?php endif ?>
                     <?php else: ?><dl class="fm2-fact-grid"><div class="fm2-fact"><dt>Дата распоряжения</dt><dd><time datetime="<?= Html::encode($order['orderDate']) ?>"><?= $date($order['orderDate']) ?></time></dd></div>
+                        <?php if ($canReadOriginal && ($order['externalDocumentNumber'] ?? '') !== ''): ?>
+                            <div class="fm2-fact"><dt>Номер распоряжения в 1С ДО</dt><dd><?= Html::encode($order['externalDocumentNumber']) ?></dd></div>
+                        <?php endif ?>
                         <?php if (($order['status'] ?? '') === 'applied'): ?>
                             <div class="fm2-fact"><dt>Форма организации труда</dt><dd><?= match ($order['organizationType'] ?? null) { 'individual' => 'Индивидуальная', 'brigade' => 'Бригадная', default => 'Не указана' } ?></dd></div>
                         <?php endif ?></dl>
