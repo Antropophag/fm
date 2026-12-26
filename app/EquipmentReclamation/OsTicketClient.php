@@ -91,6 +91,27 @@ final class OsTicketClient
         return $records;
     }
 
+    /** Lookup also returns partial matches. Never treat its display id as a ticket_id. */
+    public function findByNumber(string $number): ?array
+    {
+        $this->login();
+        $json = $this->get('ajax.php/tickets/lookup?q='.rawurlencode($number), [self::AJAX]);
+        $matches = json_decode($json, true);
+        if (!is_array($matches) || !array_is_list($matches)) throw new DomainException(self::CHANGED);
+        $ids = [];
+        foreach ($matches as $match) {
+            if (!is_string($match['value'] ?? null)) throw new DomainException(self::CHANGED);
+            if ($match['value'] !== $number) continue;
+            $id = $match['ticket_id'] ?? null;
+            if (!is_int($id) || $id < 1) throw new DomainException(self::CHANGED);
+            $ids[$id] = true;
+        }
+        if (count($ids) !== 1) return null;
+        $ticket = $this->byId(array_key_first($ids));
+        if ($ticket['number'] !== $number) throw new DomainException('OSTICKET_ID_CONFLICT');
+        return $ticket;
+    }
+
     public function byId(int $id): array
     {
         if ($id < 1) throw new DomainException('OSTICKET_INVALID_ID');
