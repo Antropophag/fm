@@ -358,10 +358,6 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 .fm2-nav-group { margin: 14px 13px 3px; color: rgb(255 255 255 / 38%); font-size: 10px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
 .fm2-shell:has(.fm2-nav-state[open]) :is(.fm2-nav-text, .fm2-nav-group, .fm2-logo-name, .fm2-nav-trigger-text) { display: block; }
 .fm2-shell:has(.fm2-nav-state[open]) .fm2-logo { inline-size: 100%; }
-.fm2-feedback-fab { position: fixed; z-index: 60; inset-inline-end: max(20px, env(safe-area-inset-right)); inset-block-end: max(20px, env(safe-area-inset-bottom)); display: grid; box-sizing: border-box; inline-size: 48px; block-size: 48px; place-items: center; color: #fff; background: var(--fm2-primary); border: 2px solid var(--fm2-surface); border-radius: 50%; box-shadow: 0 12px 32px rgb(11 22 35 / 30%), 0 3px 8px rgb(11 22 35 / 20%); text-decoration: none; }
-.fm2-feedback-fab:hover { background: var(--fm2-ink); }
-.fm2-feedback-fab:focus-visible { outline: 2px solid var(--fm2-focus-ring); outline-offset: 3px; }
-.fm2-feedback-fab-icon { inline-size: 24px; block-size: 24px; }
 .fm2-sidebar-user { display: flex; inline-size: 100%; min-block-size: 56px; padding: 10px 8px; align-items: center; gap: 10px; border-block-start: 1px solid rgb(255 255 255 / 10%); }
 .fm2-sidebar-avatar { flex: 0 0 32px; color: var(--fm2-ink); background: #fff; font-size: 10px; }
 .fm2-sidebar:not(:has(.fm2-nav-state[open])) .fm2-sidebar-user { justify-content: center; gap: 0; }
@@ -1293,7 +1289,6 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
   .fm2-nav-trigger, .fm2-nav-group, .fm2-nav-text, .fm2-logo-name { display: none !important; }
   .fm2-sidebar-user { flex: 0 0 auto; inline-size: auto; min-block-size: 48px; padding: 4px; border: 0; }
   .fm2-sidebar-user-copy, .fm2-sidebar-avatar { display: none !important; }
-  .fm2-feedback-fab { inset-inline-end: max(12px, env(safe-area-inset-right)); inset-block-end: calc(76px + env(safe-area-inset-bottom)); }
   .fm2-logout { inline-size: 40px; block-size: 40px; }
   .fm2-main { padding: 18px 12px 32px; }
   .fm2-page-header, .fm2-object-head, .fm2-command { display: grid; }
@@ -1974,21 +1969,6 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 @media (max-width: 760px) { .fm2-object-workspace > .fm2-next-action { margin: 14px 14px 10px; padding: 16px; } .fm2-object-workspace > .fm2-completion { margin-inline: 14px; padding: 12px 14px; } .fm2-object-workspace > .fm2-completion-action { grid-template-columns: 1fr; } .fm2-completion > header { align-items: flex-start; flex-direction: column; gap: 6px; } .fm2-completion-steps, .fm2-completion-form { grid-template-columns: 1fr; } .fm2-completion-form:not(:has(.fm2-completion-details)) { grid-template-columns: 1fr; } .fm2-next-action .fm2-inline-form:has(#actualStartDate) { align-items: stretch; flex-direction: column; } .fm2-open-date { align-items: stretch; flex-direction: column; } .fm2-open-date .shlz-input { inline-size: 100%; } .fm2-next-action .fm2-action-stack { justify-content: flex-start; } }
 @media (max-width: 620px) { .fm2-check-closeout { align-items: stretch; flex-direction: column; padding: 18px; } .fm2-check-closeout > .shlz-button { width: 100%; } }
 
-.fm2-feedback-surface { inline-size: min(100%, 780px); padding: 24px; }
-.fm2-feedback-form { display: grid; gap: 16px; max-inline-size: 75ch; }
-.fm2-feedback-form .shlz-field,
-.fm2-feedback-form .shlz-field__control,
-.fm2-feedback-textarea { inline-size: 100%; box-sizing: border-box; }
-.fm2-feedback-surface .shlz-field--textarea .shlz-field__control {
-  block-size: auto;
-  min-block-size: 120px;
-  align-items: stretch;
-  padding: 10px 12px;
-  overflow: visible;
-  border-radius: 12px;
-}
-.fm2-feedback-textarea { min-block-size: 120px; resize: vertical; border-radius: 12px; }
-@media (max-width: 680px) { .fm2-feedback-surface { inline-size: 100%; padding: 18px 14px; } }
 
 /* Register controls wrap as a group while preserving the shared field geometry. */
 .fm2-otiz-register-toolbar { flex-wrap: wrap; }

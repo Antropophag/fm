@@ -73,7 +73,7 @@ class SemanticClosure(unittest.TestCase):
         }
         self.policy["category_argv"]["integration"] = [["python3", self.REPRESENTATIVE]]
         self.write_json(".quality-graph/verification-policy.json", self.policy)
-        self.paths = ["app/Domain/CurrentState.php", "app/Domain/Application.php", "app/YiiRuntime/FeedbackApplication.php",
+        self.paths = ["app/Domain/CurrentState.php", "app/Domain/Application.php",
                       "app/Infrastructure/Persistence/Store.php", "app/Infrastructure/Persistence/ZStore.php",
                       "app/RuntimeRestore/State.php",
                       "app/YiiRuntime/Views/card.php", "app/YiiRuntime/Assets/pilot.css",
@@ -178,17 +178,16 @@ class SemanticClosure(unittest.TestCase):
     def test_l_domain_contract_has_machine_readable_reason(self):
         self.assert_closure("app/Domain/Application.php", "domain-application-contract")
 
-    def test_repository_evidenced_yii_application_contract_is_protected(self):
+    def test_repository_policy_protects_deleted_yii_application_and_retained_schema(self):
+        application = "app/YiiRuntime/FeedbackApplication.php"
+        storage = "app/InstallationProcess/MariaDbFeedback.php"
+        migration = "app/InstallationProcess/FeedbackSchemaMigration.php"
+        paths = sorted([application, storage, migration])
+        (self.root / "app/InstallationProcess").mkdir()
+        for path in paths:
+            (self.root / path).write_text("before\n")
         shutil.copy2(ROOT / ".quality-graph/verification-policy.json",
                      self.root / ".quality-graph/verification-policy.json")
-        policy = json.loads((self.root / ".quality-graph/verification-policy.json").read_text())
-        if not any("app/YiiRuntime/FeedbackApplication.php" in item.get("patterns", [])
-                   for item in policy["capability_ownership"]):
-            policy["capability_ownership"].append({
-                "name": "feedback-application-fixture-owner",
-                "patterns": ["app/YiiRuntime/FeedbackApplication.php"],
-                "verifiers": [], "consumers": []})
-        self.write_json(".quality-graph/verification-policy.json", policy)
         shutil.copy2(ROOT / "tools/verification/suites.tsv",
                      self.root / "tools/verification/suites.tsv")
         for row in (self.root / "tools/verification/suites.tsv").read_text().splitlines():
@@ -200,18 +199,24 @@ class SemanticClosure(unittest.TestCase):
         self.command("git", "add", ".", check=True)
         self.command("git", "commit", "-qm", "shipped policy fixture", check=True)
         self.base = self.command("git", "rev-parse", "HEAD", check=True).stdout.strip()
-        path = "app/YiiRuntime/FeedbackApplication.php"; (self.root / path).write_text("after\n")
+        (self.root / application).unlink()
+        (self.root / storage).unlink()
         oracle = "tests/Verification/change_verification_001_test.py"
-        self.write_json("input.json", {"change": "feedback-contract", "planned_paths": [path], "acceptances": [{
-            "spec_id": "FIXTURE-001", "acceptance_id": "feedback-contract", "spec_path": "specs/FIXTURE-001.md",
+        self.write_json("input.json", {"change": "feedback-retirement", "planned_paths": [migration], "acceptances": [{
+            "spec_id": "FIXTURE-001", "acceptance_id": "feedback-retirement", "spec_path": "specs/FIXTURE-001.md",
             "seam": "public planner with shipped policy", "tests": [oracle]}]})
         result = self.command("python3", "tools/delivery/change-verification.py", "plan", "--base", self.base,
                               "--input", "input.json", "--output", "plan.json")
         self.assertEqual(0, result.returncode, result.stderr)
-        matches = [item for item in self.plan().get("semantic_escalations", [])
-                   if item["surface"] == "domain-application-contract"]
-        self.assertEqual([path], matches[0]["paths"] if matches else [],
-                         "INTENDED_RED shipped Yii application contract is unprotected")
+        plan = self.plan()
+        surfaces = {item["surface"]: item["paths"] for item in plan["semantic_escalations"]}
+        self.assertEqual(paths, surfaces["domain-application-contract"])
+        self.assertEqual([migration], surfaces["schema-migration-frontier"])
+        self.assertEqual([storage], surfaces["persistence-semantics"])
+        expanded = {(item["changed_path"], item["verifier"]) for item in plan["consumer_expansions"]}
+        for path in paths:
+            self.assertIn((path, "tests/Yii2/yii2_feedback_001_test.php"), expanded)
+        self.assertIn((application, "tests/Yii2/yii2_main_navigation_001_test.php"), expanded)
 
     def test_l_paths_checks_and_surface_order_are_exact_and_sorted(self):
         paths = ["app/Infrastructure/Persistence/ZStore.php", "app/Domain/CurrentState.php",

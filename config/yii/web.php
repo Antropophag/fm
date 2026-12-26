@@ -94,7 +94,6 @@ return ArrayHelper::merge(require __DIR__ . '/common.php', [
                 'GET,HEAD pilot/dashboard/installers/observations/<date:\\d{4}-\\d{2}-\\d{2}>/<series:[a-z_]+>' => 'dashboard/observation',
                 'GET,HEAD pilot/dashboard/installers/forecast/<weekStart:\\d{4}-\\d{2}-\\d{2}>/<bucket:[a-z]+>' => 'dashboard/forecast',
                 'GET,HEAD pilot/calendar<slash:\/?>' => 'calendar/index',
-                ...(require __DIR__ . '/feedback-routes.php'),
                 'GET,HEAD pilot/installers/<tabId:[1-9][0-9]*>' => 'installer-utilization/view',
                 'pilot/installers/<tabId:[1-9][0-9]*>' => 'installer-utilization/view',
                 'GET,HEAD pilot/installers' => 'installer-directory/index',
