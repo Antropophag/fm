@@ -1,3 +1,4 @@
+import {checkOrderLayout} from '../Support/order_document_layout.mjs';
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),c=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
@@ -16,6 +17,15 @@ try {
  const policy=card.headers()['content-security-policy'];const directives=new Map(policy.split(';').map(x=>x.trim().split(/\s+/)).filter(x=>x[0]).map(([key,...values])=>[key,values]));for(const key of ['script-src','connect-src'])check(JSON.stringify(directives.get(key))===JSON.stringify(["'self'"]),'exact '+key+' policy');for(const forbidden of ['unsafe-inline','unsafe-eval','blob:','worker-src'])check(!policy.includes(forbidden),'no broadened CSP '+forbidden);
  await page.getByRole('tab',{name:'Документы',exact:true}).click();await page.locator('#object-panel-documents').locator('a[href$="/assignment-order/prepare"],a[href$="/assignment-order/selection"]').first().click();await page.waitForURL(c.origin+'/pilot/objects/4512/assignment-order/selection');
  const selection=page.locator('[data-selection-picker]');await page.setViewportSize({width:320,height:568});const selectionTrigger=selection.locator('[data-dialog-open]');await selectionTrigger.focus();await page.keyboard.press('Enter');const installerDialog=page.locator('[data-installer-dialog][open]');await installerDialog.waitFor();check(await installerDialog.locator('.shlz-modal__close img[src$="/close.svg"]').count()===1,'selection modal uses public close icon');const dialogGeometry=await installerDialog.evaluate(el=>{const r=el.getBoundingClientRect(),body=el.querySelector('.shlz-modal__body'),footer=el.querySelector('.shlz-modal__footer');return{left:r.left,right:r.right,top:r.top,bottom:r.bottom,viewportWidth:innerWidth,viewportHeight:innerHeight,bodyOverflow:getComputedStyle(body).overflowY,footerVisible:Boolean(footer&&footer.getBoundingClientRect().bottom<=innerHeight+1),focusInside:el.contains(document.activeElement)};});check(dialogGeometry.left>=0&&dialogGeometry.right<=dialogGeometry.viewportWidth&&dialogGeometry.top>=0&&dialogGeometry.bottom<=dialogGeometry.viewportHeight,'INTENDED_RED selection dialog uses actual mobile viewport geometry');check(dialogGeometry.bodyOverflow==='auto'||dialogGeometry.bodyOverflow==='scroll','INTENDED_RED selection dialog body owns scroll');check(dialogGeometry.footerVisible&&dialogGeometry.focusInside,'INTENDED_RED selection dialog footer and focus remain reachable');await page.keyboard.press('Escape');check(await installerDialog.count()===0,'INTENDED_RED Escape closes selection dialog');check(await selectionTrigger.evaluate(el=>el===document.activeElement),'INTENDED_RED selection dialog returns focus');await selectionTrigger.click();await page.locator('[data-installer-dialog][open]').waitFor();await page.locator('[data-installer-search]').fill('7001');await page.locator('[data-result-id="7001"] input[type=checkbox]').focus();await page.keyboard.press('Space');await page.locator('[data-dialog-apply]').focus();await page.keyboard.press('Enter');check(await page.locator('[data-main-selection] [data-remove-installer] img[src$="/close.svg"]').count()===1,'selected installer chip uses public remove icon');
+ await selectionTrigger.click();
+ check(await installerDialog.locator('[data-installer-more]').isHidden(), 'no pagination after last result');
+ check((await installerDialog.locator('[data-installer-results]').innerText()).includes('0 текущих работ'), 'zero work count');
+ await installerDialog.locator('[data-modal-selection] [data-selected-installer] > span').evaluate(el => el.textContent = 'ДлиннаяФамилия'.repeat(6));
+ await checkOrderLayout(page, installerDialog, ['.shlz-field__control:has([data-installer-search])']);
+ await installerDialog.locator('[data-installer-search]').fill('НетТакогоМонтажника');
+ await installerDialog.getByText('Ничего не найдено. Проверьте запрос.').waitFor();
+ check(await installerDialog.locator('[data-installer-more]').isHidden(), 'empty state has no pagination');
+ await installerDialog.locator('[data-dialog-apply]').click();
  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/assignment-order/selection')&&r.request().method()==='POST'&&r.status()===303),selection.getByRole('button',{name:'Сохранить состав',exact:true}).click()]);await page.waitForURL(c.origin+'/pilot/objects/4512/assignment-order/selection');
  await fillDate(page,'appendixStartDate','2026-09-03');
  const templateRequests=[];context.on('request',r=>{if(r.url().endsWith('/template'))templateRequests.push(r.method());});
@@ -34,6 +44,7 @@ try {
   }
  });
  let form=page.locator('[data-original-upload-form]');await form.locator('[name=original]').setInputFiles({name:'signed.pdf',mimeType:'application/pdf',buffer:Buffer.from(c.pdf,'base64')});await form.locator('[name=externalDocumentNumber]').fill('1C-DO-4512');await fillDate(form,'appendixStartDate','2026-09-03');const intent=await form.locator('[name=requestId]').inputValue();
+ await checkOrderLayout(page, form, ['.shlz-field__control:has([name=externalDocumentNumber])', '.shlz-date-field__control']);
  const signedDate=form.locator('.shlz-date-picker').filter({has:page.locator('[name=appendixStartDate]')});
  for(const width of [1440,390]){
   await page.setViewportSize({width,height:900});await signedDate.locator('[data-shlz-popover-trigger]').click();const calendar=signedDate.locator('.shlz-date-picker__popover');await calendar.waitFor({state:'visible'});
