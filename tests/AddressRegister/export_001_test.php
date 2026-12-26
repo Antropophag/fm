@@ -13,10 +13,21 @@ try {
     $zip = new ZipArchive();
     assertSameValue(true, $zip->open($file), 'opens as ZIP');
     $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
+    $styles = simplexml_load_string($zip->getFromName('xl/styles.xml'));
     $zip->close();
     $sheet = simplexml_load_string($xml);
     assertSameValue(52, count($sheet->sheetData->row), 'includes second page');
-    $cells = $sheet->sheetData->row[1]->c;
+    $rows = $sheet->sheetData->row;
+    $format = static fn($cell) => $styles->cellXfs->xf[(int)$cell['s']];
+    $header = $format($rows[0]->c[0]);
+    assertSameValue('FF253D98', (string)$styles->fills->fill[(int)$header['fillId']]->patternFill->fgColor['rgb'], 'OTiZ header');
+    assertSameValue('A1:E52', (string)$sheet->autoFilter['ref'], 'filter covers all rows');
+    assertSameValue(true, (int)$format($rows[1]->c[0])['fillId'] !== (int)$format($rows[2]->c[0])['fillId'], 'alternating rows');
+    foreach ([1, 2] as $i) {
+        assertSameValue(164, (int)$format($rows[$i]->c[1])['numFmtId'], 'date format on both bands');
+        assertSameValue('1', (string)$format($rows[$i]->c[3])->alignment['wrapText'], 'wrap comments');
+    }
+    $cells = $rows[1]->c;
     assertSameValue('00012', (string)$cells[0]->is->t, 'leading zeros');
     assertSameValue('46023', (string)$cells[1]->v, 'Excel date');
     assertSameValue('12', (string)$cells[2]->v, 'numeric floors');
