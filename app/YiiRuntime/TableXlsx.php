@@ -29,12 +29,12 @@ final class TableXlsx
 
     private static function sheet(array $headers, iterable $rows): string
     {
-        $xml = '<worksheet xmlns="'.self::NS.'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>';
+        $xml = '<worksheet xmlns="'.self::NS.'"><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>';
         $letters = [];
+        $widths = [];
         foreach ($headers as $i => $label) {
             $n = $i + 1;
-            $width = max(18, mb_strlen($label) + 6);
-            $xml .= "<col min=\"$n\" max=\"$n\" width=\"$width\" customWidth=\"1\"/>";
+            $widths[] = max(16, mb_strlen($label) + 7);
             $code = '';
             while ($n > 0) {
                 --$n;
@@ -43,26 +43,37 @@ final class TableXlsx
             }
             $letters[] = $code;
         }
-        $xml .= '</cols><sheetData>'.self::row(1, $letters, $headers);
+        $data = self::row(1, $letters, $headers, $widths);
         $index = 1;
-        foreach ($rows as $values) $xml .= self::row(++$index, $letters, $values);
-        return $xml.'</sheetData><autoFilter ref="A1:'.end($letters).$index.'"/></worksheet>';
+        foreach ($rows as $values) $data .= self::row(++$index, $letters, $values, $widths);
+        foreach ($widths as $i => $width) {
+            $n = $i + 1;
+            $xml .= "<col min=\"$n\" max=\"$n\" width=\"$width\" customWidth=\"1\"/>";
+        }
+        return $xml.'</cols><sheetData>'.$data.'</sheetData><autoFilter ref="A1:'.end($letters).$index.'"/></worksheet>';
     }
 
-    private static function row(int $index, array $letters, array $values): string
+    private static function row(int $index, array $letters, array $values, array &$widths): string
     {
         if (count($values) !== count($letters)) throw new \InvalidArgumentException('Column count mismatch');
-        $xml = '<row r="'.$index.'">';
+        $xml = $index === 1 ? '<row r="1" ht="32" customHeight="1">' : '<row r="'.$index.'">';
+        // Each body band has two consecutive formats: general and date.
+        $base = $index === 1 ? 1 : 2 + 2 * ($index % 2);
         foreach ($values as $i => $value) {
-            if ($value === null || $value === '') continue;
-            $cell = '<c r="'.$letters[$i].$index.'"';
+            $style = $base + (int)($value instanceof \DateTimeImmutable);
+            $cell = '<c r="'.$letters[$i].$index.'" s="'.$style.'"';
+            if ($value === null || $value === '') {
+                $xml .= $cell.'/>';
+                continue;
+            }
             if ($value instanceof \DateTimeImmutable) {
                 $days = (new \DateTimeImmutable('1899-12-30', $value->getTimezone()))->diff($value->setTime(0, 0))->format('%r%a');
-                $xml .= $cell.' s="1"><v>'.$days.'</v></c>';
+                $xml .= $cell.'><v>'.$days.'</v></c>';
             } elseif (is_int($value) || is_float($value)) {
                 $xml .= $cell.'><v>'.$value.'</v></c>';
             } else {
-                $xml .= $cell.($index === 1 ? ' s="2"' : '').' t="inlineStr"><is><t xml:space="preserve">'.self::xml((string)$value).'</t></is></c>';
+                $widths[$i] = max($widths[$i], min(56, mb_strlen($value) + 5));
+                $xml .= $cell.' t="inlineStr"><is><t xml:space="preserve">'.self::xml((string)$value).'</t></is></c>';
             }
         }
         return $xml.'</row>';
@@ -75,11 +86,28 @@ final class TableXlsx
 
     private static function styles(): string
     {
+        $formats = '<xf xfId="0"/>';
+        $formats .= '<xf xfId="0" fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">'
+            .'<alignment horizontal="center" vertical="center" wrapText="1"/></xf>';
+        foreach ([0, 3] as $fill) {
+            foreach ([0, 164] as $number) {
+                $formats .= '<xf xfId="0" fontId="0" fillId="'.$fill.'" borderId="1" numFmtId="'.$number.'"'
+                    .' applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1">'
+                    .'<alignment vertical="center" wrapText="1"/></xf>';
+            }
+        }
+        $border = '';
+        foreach (['left', 'right', 'top', 'bottom'] as $side) {
+            $border .= '<'.$side.' style="thin"><color rgb="FFD1D8DF"/></'.$side.'>';
+        }
         return '<styleSheet xmlns="'.self::NS.'"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd.mm.yyyy"/></numFmts>'
-            .'<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
-            .'<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
-            .'<borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            .'<cellXfs count="3"><xf xfId="0"/><xf xfId="0" numFmtId="164" applyNumberFormat="1"/><xf xfId="0" fontId="1" applyFont="1"/></cellXfs>'
+            .'<fonts count="2"><font><sz val="11"/><color rgb="FF0B1623"/><name val="Arial"/></font>'
+            .'<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts>'
+            .'<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+            .'<fill><patternFill patternType="solid"><fgColor rgb="FF253D98"/></patternFill></fill>'
+            .'<fill><patternFill patternType="solid"><fgColor rgb="FFF0F4FA"/></patternFill></fill></fills>'
+            .'<borders count="2"><border/><border>'.$border.'</border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            .'<cellXfs count="6">'.$formats.'</cellXfs>'
             .'<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
     }
 }
