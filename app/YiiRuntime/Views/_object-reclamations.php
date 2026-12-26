@@ -85,7 +85,7 @@ $problem=match($ticketRegister['binding']) {
     <header class="shlz-modal__header">
         <h2 class="shlz-modal__title" id="decision-title-<?= $i ?>">Задержка монтажа по заявке № <?= Html::encode($claim['number']) ?></h2>
         <button class="shlz-modal__close" type="button" data-cancel-delay aria-label="Закрыть">
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg>
+            <img src="/pilot/assets/shlz-icons/close.svg" width="20" height="20" alt="">
         </button>
     </header>
     <div class="shlz-modal__body">
