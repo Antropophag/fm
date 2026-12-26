@@ -1,3 +1,5 @@
+import {formChoice,replaceChoiceOptions} from '/pilot/assets/navigation.js';
+
 document.addEventListener('click',async event=>{
  const open=event.target.closest('[data-correction-open]');
  if(open){open.parentElement.querySelector('.fm2-correction-form').hidden=false;return}
@@ -6,7 +8,10 @@ document.addEventListener('click',async event=>{
  const form=button.closest('form');
  const query=form.querySelector('[data-house-query]').value;
  const scope=form.querySelector('[name="scope"]').value;
- const houseField=form.querySelector('[data-house-options]');
+ const houses=formChoice(form,'houseId');
+ const houseField=houses.input;
+ houses.close();
+ houses.trigger.disabled=true;
  const previewButton=form.querySelector('button[type="submit"],button:not([type])');
  button.disabled=true;
  houseField.disabled=true;
@@ -14,12 +19,14 @@ document.addEventListener('click',async event=>{
  try{
   const r=await fetch('/pilot/admin/factory-number-reconciliation/houses?scope='+encodeURIComponent(scope)+'&q='+encodeURIComponent(query),{headers:{Accept:'application/json'}});
   const data=await r.json();
-  houseField.replaceChildren(new Option('Выберите дом',''));
+  const options=[['','Выберите дом']];
   for(const house of data.houses||[]){
    const label=house.readableAddress||[house.city,house.street,house.house?'д. '+house.house:null,house.corpus?'корп. '+house.corpus:null,house.building?'стр. '+house.building:null].filter(Boolean).join(', ')||'Адрес не указан';
-   houseField.add(new Option(label,house.id));
+   options.push([house.id,label]);
   }
+  replaceChoiceOptions(houses,options,'');
  }finally{
+  houses.trigger.disabled=false;
   houseField.disabled=false;
   if(previewButton)previewButton.disabled=false;
   button.disabled=false;

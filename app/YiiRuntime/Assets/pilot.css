@@ -85,8 +85,6 @@
 .fm2-search-suggestions__option:focus-visible{outline:3px solid var(--fm2-focus-ring);outline-offset:-3px}
 .fm2-search-suggestions__status{padding:9px 12px;color:var(--fm2-muted);font-size:13px;line-height:1.4}
 .fm2-search-suggestions__status:empty{display:none}
-.shlz-field__control:has([data-search-suggestions]:focus){outline:3px solid var(--fm2-focus-ring);outline-offset:2px;box-shadow:0 0 0 3px var(--fm2-focus-halo)}
-[data-search-suggestions]:focus{outline:0!important;box-shadow:none!important}
 
 /* Short first-session launch state. Kept local so it remains available before
    the application shell and optional behavior bundles finish loading. */
@@ -329,7 +327,6 @@ html[data-fm2-sidebar="collapsed"] .fm2-logo { inline-size: 48px !important; }
   color: #fff;
   background: rgb(142 162 232 / 24%);
   transition: none;
-  cursor: progress;
 }
 .fm2-primary-nav a.fm2-nav-item[data-fm2-pending]::after {
   content: '';
@@ -408,7 +405,7 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
   margin-block-end: 20px;
 }
 
-.fm2-page-header h1 {
+:is(.fm2-page-header, .fm2-dashboard-header, .fm2-calendar-header, .fm2-register-title, .fm2-control-header) h1 {
   margin: 0;
   font-size: 24px;
   font-weight: 500;
@@ -418,8 +415,15 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 
 .fm2-page-header p { margin: 5px 0 0; color: var(--fm2-muted); font-size: 13px; }
 
-.fm2-result-count {
+.fm2-result-count,
+.fm2-register-title .fm2-register-count,
+.fm2-dashboard-header > .shlz-status {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 30px;
   padding: 6px 11px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
   color: var(--fm2-primary);
   background: var(--fm2-primary-soft);
   border-radius: var(--fm2-pill);
@@ -436,6 +440,33 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 }
 
 .fm2-list-surface { overflow: hidden; box-shadow: 0 1px 2px rgb(11 22 35 / 5%); }
+/* Short and empty lists must not crop the open filter or calendar. */
+.fm2-list-surface:has(.shlz-select__listbox:not([hidden]), .shlz-date-picker__popover:not([hidden]), .fm2-search-suggestions:not([hidden])) { overflow: visible; }
+.fm2-main .shlz-select__listbox {
+  max-block-size: min(360px, 45dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 8px;
+}
+.fm2-main .shlz-select__listbox[data-fm2-above] { inset-block: auto calc(100% + 4px); }
+.fm2-main .shlz-select__option { padding-block: 8px; overflow-wrap: anywhere; }
+.fm2-main .shlz-select__option:focus-visible { outline-offset: -2px; }
+.fm2-queue-empty, .fm2-list-surface > .shlz-table__empty { margin: 0; padding: 20px 16px; }
+.fm2-queue-empty h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.fm2-queue-empty p { margin: 6px 0 12px; color: var(--fm2-muted); }
+.fm2-list-surface .shlz-status { font-size: 13px; line-height: 18px; }
+.shlz-scope :is(.shlz-modal__title, .shlz-drawer__title) { overflow-wrap: anywhere; }
+.shlz-scope .shlz-modal__header > :not(.shlz-modal__close) { min-inline-size: 0; }
+.shlz-scope :is(.shlz-modal__footer, .shlz-drawer__footer) > .shlz-button {
+  max-inline-size: 100%;
+  min-block-size: 40px;
+  block-size: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 680px) {
+  .shlz-scope :is(.shlz-modal__footer, .shlz-drawer__footer) > .shlz-button { min-block-size: 44px; }
+}
 
 .fm2-list-toolbar {
   display: flex;
@@ -446,7 +477,10 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
   border-block-end: 1px solid var(--fm2-border);
 }
 .fm2-object-filters { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(220px, 280px) auto auto; gap: 12px; align-items: end; inline-size: 100%; padding-block: 12px; }
-.fm2-object-filters .shlz-button, .fm2-object-filters > .shlz-link { min-block-size: 44px; }
+:is(.fm2-object-filters, .fm2-user-toolbar, .fm2-register-search, .fm2-register-tools, .fm2-journal-actions) > :is(.shlz-button, .shlz-link) { min-block-size: 40px; }
+@media (max-width: 680px) {
+  :is(.fm2-object-filters, .fm2-user-toolbar, .fm2-register-search, .fm2-register-tools, .fm2-journal-actions) > :is(.shlz-button, .shlz-link) { min-block-size: 44px; }
+}
 .fm2-object-filters > .shlz-link { display: inline-flex; align-items: center; }
 .fm2-object-filters .shlz-field { inline-size: 100%; }
 .fm2-object-filters .shlz-input { appearance: none; caret-color: var(--fm2-primary); }
@@ -472,7 +506,8 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 
 .fm2-queue-table { inline-size: 100%; border-collapse: collapse; }
 
-.fm2-queue-table th {
+.fm2-queue-table th,
+.fm2-list-surface .shlz-table__head .shlz-table__cell {
   block-size: 42px;
   padding: 0 16px;
   color: var(--fm2-muted);
@@ -486,6 +521,12 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
   white-space: nowrap;
 }
 
+@media (min-width: 901px) {
+  .fm2-list-surface :is(.fm2-installer-table, .fm2-user-table) td {
+    padding: 10px 16px;
+    vertical-align: middle;
+  }
+}
 .fm2-queue-table td {
   block-size: 58px;
   padding: 8px 16px;
@@ -1251,9 +1292,9 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
   .fm2-logout { inline-size: 40px; block-size: 40px; }
   .fm2-main { padding: 18px 12px 32px; }
   .fm2-page-header, .fm2-object-head, .fm2-command { display: grid; }
-  .fm2-page-header h1 { font-size: 22px; }
+  :is(.fm2-page-header, .fm2-dashboard-header, .fm2-calendar-header, .fm2-register-title, .fm2-control-header) h1 { font-size: 22px; }
   .fm2-result-count { justify-self: start; }
-  .fm2-list-toolbar { align-items: flex-start; gap: 10px; padding: 10px; overflow: hidden; }
+  .fm2-list-toolbar { align-items: flex-start; gap: 10px; padding: 12px; }
   .fm2-object-filters { grid-template-columns: 1fr; padding-block: 0; }
   .fm2-object-filters .shlz-button { inline-size: 100%; }
   .fm2-segments { overflow-x: auto; max-inline-size: 100%; }
@@ -1371,7 +1412,12 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 
 .fm2-directory-summary { display: grid; grid-template-columns: repeat(3, minmax(110px, 150px)) minmax(280px, 1fr); gap: 1px; margin-block-end: 16px; overflow: hidden; background: var(--fm2-border); border: 1px solid var(--fm2-border); border-radius: var(--fm2-radius); }
 .fm2-directory-summary > div, .fm2-directory-summary > p { display: grid; min-block-size: 72px; margin: 0; padding: 13px 16px; align-content: center; background: var(--fm2-surface); }
-.fm2-directory-summary strong { color: var(--fm2-ink); font-size: 21px; line-height: 1.1; }
+.fm2-directory-summary strong { color: var(--fm2-ink); font-size: 21px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.fm2-directory-summary:has(> div:nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fm2-directory-summary:has(> div:nth-child(4):last-child) > div { align-content: start; }
+@media (max-width: 767px) {
+  .fm2-directory-summary:has(> div:nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .fm2-directory-summary span { margin-block-start: 4px; color: var(--fm2-muted); font-size: 12px; }
 .fm2-directory-summary p { font-size: 13px; line-height: 1.35; }
 .fm2-installer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -1420,7 +1466,7 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 }
 
 .fm2-user-toolbar { display: grid; grid-template-columns: minmax(240px,1.3fr) repeat(2,minmax(190px,1fr)) minmax(120px,max-content); gap: 14px; padding: 12px 14px; align-items: end; border-block-end: 1px solid var(--fm2-border); }
-.fm2-user-toolbar .shlz-field { min-inline-size: 0; max-inline-size: none; }
+.fm2-user-toolbar :is(.shlz-field, .shlz-date-field, .shlz-date-picker) { min-inline-size: 0; inline-size: 100%; max-inline-size: 100%; }
 .fm2-user-toolbar .fm2-role-filter { position: relative; flex: 0 0 230px; max-inline-size: 230px; }
 .fm2-role-filter .shlz-select__listbox { z-index: 8; inline-size: 280px; max-block-size: 330px; overflow-y: auto; }
 .fm2-role-filter .shlz-select__option { display: flex; gap: 16px; justify-content: space-between; }
@@ -1634,7 +1680,7 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 /* Monthly daily-work calendar; shlz-ui owns Calendar Grid geometry and states. */
 .fm2-calendar-page { display: grid; gap: 16px; }
 .fm2-calendar-header, .fm2-calendar-toolbar, .fm2-calendar-period { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.fm2-calendar-header h1 { margin: 0; font-size: 28px; font-weight: 500; letter-spacing: -.025em; }
+.fm2-calendar-header { align-items: flex-start; }
 .fm2-calendar-header p { margin: 5px 0 0; color: var(--fm2-muted); font-size: 13px; }
 .fm2-calendar-toolbar { min-block-size: 58px; padding: 9px 12px; border-radius: var(--fm2-radius); background: var(--fm2-surface); }
 .fm2-calendar-period h2 { min-inline-size: 190px; margin: 0; text-align: center; font-size: 17px; font-weight: 500; }
@@ -1669,7 +1715,7 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 .fm2-calendar-empty, .fm2-calendar-note { margin: 18px 0 0; color: var(--fm2-muted); font-size: 12px; }
 .fm2-visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 1000px) { .fm2-calendar-layout { grid-template-columns: 1fr; } .fm2-calendar-agenda { min-block-size: 0; } }
-@media (max-width: 680px) { .fm2-main:has(.fm2-calendar-page) { padding: 14px 10px 92px; } .fm2-main:has(.fm2-calendar-page) > .fm2-breadcrumb { display: none; } .fm2-calendar-header h1 { font-size: 22px; } .fm2-calendar-header p { display: none; } .fm2-calendar-toolbar { align-items: stretch; flex-direction: column; } .fm2-calendar-period { inline-size: 100%; } .fm2-calendar-period h2 { min-inline-size: 0; } .fm2-calendar-grid { --shlz-calendar-grid-max-block-size: 58vh; } }
+@media (max-width: 680px) { .fm2-main:has(.fm2-calendar-page) { padding-bottom: 92px; } .fm2-main:has(.fm2-calendar-page) > .fm2-breadcrumb { display: none; } .fm2-calendar-header p { display: none; } .fm2-calendar-toolbar { align-items: stretch; flex-direction: column; } .fm2-calendar-period { inline-size: 100%; } .fm2-calendar-period h2 { min-inline-size: 0; } .fm2-calendar-grid { --shlz-calendar-grid-max-block-size: 58vh; } }
 @media (max-width: 680px) {
   .fm2-check-hero { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; padding-block-end: 12px; }
   .fm2-check-object { min-inline-size: 0; }
@@ -1719,8 +1765,7 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 /* Construction-control queue */
 .fm2-control-queue { display: grid; min-inline-size: 0; max-inline-size: 100%; gap: 20px; color: #0b1623; }
 .fm2-control-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
-.fm2-control-header h1 { margin: 0 0 7px; font-size: 32px; line-height: 1.15; letter-spacing: -.025em; }
-.fm2-control-header p { max-inline-size: 62ch; margin: 0; color: #657181; font-size: 14px; }
+.fm2-control-header p { max-inline-size: 62ch; margin: 5px 0 0; color: var(--fm2-muted); font-size: 13px; }
 .fm2-control-tools { display: grid; grid-template-columns: minmax(280px,520px) auto; gap: 20px; align-items: end; padding: 18px 20px; border-radius: 14px; background: #fff; }
 .fm2-control-search .shlz-field__control { position: relative; }
 .fm2-control-search :is(svg, img) { position: absolute; z-index: 1; inset: 50% auto auto 12px; inline-size: 18px; block-size: 18px; transform: translateY(-50%); pointer-events: none; }
@@ -1768,17 +1813,19 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
   outline-color: var(--fm2-focus-ring);
 }
 
+/* One ring per compound field, inside its rounded edge even in clipped toolbars. */
+.shlz-scope .fm2-shell :is(.shlz-field__control, .shlz-date-field__control):focus-within,
 .shlz-scope .shlz-field__control:focus-within,
 .shlz-scope .shlz-field--visual-focus .shlz-field__control {
   background: var(--fm2-surface);
-  border-color: var(--fm2-focus-ring);
-  box-shadow: 0 0 0 3px var(--fm2-focus-halo);
+  outline: 2px solid var(--fm2-primary);
+  outline-offset: -2px;
+  box-shadow: none;
 }
 
-/* The field shell owns focus. Nested native controls must not add the
-   browser/shlz blue frame on top of the neutral rapid-pilot ring. */
-.shlz-scope .shlz-field__control :is(.shlz-input, .shlz-select, input, textarea, select):focus,
-.shlz-scope .shlz-field__control :is(.shlz-input, .shlz-select, input, textarea, select):focus-visible {
+/* Keep separate keyboard focus on the calendar button, not on the text inside. */
+.shlz-scope .shlz-date-field__control .shlz-date-field__input:focus,
+.shlz-scope .shlz-field__control :is(.shlz-input, .shlz-select, input, textarea, select):focus {
   outline: 0;
   box-shadow: none;
 }
@@ -1794,14 +1841,6 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 
 .shlz-scope :is(.fm2-sidebar, .fm2-skip) :is(a, button, summary, [tabindex]):focus-visible {
   outline-color: var(--fm2-focus-ring-inverse);
-}
-
-/* A field shell owns search focus. The nested input must never draw a second
-   browser/global ring, and this compact filter intentionally has no halo. */
-.shlz-scope .fm2-object-filters .shlz-input:focus,
-.shlz-scope .fm2-object-filters .shlz-input:focus-visible {
-  outline: 0;
-  box-shadow: none;
 }
 
 .shlz-scope .fm2-otiz-register-toolbar :is(.shlz-input, .shlz-select):focus,
@@ -1862,7 +1901,6 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
   .fm2-main:has(.fm2-control-queue) { padding-block-start: 10px; }
   .fm2-control-queue { gap: 8px; }
   .fm2-control-header { align-items: center; }
-  .fm2-control-header h1 { margin: 0; font-size: 22px; }
   .fm2-result-count { font-size: 12px; }
   .fm2-control-tools { gap: 8px; padding: 8px; border-radius: 12px; }
   .fm2-control-search { inline-size: 100%; max-inline-size: none; }
@@ -1991,10 +2029,9 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 @media (prefers-reduced-motion: reduce) { .fm2-otiz { --fm2-motion-duration: 0s; } body.shlz-scope .fm2-shell .fm2-workspace .fm2-main .fm2-otiz * { animation: none; transition: none; } }
 
 /* Minimal operational dashboard composes the pinned public shlz-ui primitives. */
-.fm2-dashboard-page { display: grid; gap: 28px; min-inline-size: 0; padding: 32px; }
+.fm2-dashboard-page { display: grid; gap: 20px; min-inline-size: 0; }
 .fm2-dashboard-header { display: flex; align-items: start; justify-content: space-between; gap: 20px; }
-.fm2-dashboard-header h1 { margin: 0; font-size: clamp(28px,4vw,42px); }
-.fm2-dashboard-header p { margin: 8px 0 0; color: var(--shlz-semantic-color-text-secondary); }
+.fm2-dashboard-header p { margin: 5px 0 0; color: var(--fm2-muted); font-size: 13px; }
 .fm2-dashboard-metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
 .fm2-dashboard-metric { grid-template-rows: 44px 64px minmax(42px,auto); gap: 10px; align-content: start; min-block-size: 0; padding: 24px; color: inherit; text-decoration: none; }
 .fm2-dashboard-value { display: block; font-size: clamp(38px,5vw,64px); font-weight: 600; line-height: 1; }
@@ -2064,7 +2101,7 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 .fm2-chart-key--finish { background: var(--shlz-source-color-aditional-orange,#d47e2e); }
 @media (max-width: 1200px) { .fm2-dashboard-charts { grid-template-columns: minmax(0,1fr); } .fm2-dashboard-chart--stages { grid-column: auto; } }
 @media (max-width: 1050px) { .fm2-dashboard-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 680px) { .fm2-dashboard-page { gap: 20px; padding: 20px 14px; } .fm2-dashboard-header { align-items: flex-start; flex-direction: column; } .fm2-dashboard-metrics,.fm2-dashboard-lists,.fm2-dashboard-charts { grid-template-columns: minmax(0,1fr); } .fm2-dashboard-chart--stages { grid-column: auto; } .fm2-dashboard-chart:not(.fm2-dashboard-chart--stages) { --fm2-chart-header-size: 96px; } .fm2-dashboard-chart { padding: 18px 12px; } .fm2-chart-bars { min-block-size: 190px; gap: 6px; } .fm2-chart-weeks { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px 12px; } .fm2-chart-week__bars .fm2-chart-bar { grid-template-rows: 88px auto auto; } .fm2-chart-week__bars .fm2-chart-bar__mark-frame { block-size: 84px; } .fm2-chart-bar__label { font-size: 11px; } .fm2-dashboard-metric { min-block-size: 0; } .fm2-dashboard-register { inline-size: 100%; } }
+@media (max-width: 680px) { .fm2-dashboard-header { align-items: flex-start; flex-direction: column; } .fm2-dashboard-metrics,.fm2-dashboard-lists,.fm2-dashboard-charts { grid-template-columns: minmax(0,1fr); } .fm2-dashboard-chart--stages { grid-column: auto; } .fm2-dashboard-chart:not(.fm2-dashboard-chart--stages) { --fm2-chart-header-size: 96px; } .fm2-dashboard-chart { padding: 18px 12px; } .fm2-chart-bars { min-block-size: 190px; gap: 6px; } .fm2-chart-weeks { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px 12px; } .fm2-chart-week__bars .fm2-chart-bar { grid-template-rows: 88px auto auto; } .fm2-chart-week__bars .fm2-chart-bar__mark-frame { block-size: 84px; } .fm2-chart-bar__label { font-size: 11px; } .fm2-dashboard-metric { min-block-size: 0; } .fm2-dashboard-register { inline-size: 100%; } }
 .shlz-modal__close{min-inline-size:40px!important;inline-size:40px!important;min-block-size:40px!important;block-size:40px!important}
 .fm2-object-edit{flex:0 0 40px;inline-size:40px;block-size:40px;padding:0;font-size:1.25rem}
 .fm2-object-details-modal fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0 0 24px;padding:0;border:0}
@@ -2079,7 +2116,7 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 .fm2-otiz-register-table td:first-child .shlz-button{display:inline-flex;width:auto;min-width:0;min-inline-size:0;margin-top:4px;padding:4px 8px;font-size:11px}.fm2-otiz-register-table td:first-child{height:auto;min-height:72px}
 
 /* OTIZ variant B: one measured layout system over public shlz primitives. */
-.fm2-shell--wide .fm2-main{padding-inline:clamp(20px,3vw,48px)}
+.fm2-shell--wide .fm2-main:not(:has(> .fm2-journal, > .fm2-address-register)){padding-inline:clamp(20px,3vw,48px)}
 .fm2-otiz-page{display:grid;gap:28px;width:min(100%,1680px);margin-inline:auto;padding-block:8px 48px;overflow:visible;background:#fff}
 .fm2-otiz-page>:where(header,section,form,nav,div){min-width:0}
 .fm2-otiz-page .fm2-page-header{margin:4px 0 0;padding:24px;border:0}
@@ -2128,7 +2165,7 @@ html:has(.fm2-check-page) { scrollbar-gutter: stable; }
 .fm2-otiz-drawer-section dt{color:#66727d}.fm2-otiz-drawer-section dd{margin:0;text-align:right;font-weight:600}
 .fm2-otiz-empty{padding:48px 28px;border:1px dashed #cbd2d9;border-radius:14px;background:#fafbfc}
 @media(max-width:1180px){.fm2-otiz-register-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.fm2-otiz-register-toolbar>.shlz-field:first-child{grid-column:span 2}.fm2-otiz-register-toolbar>.shlz-button{justify-self:start}.fm2-otiz-facts{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:680px){.fm2-shell--wide .fm2-main{padding-inline:14px}.fm2-otiz-page{gap:20px;padding-bottom:88px}.fm2-otiz-register-summary{grid-template-columns:1fr 1fr}.fm2-otiz-register-summary>div{min-height:88px;padding:16px}.fm2-otiz-register-toolbar{grid-template-columns:1fr;padding:16px}.fm2-otiz-register-toolbar>.shlz-field:first-child{grid-column:auto}.fm2-otiz-register-toolbar>.shlz-button{width:100%}.fm2-otiz-facts{grid-template-columns:1fr}.fm2-otiz-steps{grid-template-columns:1fr 1fr}.fm2-otiz-workflow{padding:20px}.fm2-otiz-workflow h1{font-size:23px;line-height:30px}.fm2-otiz-workflow-actions{align-items:stretch;flex-direction:column}.fm2-otiz-workflow-actions form,.fm2-otiz-workflow-actions .shlz-button{width:100%}.fm2-otiz-object-row{padding:20px}.fm2-otiz-object-row>header{flex-direction:column}.fm2-otiz-archive table,.fm2-otiz-archive tbody,.fm2-otiz-archive tr,.fm2-otiz-archive td{display:table-row-group;width:auto}.fm2-otiz-archive tr{display:table-row}.fm2-otiz-archive td{display:table-cell}.fm2-otiz-archive thead{display:table-header-group}.fm2-otiz-archive button{width:auto}}
+@media(max-width:680px){.fm2-shell--wide .fm2-main:not(:has(> .fm2-journal, > .fm2-address-register)){padding-inline:14px}.fm2-otiz-page{gap:20px;padding-bottom:88px}.fm2-otiz-register-summary{grid-template-columns:1fr 1fr}.fm2-otiz-register-summary>div{min-height:88px;padding:16px}.fm2-otiz-register-toolbar{grid-template-columns:1fr;padding:16px}.fm2-otiz-register-toolbar>.shlz-field:first-child{grid-column:auto}.fm2-otiz-register-toolbar>.shlz-button{width:100%}.fm2-otiz-facts{grid-template-columns:1fr}.fm2-otiz-steps{grid-template-columns:1fr 1fr}.fm2-otiz-workflow{padding:20px}.fm2-otiz-workflow h1{font-size:23px;line-height:30px}.fm2-otiz-workflow-actions{align-items:stretch;flex-direction:column}.fm2-otiz-workflow-actions form,.fm2-otiz-workflow-actions .shlz-button{width:100%}.fm2-otiz-object-row{padding:20px}.fm2-otiz-object-row>header{flex-direction:column}.fm2-otiz-archive table,.fm2-otiz-archive tbody,.fm2-otiz-archive tr,.fm2-otiz-archive td{display:table-row-group;width:auto}.fm2-otiz-archive tr{display:table-row}.fm2-otiz-archive td{display:table-cell}.fm2-otiz-archive thead{display:table-header-group}.fm2-otiz-archive button{width:auto}}
 @media(max-width:760px){.fm2-otiz-register-table{display:table}.fm2-otiz-register-table thead{position:static;width:auto;height:auto;overflow:visible;clip:auto}.fm2-otiz-register-table tbody{display:table-row-group}.fm2-otiz-register-table tr{display:table-row;padding:0}.fm2-otiz-register-table td{display:table-cell}.fm2-otiz-register-table td::before{content:none}}
 
 .fm2-otiz-page{width:100%;max-width:100%;padding:24px;box-sizing:border-box;overflow-x:clip;background:#f4f6f9}
