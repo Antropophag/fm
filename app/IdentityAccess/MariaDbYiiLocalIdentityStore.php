@@ -8,6 +8,8 @@ use yii\db\Connection;
 
 final class MariaDbYiiLocalIdentityStore extends Component
 {
+    public const LOGIN_SUCCEEDED = 'login_succeeded';
+
     public Connection|string $db = 'db';
     public string $tablePrefix = '';
     public string $identityKey = '';
@@ -43,9 +45,17 @@ final class MariaDbYiiLocalIdentityStore extends Component
         $this->db->createCommand()->insert($this->rawTable('fm2_pilot_auth_attempts'), ['email_normalized'=>$email,'succeeded'=>0,'attempted_at'=>new \yii\db\Expression('NOW(6)')])->execute();
     }
 
-    public function succeed(string $email): void
+    public function succeed(string $email, int $userId): void
     {
-        $this->db->createCommand()->delete($this->rawTable('fm2_pilot_auth_attempts'), 'BINARY email_normalized=BINARY :email', [':email'=>$email])->execute();
+        $this->db->transaction(function (Connection $db) use ($email, $userId): void {
+            $db->createCommand()->delete($this->rawTable('fm2_pilot_auth_attempts'), 'BINARY email_normalized=BINARY :email', [':email'=>$email])->execute();
+            $db->createCommand()->insert($this->rawTable('fm2_password_events'), [
+                'user_id' => $userId,
+                'action' => self::LOGIN_SUCCEEDED,
+                'actor_user_id' => $userId,
+                'occurred_at_utc' => new \yii\db\Expression('UTC_TIMESTAMP(6)'),
+            ])->execute();
+        });
     }
 
     public function grants(int $userId, string $permission): bool

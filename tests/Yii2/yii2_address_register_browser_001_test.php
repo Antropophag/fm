@@ -22,6 +22,6 @@ try{
  $before=$f->facts();$process=proc_open([getenv('FMONITOR_TEST_NODE_BINARY')?:'node',__DIR__.'/address_register_browser.mjs',$config],[0=>['file','/dev/null','r'],1=>['file',$h->artifacts.'/browser.log','a'],2=>['file',$h->artifacts.'/browser.log','a']],$pipes,$f->root);
  if(!is_resource($process))throw new TestFailure('browser spawn');$deadline=microtime(true)+110;do{$s=proc_get_status($process);if(!$s['running'])break;usleep(20000);}while(microtime(true)<$deadline);if($s['running'])throw new TestFailure('browser timeout '.$h->artifacts);
  $exit=$s['exitcode'];proc_close($process);$process=null;assertSameValue(0,$exit,'browser flow '.file_get_contents($h->artifacts.'/browser.log'));
- $result=json_decode(file_get_contents($h->artifacts.'/result.json'),true,flags:JSON_THROW_ON_ERROR);assertSameValue(true,$result['complete'],'complete interaction');assertSameValue([],$result['assetFailures'],'assets work');assertSameValue($before,$f->facts(),'UI no business/schema writes');
+ $result=json_decode(file_get_contents($h->artifacts.'/result.json'),true,flags:JSON_THROW_ON_ERROR);assertSameValue(true,$result['complete'],'complete interaction');assertSameValue([],$result['assetFailures'],'assets work');FMonitor2\Tests\Support\SuccessfulLoginFacts::assertOnly($f,$before,[9101,9101],'UI no business/schema writes');
  echo 'PASS: ADDRESS-REGISTER-001 browser; screenshots '.$qa."\n";
 }finally{if(is_resource($process)){proc_terminate($process,9);proc_close($process);}if($f instanceof ObjectQueueFixture)$f->close();}

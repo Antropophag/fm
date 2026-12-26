@@ -40,6 +40,23 @@ final class AuthController extends PilotController
   Yii::$app->response->headers->set('Cache-Control','no-store');Yii::$app->response->headers->set('Referrer-Policy','no-referrer');$r=Yii::$app->request;$token=$r->isPost?$this->scalar('token'):(string)$r->get('token','');$entry=null;$error='';$done=false;try{$entry=Yii::$app->userAccess->passwordReset($token);if($r->isPost){$o=Yii::$app->userAccess->resetPassword($token,$this->scalar('password'),$this->scalar('passwordConfirmation'));if($o['status']==='changed')$done=true;elseif($o['status']==='invalid_password')$error=$o['reason'];else{$entry=null;$error='Ссылка недействительна или истекла.';}}elseif($entry===null)$error='Ссылка недействительна или истекла.';}catch(\Throwable$e){throw new \RuntimeException('Password recovery unavailable.',0,$e);}return$this->render('@app/app/YiiRuntime/Views/password-form',['mode'=>'reset','email'=>$entry['email']??'','token'=>$token,'error'=>$error,'done'=>$done]);
  }
  public function actionLogout():Response{Yii::$app->user->logout();return$this->localRedirect('/pilot/login');}
- private function authenticate(string$e,string$p):?string{$s=$this->store();if($p===''||!mb_check_encoding($p,'UTF-8')||mb_strlen($p,'UTF-8')>200||$s->rateLimited($e)){$s->fail($e);return null;}$f=$s->findForLogin($e);if($f===null||!password_verify($p,$f['passwordHash'])){$s->fail($e);return null;}Yii::$app->user->login($f['identity'],0);$return=$this->safeReturn((string)Yii::$app->user->getReturnUrl('/pilot/objects'));Yii::$app->user->setReturnUrl('/pilot/objects');Yii::$app->session->close();$s->succeed($e);return$return;}
+ private function authenticate(string $email, string $password): ?string
+ {
+  $store=$this->store();
+  if($password===''||!mb_check_encoding($password,'UTF-8')||mb_strlen($password,'UTF-8')>200||$store->rateLimited($email)){
+   $store->fail($email);
+   return null;
+  }
+  $login=$store->findForLogin($email);
+  if($login===null||!password_verify($password,$login['passwordHash'])||!Yii::$app->user->login($login['identity'],0)){
+   $store->fail($email);
+   return null;
+  }
+  $return=$this->safeReturn((string)Yii::$app->user->getReturnUrl('/pilot/objects'));
+  Yii::$app->user->setReturnUrl('/pilot/objects');
+  Yii::$app->session->close();
+  $store->succeed($email,$login['identity']->getId());
+  return $return;
+ }
  private function store():MariaDbYiiLocalIdentityStore{return Yii::$app->localIdentity;}private function scalar(string$n):string{$v=Yii::$app->request->post($n,'');if(!is_string($v)||strlen($v)>1000)throw new BadRequestHttpException();return$v;}private function normalize(string$v):string{return mb_strtolower(trim($v));}private function validEmail(string$v):bool{return filter_var($v,FILTER_VALIDATE_EMAIL)!==false&&preg_match('/^[^@]+@shlz\.ru$/Di',$v)===1;}private function neutral():string{return'Не удалось войти. Проверьте адрес почты и данные доступа.';}private function safeReturn(string$u):string{return preg_match('#^/pilot/(?!assets(?:/|$)|login(?:/|$)|logout(?:/|$))[A-Za-z0-9/_?&=.%~-]*$#D',$u)===1?$u:'/pilot/objects';}private function localRedirect(string$u):Response{$x=Yii::$app->response;$x->statusCode=303;$x->headers->set('Location',$u);return$x;}private function uuid():string{$h=bin2hex(random_bytes(16));return substr($h,0,8).'-'.substr($h,8,4).'-4'.substr($h,13,3).'-a'.substr($h,17,3).'-'.substr($h,20,12);}
 }

@@ -459,6 +459,24 @@
       "consumers": []
     },
     {
+      "name": "admin-integration-status",
+      "patterns": [
+        "app/InstallationProcess/MariaDbIntegrationRunRead.php",
+        "app/Jobs/MariaDbProcessSignals.php",
+        "app/YiiRuntime/Controllers/IntegrationStatusController.php",
+        "app/YiiRuntime/Views/integration-diagnostics.php",
+        "app/YiiRuntime/Views/integration-run.php",
+        "app/YiiRuntime/Views/integration-status-bitrix-documents.php",
+        "app/YiiRuntime/Views/integration-status.php"
+      ],
+      "verifiers": [
+        "tests/Yii2/yii2_bitrix_documentation_status_001_test.php",
+        "tests/Yii2/yii2_integration_run_read_test.php",
+        "tests/Yii2/yii2_integration_status_001_test.php"
+      ],
+      "consumers": []
+    },
+    {
       "name": "erp-equipment-facts",
       "patterns": [
         "app/InstallationProcess/EquipmentFactsApplication.php",

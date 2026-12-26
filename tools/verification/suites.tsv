@@ -340,6 +340,7 @@ db	php	tests/Yii2/yii2_installer_utilization_forecast_001_test.php	integration
 db	php	tests/Yii2/yii2_installer_utilization_observations_001_test.php	integration
 db	php	tests/Yii2/yii2_installer_utilization_stage_one_001_test.php	integration
 db	php	tests/Yii2/yii2_installer_utilization_surfaces_001_test.php	integration
+db	php	tests/Yii2/yii2_integration_run_read_test.php	integration
 db	php	tests/Yii2/yii2_integration_status_001_test.php	integration
 db	php	tests/Yii2/yii2_jobs_console_db_001_test.php	integration
 db	php	tests/Yii2/yii2_legacy_identity_link_001_test.php	integration
