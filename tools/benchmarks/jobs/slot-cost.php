@@ -28,11 +28,11 @@ function measure(mysqli $db, callable $operation): array
 
 $db = new mysqli('db', 'bench', 'synthetic', 'bench');
 $sources = [
-    'workforce-hourly-v1' => [MariaDbWorkforceScheduler::class, 7],
-    'bitrix-order-document-links-hourly-v1' => [MariaDbOrderDocumentLinksScheduler::class, 0],
+    'workforce-hourly-v1' => [MariaDbWorkforceScheduler::class, 10],
+    'bitrix-order-document-links-hourly-v1' => [MariaDbOrderDocumentLinksScheduler::class, 30],
     'erp-equipment-facts-hourly-v1' => [MariaDbEquipmentFactsScheduler::class, 0],
-    'legacy-checklist-hourly-v1' => [MariaDbLegacyChecklistScheduler::class, 0],
-    'osticket-hourly-v1' => [MariaDbOsTicketScheduler::class, 0],
+    'legacy-checklist-hourly-v1' => [MariaDbLegacyChecklistScheduler::class, 5],
+    'osticket-hourly-v1' => [MariaDbOsTicketScheduler::class, 15],
 ];
 foreach ([720, 8760] as $hours) {
     $prefix = "h{$hours}_";

@@ -250,9 +250,9 @@ try {
 
     $jobCount = static fn(): int => (int)$db->query("SELECT COUNT(*) FROM {$prefix}fm2_jobs WHERE job_type='legacy.checklist.sync'")->fetch_row()[0];
     $scheduler = new MariaDbLegacyChecklistScheduler($db,$prefix);
-    $hour = $scheduler->tick('2026-09-10T10:01:00.000000Z');
+    $hour = $scheduler->tick('2026-09-10T10:05:00.000000Z');
     $repeat = $scheduler->tick('2026-09-10T10:59:59.000000Z');
-    $next = $scheduler->tick('2026-09-10T11:00:00.000000Z');
+    $next = $scheduler->tick('2026-09-10T11:05:00.000000Z');
     assertSameValue([true,false,$hour['jobId'],true,2],[$hour['created'],$repeat['created'],$repeat['jobId'],$next['created'],$jobCount()],'R4 enqueue at most once per hour');
 
     $passwordFile = $native->artifacts.'/legacy-source-password';

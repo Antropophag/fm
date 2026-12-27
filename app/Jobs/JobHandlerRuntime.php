@@ -32,7 +32,13 @@ final class JobHandlerRuntime
         if ($job['jobType'] === 'bitrix.order-document-links.sync') {
             try { $result=$documentSync===null?BitrixOrderDocumentLinksSyncController::runJob($config):$documentSync(); }
             catch (\Throwable) { return ['status'=>'retryable','failureCode'=>'BITRIX_ORDER_DOCUMENT_LINKS_SYNC_FAILED']; }
-            if (($result['status'] ?? null) === 'published') return ['status'=>'completed','result'=>['published'=>(int)($result['count']??0)]];
+            if (($result['status'] ?? null) === 'published') {
+                $summary = ['published'=>(int)($result['count'] ?? 0)];
+                foreach (['received','inserted','updated','deleted','unchanged','fetchMs','publishMs'] as $key) {
+                    if (isset($result['metrics'][$key])) $summary[$key] = (int)$result['metrics'][$key];
+                }
+                return ['status'=>'completed','result'=>$summary];
+            }
             return ['status'=>'retryable','failureCode'=>'BITRIX_ORDER_DOCUMENT_LINKS_SYNC_FAILED'];
         }
         $result=WorkforceSyncConsole::runJob($job,$config);

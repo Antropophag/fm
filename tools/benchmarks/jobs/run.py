@@ -87,7 +87,9 @@ def measure(containers, case, hours, seconds):
         original = json.loads(outputs[1]) or {}
         after = sample(containers)
     results = timings(json.loads(php('report', last=last)), original)
-    expected = {'idle': [], 'hour': [1, 1], 'long': [1, 1, 2], 'blocked': [1, 1], 'split': [1, 1]}[case]
+    if case == 'hour' and [job['type'] for job in results] != ['erp.equipment-facts.sync']:
+        raise RuntimeError(f'unexpected hourly jobs: {results}')
+    expected = {'idle': [], 'hour': [1], 'long': [1, 1, 2], 'blocked': [1, 1], 'split': [1, 1]}[case]
     if sorted(len(j['attempts']) for j in results) != expected or any('first_claim_to_completion_s' not in j for j in results):
         raise RuntimeError(f'incomplete scenario: {results}')
     if case in ('blocked', 'split'):
