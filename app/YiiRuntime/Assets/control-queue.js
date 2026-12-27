@@ -342,7 +342,7 @@
     runLifecycle();
   });
   const networkNotice = document.createElement('p');
-  networkNotice.className = 'fm2-control-description';
+  networkNotice.className = 'shlz-alert';
   networkNotice.setAttribute('role', 'status');
   networkNotice.textContent = 'Без сети. Для планирования, изменения списка и просмотра документов нужно подключение.';
   e.querySelector('.fm2-control-header')?.after(networkNotice);
