@@ -7,6 +7,23 @@ final readonly class MariaDbFactoryNumberTargets
     public static function create(\mysqli $db,string $prefix):self{return new self($db,$prefix);}
     public function __construct(private \mysqli $db,private string $prefix)
     {MariaDbSchemaInspector::validateTablePrefix($prefix);}
+    /** @return list<string> Existing links stay in scope regardless of the ERP document date. */
+    public function linkedNumbers(): array
+    {
+        $number = MariaDbEffectiveObjectDetails::sqlValue('zavnumber', 'm.zavnumber');
+        $rows = $this->db->query("SELECT DISTINCT {$number} AS linked_number
+            FROM `{$this->prefix}fm_maintable` m
+            LEFT JOIN `{$this->prefix}fm2_object_detail_edits` e ON e.object_id=m.id
+            ORDER BY linked_number");
+        $numbers = [];
+        while ($row = $rows->fetch_row()) {
+            if (!FactoryNumberTargetValue::isMissing($row[0])) {
+                $numbers[] = (string) $row[0];
+            }
+        }
+        return $numbers;
+    }
+
     public function currentTargets():array
     {
         $ids=$this->db->query("SELECT id,workdatestart FROM `{$this->prefix}fm_maintable` ORDER BY id")->fetch_all(MYSQLI_NUM);

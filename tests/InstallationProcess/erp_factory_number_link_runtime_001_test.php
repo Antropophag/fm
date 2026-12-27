@@ -23,6 +23,9 @@ try {
  assertSameValue('candidate_not_ready',$late->execute($cmd(104))['reasonCode'],'expired publication cannot assign');
  $result=$app->execute($cmd(105));assertSameValue('applied',$result['status'],'qualified empty assignment');
  assertSameValue('00123.26',MariaDbEffectiveObjectDetails::create($db,$p,$p)->read(4512)['zavnumber']['value'],'effective value used by consumers');
+ $linked=FMonitor2\InstallationProcess\MariaDbFactoryNumberTargets::create($db,$p)->linkedNumbers();
+ assertSameValue(true,in_array('00123.26',$linked,true),'daily ERP scope includes the effective link, not only the import');
+ assertSameValue(false,in_array('0',$linked,true),'missing numbers do not widen the ERP scope');
  assertSameValue('system',MariaDbEffectiveObjectDetails::create($db,$p,$p)->read(4512)['zavnumber']['source'],'effective value exposes truthful system provenance');
  assertSameValue('replayed',$app->execute($cmd(105))['status'],'retry receipt');
  assertSameValue('request_id_conflict',$app->execute($cmd(105,'shadow'))['reasonCode'],'payload conflict');

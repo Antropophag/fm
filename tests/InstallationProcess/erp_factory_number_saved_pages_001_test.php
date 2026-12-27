@@ -19,7 +19,15 @@ try {
  assertSameValue(0,$app->read(18,$f->scope,['q'=>'%_'])['total'],'wildcards are literal');
  // Deliberately remove chunks after publication: public GET/houses/scopes must use saved projection only.
  $f->web->db->query("DELETE FROM `{$f->web->p}fm2_factory_match_chunks`");
- assertSameValue(2,$app->read(18,$f->scope,[])['total'],'GET never rebuilds input/matcher');
+ $saved=$app->read(18,$f->scope,[]);
+ assertSameValue(2,$saved['total'],'GET never rebuilds input/matcher');
+ $byId=array_column($saved['rows'],null,'objectId');
+ assertSameValue(['00124.26'],array_column($byId[4512]['otherEntranceCandidates'],'factoryNumber'),'GET restores only neighbouring entrance');
+ assertSameValue(1,count($byId[4513]['otherEntranceCandidates']),'same house index reused for second object');
+ assertSameValue('invalid',$app->read(18,$f->scope,['view'=>'entrance'])['status'],'internal house lists are not a public view');
+ $stored=$f->web->db->query("SELECT view_kind,row_json FROM `{$f->web->p}fm2_factory_projection_rows` WHERE view_kind IN ('objects','entrance')")->fetch_all(MYSQLI_ASSOC);
+ assertSameValue(3,count($stored),'one shared diagnostic list for two objects');
+ foreach($stored as $entry)if($entry['view_kind']==='objects')assertSameValue([],json_decode($entry['row_json'],true)['otherEntranceCandidates']??[],'no copies of neighbours per object');
  assertSameValue(1,count($app->houses(18,$f->scope,'')['houses']),'cheap saved house lookup');
  assertSameValue('ok',$app->scopes(18)['status'],'cheap scope labels');
  assertSameValue('rejected',$app->read(95,$f->scope,[])['status'],'projection RBAC preserved');

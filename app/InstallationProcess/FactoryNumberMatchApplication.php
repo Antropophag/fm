@@ -9,7 +9,7 @@ namespace FMonitor2\InstallationProcess;
  */
 final class FactoryNumberMatchApplication
 {
-    public const MATCHING_RULES_VERSION='factory-number-match-runtime-v5';
+    public const MATCHING_RULES_VERSION='factory-number-match-runtime-v6';
     public const SYNTAX_RULES_VERSION='factory-local-address-syntax-v1';
     private array $syntaxCache;
     private array $newSyntaxCache=[];
@@ -42,15 +42,13 @@ final class FactoryNumberMatchApplication
 
         $houseIndexes = $this->houseIndexes($houses);
         $housesByFias=[];foreach($houses as$h)if(is_string($h['fiasId']??null))$housesByFias[strtolower($h['fiasId'])][]=$h;
-        $houseReferenceConflicts=[];
-        $houseMatches = [];
         $ambiguousHouseMatches = [];
-        $parsedRows = [];
-        $rowAddressStatus = [];
         $sourceRows = [];
         foreach ($rows as $index => $row) {
-            $geography = FactoryNumberMoscowScope::classify((string) ($row['rawAddress'] ?? ''));
-            $parsed = $geography === 'outside_moscow' ? null : $this->parseSyntax((string) ($row['rawAddress'] ?? ''));
+            $raw = (string) ($row['rawAddress'] ?? '');
+            $blank = preg_match('/^\s*$/uD', $raw) === 1;
+            $geography = $blank ? 'unknown' : FactoryNumberMoscowScope::classify($raw);
+            $parsed = $blank || $geography === 'outside_moscow' ? null : $this->parseSyntax($raw);
             $correctionMethod = null;
             $staleCorrection = false;
             $surveyId = (string) ($row['surveyId'] ?? '');
@@ -91,10 +89,9 @@ final class FactoryNumberMatchApplication
                     $correctionMethod='erp_order_delivery_house';
                 }
             }
-            $houseReferenceConflicts[$index]=$houseConflict;
-            $parsedRows[$index] = $parsed;
             $matchingHouses = $staleCorrection || $parsed === null ? [] : ($erpHouse!==null?[$erpHouse]:$this->matchingHouses($parsed, $houseIndexes['exact']));
-            $addressStatus = $geography === 'outside_moscow' ? 'no_target' : 'unparsed';
+            // An empty string has nothing to parse. A correction or delivery house can still recover it.
+            $addressStatus = $blank || $geography === 'outside_moscow' ? 'no_target' : 'unparsed';
             $houseId = null;
             $method = null;
             if ($staleCorrection) {
@@ -103,17 +100,16 @@ final class FactoryNumberMatchApplication
                 $addressStatus = 'address_review_required';
             } elseif ($parsed !== null && count($matchingHouses) > 1) {
                 $addressStatus = 'ambiguous_house';
-                $ambiguousHouseMatches[$index]=array_values(array_unique(array_map(static fn(array$house):string=>(string)$house['id'],$matchingHouses)));
+                $ambiguousHouseMatches[$index] = array_unique(array_column($matchingHouses, 'id'));
             } elseif ($parsed !== null && count($matchingHouses) === 1) {
                 $addressStatus = $parsed['entranceKind'] === 'entrance' ? 'matched' : 'address_review_required';
                 $houseId = $matchingHouses[0]['id'];
                 $method = $parsed['entranceKind'] === 'entrance' ? ($correctionMethod ?? 'local_exact') : $correctionMethod;
-                $houseMatches[$index] = $houseId;
             } elseif ($parsed !== null) {
                 $addressStatus = $this->hasBaseHouseMatch($parsed, $houseIndexes['base']) ? 'address_review_required' : 'no_target';
             }
             if($houseConflict)$addressStatus='address_review_required';
-            $sourceRows[] = [
+            $sourceRows[$index] = [
                 'surveyId' => $row['surveyId'] ?? null,
                 'addressStatus' => $addressStatus,
                 'houseReferenceConflict' => $houseConflict,
@@ -127,15 +123,28 @@ final class FactoryNumberMatchApplication
                     'region', 'city', 'street', 'streetType', 'house', 'houseType', 'corpus', 'building',
                 ])),
             ];
-            $rowAddressStatus[$index] = $addressStatus;
+            if ($houseId !== null && $parsed['entranceKind'] === 'entrance' && !($parsed['equipmentUncertain'] ?? false)) {
+                $entranceKey = $this->entranceKey($parsed['entrance']);
+                if ($entranceKey !== null) {
+                    $sourceRows[$index]['entranceKey'] = $entranceKey;
+                }
+            }
         }
-        usort($sourceRows, fn (array $a, array $b): int => (string) $a['surveyId'] <=> (string) $b['surveyId']);
 
         $unitNumbers = [];
         $numberUnits = [];
-        foreach ($rows as $row) {
+        $linked = [];
+        foreach ($objects as $object) {
+            if (!FactoryNumberTargetValue::isMissing($object['factoryNumber'])) {
+                $linked[trim((string) $object['factoryNumber'])] = [];
+            }
+        }
+        foreach ($rows as $rowIndex => $row) {
             $unit = $row['unitId'] ?? null;
             $number = $row['factoryNumber'] ?? null;
+            if (is_string($number) && isset($linked[$number])) {
+                $linked[$number][] = $rowIndex;
+            }
             if (is_string($unit) && $unit !== '' && is_string($number) && $number !== '' && $number !== '0') {
                 $unitNumbers[$unit][$number] = true;
                 $numberUnits[$number][$unit] = true;
@@ -144,39 +153,62 @@ final class FactoryNumberMatchApplication
 
         $withdrawnSurveys=[];foreach($rows as$r)if(($r['active']??null)===false)$withdrawnSurveys[(string)($r['surveyId']??'')]=true;
         $rowsByHouse = [];
-        $broadUnknownRows = [];
-        foreach ($rows as $rowIndex => $_row) {
-            if (isset($houseMatches[$rowIndex])) {
-                $rowsByHouse[(string) $houseMatches[$rowIndex]][] = $rowIndex;
-            } elseif(isset($ambiguousHouseMatches[$rowIndex])) {
-                foreach($ambiguousHouseMatches[$rowIndex]as$houseId)$rowsByHouse[$houseId][]=$rowIndex;
-            } elseif (($rows[$rowIndex]['active']??null)!==false && ($rowAddressStatus[$rowIndex] ?? 'unparsed') !== 'no_target') {
-                $broadUnknownRows[] = $rowIndex;
-            }
-        }
+        $rowsByEntrance = [];
+        $unknownByHouse = [];
+        $identityConflictByHouse = [];
         $broadUnknownCandidates = [];
-        foreach ($broadUnknownRows as $rowIndex) {
-            $broadUnknownCandidates[] = $this->candidate($rows[$rowIndex], $source, $dictionary);
+        foreach ($sourceRows as $rowIndex => $sourceRow) {
+            $row = $rows[$rowIndex];
+            $houseIds = $sourceRow['houseId'] !== null ? [$sourceRow['houseId']] : ($ambiguousHouseMatches[$rowIndex] ?? []);
+            if ($houseIds === []) {
+                if ($row['active'] !== false && $sourceRow['addressStatus'] !== 'no_target') {
+                    $broadUnknownCandidates[] = $this->candidate($row, $source, $dictionary);
+                }
+                continue;
+            }
+            $unit = $row['unitId'] ?? null;
+            $number = $row['factoryNumber'] ?? null;
+            foreach ($houseIds as $houseId) {
+                // Preserve strict house identity even for numeric strings used as PHP array keys.
+                $houseKey = serialize($houseId);
+                $rowsByHouse[$houseKey][] = $rowIndex;
+                if (isset($sourceRow['entranceKey'])) {
+                    $rowsByEntrance[$houseKey][$sourceRow['entranceKey']][] = $rowIndex;
+                } else {
+                    $unknownByHouse[$houseKey][] = $rowIndex;
+                }
+                // The identity guard is house-wide, even when the conflicting rows are not materialized.
+                if ((is_string($unit) && count($unitNumbers[$unit] ?? []) > 1)
+                    || (is_string($number) && count($numberUnits[$number] ?? []) > 1)) {
+                    $identityConflictByHouse[$houseKey] = true;
+                }
+            }
         }
         usort($broadUnknownCandidates, static fn (array $a, array $b): int => [(string) $a['unitId'], (string) $a['surveyId']] <=> [(string) $b['unitId'], (string) $b['surveyId']]);
 
         $matrix = [];
         $sourceDegree = [];
         foreach ($objects as $objectIndex => $object) {
-            foreach ($rowsByHouse[(string) ($object['houseId'] ?? '')] ?? [] as $rowIndex) {
-                $row = $rows[$rowIndex];
-                $structural = isset($ambiguousHouseMatches[$rowIndex])?'possible_unknown':$this->structuralEdge($object, $parsedRows[$rowIndex], $houseMatches[$rowIndex] ?? null);
-                if ($structural === 'excluded') {
-                    continue;
-                }
-                $candidate = $this->candidate($row, $source, $dictionary);
-                $candidate['addressMatch']=match($structural){'proven'=>'same_entrance','contradicted'=>'other_entrance',default=>'entrance_unknown'};
-                $candidate['rawAddress']=$row['rawAddress']??null;
-                $candidate['entrance']=$parsedRows[$rowIndex]['entrance']??null;
-                $candidate['entranceKind']=$parsedRows[$rowIndex]['entranceKind']??null;
-                $candidate['houseReferenceConflict']=$houseReferenceConflicts[$rowIndex]??false;
-                $edge = ($candidate['_active']??null)===false ? 'contradicted' : ($structural === 'proven' ? ($candidate['houseReferenceConflict']?'possible_unknown':$this->equipmentEdge($object, $candidate)) : $structural);
-                $matrix[$objectIndex][$rowIndex] = ['candidate' => $candidate, 'edge' => $edge, 'structural' => $structural];
+            $houseKey = serialize($object['houseId']);
+            $entranceKey = $this->entranceKey($object['entrance']);
+            $rowIndexes = $entranceKey === null
+                ? ($rowsByHouse[$houseKey] ?? [])
+                : array_merge($rowsByEntrance[$houseKey][$entranceKey] ?? [], $unknownByHouse[$houseKey] ?? []);
+            foreach ($rowIndexes as $rowIndex) {
+                $sourceRow = $sourceRows[$rowIndex];
+                $exact = $entranceKey !== null && isset($sourceRow['entranceKey']);
+                $candidate = $this->candidate($rows[$rowIndex], $source, $dictionary);
+                $candidate['addressMatch'] = $exact ? 'same_entrance' : 'entrance_unknown';
+                $candidate['rawAddress'] = $sourceRow['rawAddress'];
+                $candidate['entrance'] = $sourceRow['entrance'];
+                $candidate['entranceKind'] = $sourceRow['entranceKind'];
+                $candidate['houseReferenceConflict'] = $sourceRow['houseReferenceConflict'];
+                $edge = match (true) {
+                    $candidate['_active'] === false => 'contradicted',
+                    !$exact || $candidate['houseReferenceConflict'] => 'possible_unknown',
+                    default => $this->equipmentEdge($object, $candidate),
+                };
+                $matrix[$objectIndex][$rowIndex] = ['candidate' => $candidate, 'edge' => $edge];
                 if ($edge !== 'contradicted') {
                     $sourceDegree[$rowIndex] = ($sourceDegree[$rowIndex] ?? 0) + 1;
                 }
@@ -188,68 +220,76 @@ final class FactoryNumberMatchApplication
             $entries = $matrix[$objectIndex] ?? [];
             $candidates = array_column($entries, 'candidate');
             usort($candidates, static fn (array $a, array $b): int => [(string) $a['unitId'], (string) $a['surveyId']] <=> [(string) $b['unitId'], (string) $b['surveyId']]);
-            $result = ['objectId' => $object['objectId'] ?? null, 'status' => 'no_candidate', 'candidates' => $candidates, 'discrepancies' => []];
-
-            if ($entries !== []) {
-                $identityConflict = false;
-                foreach ($candidates as $candidate) {
-                    $unit = $candidate['unitId'];
-                    $number = $candidate['factoryNumber'];
-                    $identityConflict = $identityConflict
-                        || (is_string($unit) && count($unitNumbers[$unit] ?? []) > 1)
-                        || (is_string($number) && count($numberUnits[$number] ?? []) > 1);
+            $houseKey = serialize($object['houseId']);
+            $otherEntranceCount = count($rowsByHouse[$houseKey] ?? []) - count($entries);
+            $result = [
+                'objectId' => $object['objectId'],
+                'status' => $otherEntranceCount > 0 ? 'entrance_conflict' : 'no_candidate',
+                'candidates' => $candidates, 'discrepancies' => [],
+                'otherEntranceCandidates' => [], 'otherEntranceCount' => $otherEntranceCount,
+            ];
+            if ($otherEntranceCount > 0) {
+                $result['entranceKey'] = $this->entranceKey($object['entrance']);
+            }
+            if (isset($identityConflictByHouse[$houseKey])) {
+                $result['status'] = 'source_identity_conflict';
+            } elseif ($entries !== []) {
+                $possible = array_filter($entries, static fn (array $entry): bool => $entry['edge'] !== 'contradicted');
+                $proven = array_filter($entries, static fn (array $entry): bool => $entry['edge'] === 'proven');
+                $selectedIndex = null;
+                if (count($possible) === 1 && count($proven) === 1) {
+                    $rowIndex = array_key_first($proven);
+                    if (($sourceDegree[$rowIndex] ?? 0) === 1) {
+                        $selectedIndex = $rowIndex;
+                    }
                 }
-                if ($identityConflict) {
-                    $result['status'] = 'source_identity_conflict';
-                } else {
-                    $possible = array_filter($entries, static fn (array $entry): bool => $entry['edge'] !== 'contradicted');
-                    $proven = array_filter($entries, static fn (array $entry): bool => $entry['edge'] === 'proven');
-                    $selectedIndex = null;
-                    if (count($possible) === 1 && count($proven) === 1) {
-                        $rowIndex = array_key_first($proven);
-                        if (($sourceDegree[$rowIndex] ?? 0) === 1) {
-                            $selectedIndex = $rowIndex;
-                        }
-                    }
-                    $solePossibleIndex = count($possible) === 1 ? array_key_first($possible) : null;
-                    if ($selectedIndex === null && (count($possible) > 1
-                        || ($solePossibleIndex !== null && ($sourceDegree[$solePossibleIndex] ?? 0) > 1))) {
-                        $result['status'] = 'ambiguous_equipment';
-                        $result['reasonCode'] = $this->hasUnknownCandidate($candidates) ? 'unresolved_competitor' : 'indistinguishable_equipment';
-                        goto result_ready;
-                    }
-                    $sameEntrance = array_filter($entries, static fn(array$entry):bool=>$entry['structural']==='proven');
-                    $chosenIndex = $selectedIndex ?? $solePossibleIndex ?? array_key_first($sameEntrance) ?? array_key_first($entries);
-                    $candidate = $entries[$chosenIndex]['candidate'];
-                    $result['discrepancies'] = $this->discrepancies($object, $candidate);
-                    $result['status'] = $this->singleStatus($candidate, $result['discrepancies']);
-                    if ($selectedIndex !== null && $result['status'] === 'qualified_unique') {
-                        $result['qualifiedUnitId'] = $candidate['unitId'];
-                    } elseif ($selectedIndex === null && $result['status'] === 'qualified_unique') {
-                        $result['status'] = $this->onlyEntranceContradiction($entries) ? 'entrance_conflict' : 'parameter_conflict';
-                    }
-                    if ($result['status'] === 'qualified_unique' && (!$ready || !$this->targetCanQualify($targets, $dictionary, $input))) {
-                        $result['status'] = 'source_not_ready';
-                    }
+                $solePossibleIndex = count($possible) === 1 ? array_key_first($possible) : null;
+                if ($selectedIndex === null && (count($possible) > 1
+                    || ($solePossibleIndex !== null && ($sourceDegree[$solePossibleIndex] ?? 0) > 1))) {
+                    $result['status'] = 'ambiguous_equipment';
+                    $result['reasonCode'] = $this->hasUnknownCandidate($candidates) ? 'unresolved_competitor' : 'indistinguishable_equipment';
+                    goto result_ready;
+                }
+                // Exact rows precede unknown rows in the index lookup; fallback is diagnostic only.
+                $chosenIndex = $selectedIndex ?? $solePossibleIndex ?? array_key_first($entries);
+                $candidate = $entries[$chosenIndex]['candidate'];
+                $result['discrepancies'] = $this->discrepancies($object, $candidate);
+                $result['status'] = $this->singleStatus($candidate, $result['discrepancies']);
+                if ($selectedIndex !== null && $result['status'] === 'qualified_unique') {
+                    $result['qualifiedUnitId'] = $candidate['unitId'];
+                } elseif ($selectedIndex === null && $result['status'] === 'qualified_unique') {
+                    $result['status'] = 'parameter_conflict';
+                }
+                if ($result['status'] === 'qualified_unique' && (!$ready || !$this->targetCanQualify($targets, $dictionary, $input))) {
+                    $result['status'] = 'source_not_ready';
                 }
             }
-            $result['usesUnresolvedCandidates']=count(array_filter($entries,static fn(array$entry):bool=>$entry['edge']==='possible_unknown'))>0;
             result_ready:
-            usort($result['candidates'], static fn (array $a, array $b): int => [(string) $a['unitId'], (string) $a['surveyId']] <=> [(string) $b['unitId'], (string) $b['surveyId']]);
+            $result['usesUnresolvedCandidates']=count(array_filter($entries,static fn(array$entry):bool=>$entry['edge']==='possible_unknown'))>0;
             foreach ($result['candidates'] as &$publicCandidate) {
                 unset($publicCandidate['_active'], $publicCandidate['_orderQualified']);
             }
             unset($publicCandidate);
-            $result['otherEntranceCandidates']=[];
-            $hasExactEntrance=count(array_filter($result['candidates'],static fn(array$c):bool=>($c['addressMatch']??null)==='same_entrance'))>0;
-            if($hasExactEntrance){
-                $result['otherEntranceCandidates']=array_values(array_filter($result['candidates'],static fn(array$c):bool=>($c['addressMatch']??null)==='other_entrance'));
-                $result['candidates']=array_values(array_filter($result['candidates'],static fn(array$c):bool=>($c['addressMatch']??null)!=='other_entrance'));
-            }
             $result['numberMissing']=FactoryNumberTargetValue::isMissing($object['factoryNumber']??null);
             $result['numberProposal']=null;
             if(!$result['numberMissing']){
                 $result['status']='target_already_filled';
+                // Verify the exact stored number, independently of candidates for the entrance.
+                $indices = $linked[trim((string) $object['factoryNumber'])];
+                $index = count($indices) === 1 ? $indices[0] : null;
+                $result['existingNumberCheck'] = match (true) {
+                    !$ready => 'source_not_ready',
+                    !$indices => 'not_in_snapshot',
+                    $index === null => 'ambiguous_number',
+                    $sourceRows[$index]['houseReferenceConflict'] => 'address_reference_conflict',
+                    $sourceRows[$index]['houseId'] === null || $object['houseId'] === null => 'house_unknown',
+                    $sourceRows[$index]['houseId'] !== $object['houseId'] => 'house_conflict',
+                    !isset($sourceRows[$index]['entranceKey']) || $this->entranceKey($object['entrance']) === null => 'entrance_unknown',
+                    !isset($entries[$index]) => 'entrance_conflict',
+                    !$rows[$index]['active'] || !$rows[$index]['orderQualified'] => 'order_not_qualified',
+                    $entries[$index]['edge'] === 'proven' && !isset($identityConflictByHouse[$houseKey]) => 'matched',
+                    default => 'equipment_review',
+                };
                 unset($result['qualifiedUnitId']);
             }elseif(count($result['candidates'])===1){
                 $proposal=$result['candidates'][0];
@@ -261,6 +301,7 @@ final class FactoryNumberMatchApplication
             $results[] = $result;
         }
 
+        usort($sourceRows, fn (array $a, array $b): int => (string) $a['surveyId'] <=> (string) $b['surveyId']);
         usort($results, static function (array $a, array $b): int {
             $ordinary = static fn (array $x): int => $x['status'] === 'qualified_unique' ? 1 : 0;
             return [$ordinary($a), $a['objectId']] <=> [$ordinary($b), $b['objectId']];
@@ -663,19 +704,10 @@ final class FactoryNumberMatchApplication
         return isset($index[$this->houseKey($parsed,true)]);
     }
 
-    private function structuralEdge(array $object, ?array $parsed, mixed $houseId): string
+    private function entranceKey(mixed $value): ?string
     {
-        if ($parsed === null) {
-            return 'possible_unknown';
-        }
-        if ($houseId !== ($object['houseId'] ?? null)) {
-            return 'excluded';
-        }
-        if ($parsed['entranceKind'] !== 'entrance' || ($parsed['equipmentUncertain'] ?? false)) {
-            return 'possible_unknown';
-        }
-        return $this->fold((string) $parsed['entrance']) === $this->fold((string) ($object['entrance'] ?? ''))
-            ? 'proven' : 'contradicted';
+        $key = $this->fold((string) $value);
+        return preg_match('/^[0-9]+[а-яё]?$/uiD', $key) === 1 ? $key : null;
     }
 
     private function equipmentEdge(array $object, array $candidate): string
@@ -697,16 +729,6 @@ final class FactoryNumberMatchApplication
             $unknown = true;
         }
         return $unknown ? 'possible_unknown' : 'proven';
-    }
-
-    private function onlyEntranceContradiction(array $entries): bool
-    {
-        foreach ($entries as $entry) {
-            if ($entry['structural'] !== 'contradicted') {
-                return false;
-            }
-        }
-        return $entries !== [];
     }
 
     private function fold(string $value): string
