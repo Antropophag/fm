@@ -37,9 +37,9 @@ $comparison=static function(string$key,array$fm,array$candidate,bool$proposed=fa
 $url=static fn(array$delta):string=>$base.'?'.http_build_query(array_merge($query,$delta),'','&',PHP_QUERY_RFC3986);
 ViewSupport::begin($this,'Сличение заводских номеров',$identity,'admin-factory-reconciliation','wide');?>
 <main class="fm2-reconcile" data-reconcile>
- <header class="fm2-reconcile-head"><div><h1>Сличение заводских номеров</h1><p>Получите заводской номер из 1С по адресу и полному номеру подъезда. Ноль в FM означает, что номер не заполнен.</p></div><?php
+ <header class="fm2-reconcile-head"><div><h1>Сличение заводских номеров</h1><p><?=$query['view']==='issues'?'Здесь только заполненные номера, которые нужно проверить. Сличение не заменяет их автоматически.':'Получите заводской номер из 1С по адресу и полному номеру подъезда. Ноль в FM означает, что номер не заполнен.'?></p></div><?php
  $total = (int)($result['total'] ?? 0);
- $forms = $query['view'] === 'objects' ? ['объект FM', 'объекта FM', 'объектов FM'] : ['строка 1С', 'строки 1С', 'строк 1С'];
+ $forms = $query['view'] !== 'source' ? ['объект FM', 'объекта FM', 'объектов FM'] : ['строка 1С', 'строки 1С', 'строк 1С'];
  $unit = ($total % 100 >= 11 && $total % 100 <= 14) ? $forms[2] : match ($total % 10) {
      1 => $forms[0], 2, 3, 4 => $forms[1], default => $forms[2],
  };
@@ -50,22 +50,43 @@ ViewSupport::begin($this,'Сличение заводских номеров',$i
  <?php elseif(($result['status']??'')==='preview'):$p=$result['preview'];$cmd=$result['command'];$wire=rtrim(strtr(base64_encode(json_encode($cmd,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)),'+/','-_'),'=');?><section class="fm2-reconcile-preview"><h2>Проверка адресного исправления</h2><?php foreach($p['affectedRows']??[]as$affected):?><p><strong><?=Html::encode((string)($affected['rawAddress']??''))?></strong></p><?php endforeach?><p><?=Html::encode((string)$cmd['reason'])?></p><p>Затронуто строк: <?=count($p['affectedRows']??[])?></p><form method="post" action="<?=$base?>/execute"><?=Html::hiddenInput('_csrf',$csrf)?><?=Html::hiddenInput('scope',$query['scope'])?><?=Html::hiddenInput('command',$wire)?><?=Html::hiddenInput('fingerprint',$p['fingerprint'])?><?=Html::hiddenInput('requestId',ViewSupport::uuid())?><?php foreach($return as$k=>$v)echo Html::hiddenInput($k,$v);?><button class="shlz-button shlz-button--primary">Сохранить исправление</button></form></section>
  <?php elseif(($result['status']??'')==='conflict'):?><section class="fm2-reconcile-preview"><h2>Данные изменились</h2><p>Обновите очередь и повторите действие.</p><p><?=Html::encode((string)($result['command']['reason']??''))?></p><a class="shlz-button shlz-button--primary" href="<?=$url([])?>">Обновить</a></section>
  <?php else:?>
+ <nav class="fm2-reconcile-tabs" aria-label="Режим сличения">
+ <?php foreach (['objects'=>'Объекты FM','issues'=>'Расхождения','source'=>'Исходные строки 1С'] as $tab=>$label): ?>
+ <a href="<?=Html::encode($url(['view'=>$tab,'page'=>'1','status'=>'','startYear'=>'','number'=>'','reason'=>''] + ($tab==='issues' ? ['q'=>'','program'=>''] : [])))?>" <?=$query['view']===$tab?'aria-current="page"':''?>><?=$label?><?=$tab==='issues' && isset($result['issueCounts'])?' · '.array_sum($result['issueCounts']):''?></a>
+ <?php endforeach ?>
+ </nav>
+ <?php if ($query['view']==='issues'):
+     $issueLabels=['swap'=>'Возможная перестановка','entrance'=>'Другой подъезд','house'=>'Другой дом','parameters'=>'Характеристики различаются','missing'=>'Номера нет в снимке 1С','unknown'=>'Недостаточно данных'];
+     $counts = $result['issueCounts'] ?? null;
+     if ($counts !== null): ?>
+ <nav class="fm2-issue-types" aria-label="Причины по всему снимку">
+ <?php foreach ([''=>'Все причины']+$issueLabels as $key=>$label):
+     $count = $key === '' ? array_sum($counts) : ($counts[$key] ?? 0);
+     if (!$count && $key !== '' && $key !== $query['status']) continue; ?>
+     <a href="<?=Html::encode($url(['status'=>$key,'page'=>'1']))?>" <?=$query['status']===$key?'aria-current="page"':''?>><?=$label?> <strong><?=$count?></strong></a>
+ <?php endforeach ?>
+ </nav>
+ <?php endif; endif ?>
  <form class="fm2-reconcile-filters" method="get" action="<?=$base?>"><?=Html::hiddenInput('scope',$query['scope'])?><?=Html::hiddenInput('view',$query['view'])?>
  <label class="shlz-field fm2-reconcile-search"><span class="shlz-field__label">Поиск по адресу или номеру</span><span class="shlz-field__control"><input class="shlz-input" name="q" maxlength="200" value="<?=Html::encode($query['q'])?>" placeholder="Улица, подъезд или номер" title="Улица, подъезд, регномер, заводской номер"></span></label>
+ <?php if($query['view']!=='issues'): ?>
  <?=ViewSupport::choice('status',$query['status'],[''=>'Все состояния']+($query['view']==='objects'?$displayLabels:$statusLabels)+['with_address'=>'Есть строки по адресу','without_address'=>'Нет строк по адресу'],'Состояние')?>
+ <?php else: ?>
+ <?=Html::hiddenInput('status',$query['status'])?>
+ <?php endif ?>
  <label class="shlz-field"><span class="shlz-field__label">Программа</span><span class="shlz-field__control"><input class="shlz-input" name="program" value="<?=Html::encode($query['program'])?>" placeholder="Все программы"></span></label>
  <?php if($query['view']==='objects'):?>
  <?=ViewSupport::choice('startYear',(string)($query['startYear']??''),[''=>'Все даты','2026'=>'2026 год','2027'=>'2027 год','undated'=>'Дата не указана'],'Плановый старт')?>
  <?=ViewSupport::choice('number',$query['number']??'',[''=>'Все объекты','empty'=>'Не заполнен','filled'=>'Заполнен'],'Номер FM')?>
  <?php endif?>
- <?=ViewSupport::choice('reason',$query['reason']??'',[''=>'Все причины']+$statusLabels,'Причина')?>
+ <?php if($query['view']!=='issues')echo ViewSupport::choice('reason',$query['reason']??'',[''=>'Все причины']+$statusLabels,'Причина')?>
  <?=ViewSupport::choice('pageSize',(string)$query['pageSize'],[25=>'25',50=>'50',100=>'100'],'На странице')?>
- <button class="shlz-button shlz-button--primary">Показать</button><a class="shlz-button" href="<?=Html::encode($base.'?scope='.$query['scope'])?>">Сбросить</a></form>
+ <button class="shlz-button shlz-button--primary">Показать</button><a class="shlz-button" href="<?=Html::encode($base.'?scope='.$query['scope'].($query['view']==='issues'?'&view=issues':''))?>">Сбросить</a></form>
  <?php $page=(int)($result['page']??1);$size=(int)($result['pageSize']??25);$total=(int)($result['total']??0);$pages=max(1,(int)ceil($total/$size));ob_start();?><nav class="fm2-reconcile-pages" aria-label="Страницы сличения"><strong><?=$total===0?0:($page-1)*$size+1?>–<?=min($page*$size,$total)?> из <?=$total?></strong><span>Страница <?=$page?> из <?=$pages?></span><?php if($page>1):?><a class="shlz-button" href="<?=Html::encode($url(['page'=>'1']))?>">Первая</a><a class="shlz-button" href="<?=Html::encode($url(['page'=>(string)($page-1)]))?>">Назад</a><?php endif?><?php if($page<$pages):?><a class="shlz-button" href="<?=Html::encode($url(['page'=>(string)($page+1)]))?>">Дальше</a><a class="shlz-button" href="<?=Html::encode($url(['page'=>(string)$pages]))?>">Последняя</a><?php endif?></nav><?php $pagination=ob_get_clean();echo $pagination;?>
  <?php if($daily['running']??false):?><p class="fm2-reconcile-running" role="status"><strong>Выполняется обновление данных и сличение.</strong> Пока показан последний сохранённый результат.</p><?php endif?>
  <p class="fm2-reconcile-muted" role="status">Последнее успешное получение данных: <?=Html::encode($humanTime($daily['lastSuccessAt']??null))?>. Последняя публикация страницы: <?=Html::encode($humanTime($result['publishedAt']??null))?>. Следующий запуск — <?=Html::encode($result['nextRunLabel']??'по расписанию')?>. <?=($result['publicationStatus']??'')==='pending_rematch'?'Изменения сохранены, пересчёт ожидает обработки.':'Показаны сохранённые результаты.'?></p>
 
- <nav class="fm2-reconcile-tabs" aria-label="Режим сличения"><a href="<?=$url(['view'=>'objects','page'=>'1','status'=>''])?>" <?=$query['view']==='objects'?'aria-current="page"':''?>>Объекты FM</a><a href="<?=$url(['view'=>'source','page'=>'1','status'=>'','startYear'=>'','number'=>'','reason'=>''])?>" <?=$query['view']==='source'?'aria-current="page"':''?>>Исходные строки 1С</a></nav>
+ <?php if ($query['view']==='issues'): require __DIR__.'/_factory-number-issues.php'; else: ?>
  <?php if(isset($result['addressCoverage'])):$coverage=$result['addressCoverage'];?><p class="fm2-reconcile-coverage">ФКР Москвы · <a href="<?=Html::encode($url(['view'=>'objects','status'=>'with_address','q'=>'','program'=>'','page'=>'1']))?>">Есть строки 1С по адресу: <?=(int)$coverage['found']?></a> · <a href="<?=Html::encode($url(['view'=>'objects','status'=>'without_address','q'=>'','program'=>'','page'=>'1']))?>">Не найдены: <?=(int)$coverage['missing']?></a>. При совпадении полного подъезда остальные подъезды показаны отдельно.</p><?php endif?>
  <?php if($query['view']==='source'):?><p class="fm2-reconcile-muted">Показаны московские адреса и адреса с неясной географией. Явно другие регионы исключены: <?=(int)($result['excludedSourceCount']??0)?>.</p><?php endif?>
  <div class="fm2-reconcile-table-scroll" role="region" aria-label="Требуют сличения" tabindex="0">
@@ -95,6 +116,6 @@ ViewSupport::begin($this,'Сличение заводских номеров',$i
  <form class="fm2-correction-form" method="post" action="<?=$base?>/preview"><?=Html::hiddenInput('_csrf',$csrf)?><?=Html::hiddenInput('scope',$query['scope'])?><?=Html::hiddenInput('action','correct')?><?=Html::hiddenInput('surveyId',$row['surveyId']??'')?><?=Html::hiddenInput('eventId','')?><?=Html::hiddenInput('expectedRevision',(string)($row['correction']['_revision']??0))?><label>Найти дом<input class="shlz-input" data-house-query></label><button class="shlz-button" type="button" data-house-search>Найти дом</button><?php $houseOptions=[''=>'Выберите дом'];foreach($houses as$h)$houseOptions[(string)$h['id']]=$componentText($h);?><?=ViewSupport::choice('houseId','',$houseOptions,'Дом ФИАС',['data-house-options'=>'','required'=>true])?><label>Номер подъезда или лифта<input class="shlz-input" name="entrance" aria-label="Номер подъезда или лифта" required></label><?=ViewSupport::choice('entranceKind','entrance',['entrance'=>'Подъезд','lift'=>'Лифт'],'Тип')?><label>Причина<textarea class="shlz-input" name="reason" aria-label="Причина" maxlength="2000" required></textarea></label><?php foreach($return as$k=>$v)echo Html::hiddenInput($k,$v);?><button class="shlz-button shlz-button--primary">Показать изменения</button></form></details><p class="fm2-reconcile-muted">Данные самой 1С исправляет оператор 1С.</p><details class="fm2-reconcile-technical"><summary>Технические подробности</summary><p><?=Html::encode((string)$row['surveyId'])?></p></details></td></tr>
  <?php endforeach?></tbody></table><?php endif?>
  <?php if($rows===[]):?><p>По выбранным условиям строк нет. Измените поиск или программу.</p><?php endif?>
- </div><?=$pagination?>
+ </div><?php endif ?><?=$pagination?>
  <?php endif?>
 </main><?php ViewSupport::end($this);?>
