@@ -97,7 +97,7 @@ with patch('subprocess.run') as run:
 assert shell(policy + '''
 HD=$1; ROOT=$PWD; FMONITOR_DATABASE_IMAGE_ID=db; ENV_FILE=$1/installed.env
 echo 'TEST=1' > "$ENV_FILE"; hash=$(sha256sum "$ENV_FILE" | awk '{print $1}')
-python3(){ echo "probe $3 $4 $5 $6"; return 1; }
+python3(){ echo "$3 $4 $5" >> "$HD/calls"; return 1; }
 note(){ :; }; hybrid_audit(){ :; }
 hybrid_compatible(){ COMPATIBILITY_REASON=$reason; CHANGES=report-filter; return 1; }
 reason=runtime-changed
@@ -108,7 +108,37 @@ hybrid_choose old new "$hash" "$hash"
 test "$MODE" = maintenance
 hybrid_changes a:b:c:d:e:f:g:h:i:j a:B:c:d:e:f:g:h:i:X
 test "$CHANGES" = report-filter
-''') == ['probe old new db report-filter']
+cat "$HD/calls"
+''') == ['old new db']
+
+assert shell(policy + '''
+HD=$1; ROOT=$PWD; GEN=4; ENV_FILE=$1/installed.env
+old=sha256:$(printf '%064d' 1); new=sha256:$(printf '%064d' 2)
+FMONITOR_DATABASE_IMAGE_ID=sha256:$(printf '%064d' 3)
+echo "database_image_id=$FMONITOR_DATABASE_IMAGE_ID" > "$HD/installed"
+echo TEST=1 > "$ENV_FILE"; hash=$(sha256sum "$ENV_FILE" | awk '{print $1}')
+regular_private(){ [[ -f $1 && ! -L $1 ]]; }; note(){ :; }; hybrid_audit(){ :; }
+nightly=yes; hybrid_policy(){ [[ $nightly == yes ]]; }
+docker(){ if [[ $3 == "$old" ]]; then printf '%040d' 1; else printf '%040d' 2; fi; }
+hybrid_schema(){ printf '%064d' 1; }
+hybrid_fingerprint(){
+  local n=1 surface=0
+  if [[ $1 == "$new" ]]; then n=2; surface=$drift; fi
+  printf '%064d:%064d:%064d:%064d:%064d:%064d:%064d:%064d:%064d:%064d:%064d' 0 "$n" 0 0 "$n" 0 0 0 0 "$n" "$surface"
+}
+python3(){ echo "verified-v2 $3 $4 $proof"; }
+proof=$FMONITOR_DATABASE_IMAGE_ID; drift=1
+choose(){ hybrid_choose "$old" "$new" "$hash" "$hash"; echo "$MODE:$MODE_REASON"; }
+choose
+drift=0; proof=foreign; choose
+proof=$FMONITOR_DATABASE_IMAGE_ID; nightly=no; choose
+nightly=yes; choose
+GEN=5; hybrid_compatible "$new" "$old" reverse; test "$COMPATIBILITY" = verified-v2
+if hybrid_compatible "$new" "$old"; then exit 1; fi
+GEN=6; if hybrid_compatible "$new" "$old" reverse; then exit 1; fi
+GEN=5; echo bad > "$(find "$HD" -name 'pair-v2-*')"
+if hybrid_compatible "$new" "$old" reverse; then exit 1; fi
+''') == ['maintenance:runtime-changed', 'maintenance:runtime-changed', 'maintenance:nightly-unverified', 'fast:verified-v2']
 # A match before EOF must not break the producer's pipe or hide a later error.
 assert shell(policy + r'''
 set -o pipefail

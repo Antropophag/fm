@@ -21,6 +21,22 @@ function presentationDigest(string $path): string
     return hash_final($hash);
 }
 
+// Additional comparison only. Never erase executable differences from the full digest.
+function pairSurface(string $name, string $source): string
+{
+    if ($name === 'app/Otiz/OtizCalculationReportFilter.php') {
+        // Only a list of inert, single-quoted completion labels, not arbitrary PHP.
+        $pattern = "~return is_string\\(\\\$status\\) && in_array\\(\\\$status, \\['[\\p{L} -]{1,60}'(?:, '[\\p{L} -]{1,60}'){0,15}\\], true\\);~u";
+    } elseif ($name === 'app/YiiRuntime/Assets/search-suggestions.js') {
+        $pattern = '~timer = setTimeout\\(load, [1-9][0-9]{2}\\);~';
+    } else {
+        return $source;
+    }
+    $normalized = preg_replace($pattern, "\0pair-v2\0", $source, -1, $count);
+    if ($normalized === null || $count !== 1 || str_contains($source, "\0")) return 'raw:' . $source;
+    return 'normalized:' . $normalized;
+}
+
 function runtimeFingerprint(string $root): string
 {
     $root = rtrim($root, '/');
@@ -30,6 +46,7 @@ function runtimeFingerprint(string $root): string
         if (!is_file("$root/$required")) throw new RuntimeException('layout');
     }
     $files = [];
+    $surface = [];
     $tree = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
     foreach ($tree as $file) {
         if ($file->isLink() || !$file->isFile() || !$file->isReadable()) throw new RuntimeException('file');
@@ -46,6 +63,11 @@ function runtimeFingerprint(string $root): string
             if ($digest === false) throw new RuntimeException('read');
         }
         $files[$name] = [$mode, $digest];
+        if (in_array($name, ['app/Otiz/OtizCalculationReportFilter.php', 'app/YiiRuntime/Assets/search-suggestions.js'], true)) {
+            $bytes = file_get_contents($file->getPathname());
+            if ($bytes === false) throw new RuntimeException('surface');
+            $surface[$name] = [$mode, hash('sha256', pairSurface($name, $bytes))];
+        }
     }
     // External components used by the web and CLI processes are not assets
     // of this release. Their bytes, including compiled UI bundles, must match.
@@ -82,6 +104,7 @@ function runtimeFingerprint(string $root): string
         };
         $groups[$index][$name] = $entry;
     }
+    $groups[] = array_replace($files, $surface);
     return $full . ':' . implode(':', array_map(static fn(array $group) => hash('sha256', serialize($group)), $groups));
 }
 
