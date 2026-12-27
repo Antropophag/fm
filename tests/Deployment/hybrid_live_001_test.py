@@ -320,10 +320,12 @@ def check_fingerprints(images):
     base = fingerprint(images[0])
     candidate = fingerprint(images[1])
     assert base[0] != candidate[0] and base[-1] == candidate[-1]
-    assert base[3] != candidate[3] and base[8] != candidate[8]
+    assert all(base[index] != candidate[index] for index in (2, 3, 8))  # views, JS, report filter
     assert base == fingerprint(images[0], 'echo style >> public/help/guide.css')
     for change in ['rm public/help/guide.css', 'echo change >> public/help/guide.js',
                    'sed -i s/X-FMonitor-Search/X-Other/g app/YiiRuntime/Assets/search-suggestions.js',
+                   'sed -i s/textContent/innerHTML/g app/YiiRuntime/Assets/template-offer.js',
+                   'sed -i s@/pilot/otiz@/other@g app/YiiRuntime/Views/otiz.php',
                    'sed -i s/12500/12499/ app/Otiz/OtizCalculationReportFilter.php',
                    'echo change >> app/Jobs/JobWorkerProcess.php', 'echo change >> composer.lock',
                    'echo change >> app/RuntimeRestore/RuntimeRecovery.php',

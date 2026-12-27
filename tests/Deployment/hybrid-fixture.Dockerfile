@@ -7,6 +7,10 @@ RUN set -eu; cd /workspace/fmonitor-2; \
     if [ "$PAIR_FIXTURE" = yes ]; then \
       sed -i "s/'Завершен'\]/'Завершен', 'Готово']/" app/Otiz/OtizCalculationReportFilter.php; \
       sed -i 's/setTimeout(load, 220)/setTimeout(load, 300)/' app/YiiRuntime/Assets/search-suggestions.js; \
+      sed -i 's/Фонд, выплаты и готовность монтажных объектов/Фонд и выплаты по монтажным объектам/' app/YiiRuntime/Views/otiz.php; \
+      sed -i 's/Скачать последний шаблон/Скачать актуальный шаблон/' app/YiiRuntime/Assets/template-offer.js; \
+      grep -q 'Фонд и выплаты по монтажным объектам' app/YiiRuntime/Views/otiz.php; \
+      grep -q 'Скачать актуальный шаблон' app/YiiRuntime/Assets/template-offer.js; \
       grep -q 'Готово' app/Otiz/OtizCalculationReportFilter.php; grep -q 'load, 300' app/YiiRuntime/Assets/search-suggestions.js; \
     fi; \
     test -s public/help/guide.css; printf '\nbody { color: #333; }\n' >>public/help/guide.css; \
