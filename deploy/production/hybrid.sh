@@ -10,7 +10,7 @@ hybrid_policy(){
 
 hybrid_mode(){
   MODE=maintenance
-  if [[ $1 != compatible && $1 != automatic ]]; then
+  if [[ $1 != compatible && $1 != automatic && $1 != verified-v2 ]]; then
     MODE_REASON=${COMPATIBILITY_REASON:-unknown}
   elif [[ $2 != unchanged ]]; then
     MODE_REASON=config
@@ -210,14 +210,48 @@ hybrid_choose(){
   local compatibility=unknown config=changed
   [[ $(sha256sum "$HD/installed.env" | awk '{print $1}') == "$3" ]] || fail installation
   if [[ $3 == "$4" ]] || [[ $(hybrid_config_hash "$HD/installed.env") == "$(hybrid_config_hash "$ENV_FILE")" ]]; then config=unchanged; fi
-  if hybrid_compatible "$1" "$2"; then compatibility=$COMPATIBILITY; fi
+  if hybrid_compatible "$1" "$2"; then
+    compatibility=$COMPATIBILITY
+  elif [[ $COMPATIBILITY_REASON == runtime-changed && $config == unchanged ]]; then
+    local result
+    if result=$(python3 -I "$ROOT/deploy/production/pair-observer.py" "$1" "$2" "$FMONITOR_DATABASE_IMAGE_ID") &&
+       [[ $result == "verified-v2 $1 $2 $FMONITOR_DATABASE_IMAGE_ID" ]]; then
+      if [[ ${PAIR_SCOPE:-no} == yes ]] && hybrid_pair_record save "$1" "$2"; then
+        COMPATIBILITY=verified-v2; compatibility=$COMPATIBILITY
+      else
+        note 'Pair sample passed without admission (uncovered change or unavailable record).'
+      fi
+    else
+      note 'Pair contracts unverified; maintenance required.'
+    fi
+  fi
   hybrid_mode "$compatibility" "$config" "$1" "$2"
   note "Deployment mode=$MODE compatibility=$compatibility config=$config reason=$MODE_REASON changes=$CHANGES"
   hybrid_audit "mode=$MODE,compatibility=$compatibility,config=$config,reason=$MODE_REASON,changes=$CHANGES,target=$2"
-  # Shadow only: never delay an admitted pair or feed a probe back into hybrid_mode.
-  if [[ $MODE_REASON == runtime-changed && $config == unchanged ]]; then
-    python3 -I "$ROOT/deploy/production/pair-observer.py" "$1" "$2" "$FMONITOR_DATABASE_IMAGE_ID" "$CHANGES" ||
-      note 'Pair observation unavailable; admission unchanged.'
+}
+
+# Only a reverse transition can consume a local record. Normal updates always
+# execute both versions. Bind the record to the two immutable images, database,
+# installation, exact verifier and slot generation; never rerun a load test while
+# recovering from a failed public cutover.
+hybrid_pair_record(){
+  local action=$1 first=$2 second=$3 db policy key record tmp generation
+  [[ $first =~ ^sha256:[0-9a-f]{64}$ && $second =~ ^sha256:[0-9a-f]{64}$ && $GEN =~ ^[0-9]+$ ]] || return 1
+  if [[ $first > $second ]]; then first=$3; second=$2; fi
+  db=$(sed -n 's/^database_image_id=//p' "$HD/installed") || return 1
+  [[ $db =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+  policy=$(cd "$ROOT/deploy/production" && sha256sum compatibility.php pair-probe.php pair-observer.py hybrid.sh) || return 1
+  key=$(printf '%s\n' "$first" "$second" "$db" "$policy" | sha256sum | cut -d' ' -f1) || return 1
+  [[ $key =~ ^[0-9a-f]{64}$ ]] || return 1
+  record=$HD/pair-v2-$key
+  if [[ $action == save ]]; then
+    [[ $db == "$FMONITOR_DATABASE_IMAGE_ID" ]] || return 1
+    tmp=$(mktemp "$HD/.pair.XXXXXXXX") || return 1
+    printf '%s %s\n' "$key" "$GEN" >"$tmp" && mv -f "$tmp" "$record" || return 1
+  else
+    regular_private "$record" && [[ -O $record ]] || return 1
+    generation=$(cat "$record") || return 1
+    [[ $generation == "$key $GEN" || $generation == "$key $((GEN-1))" ]] || return 1
   fi
 }
 
@@ -235,7 +269,7 @@ hybrid_fingerprint(){
   local platform digest
   platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{json .Config.User}} {{json .Config.WorkingDir}} {{json .Config.Entrypoint}} {{json .Config.Env}}' "$1" | sha256sum | awk '{print $1}') || return 1
   digest=$(docker run --rm --network none --read-only -i --entrypoint php "$1" -n -- --groups <"$ROOT/deploy/production/compatibility.php") || return 1
-  [[ $digest =~ ^[0-9a-f]{64}(:[0-9a-f]{64}){8}$ && $platform =~ ^[0-9a-f]{64}$ ]] || return 1
+  [[ $digest =~ ^[0-9a-f]{64}(:[0-9a-f]{64}){9}$ && $platform =~ ^[0-9a-f]{64}$ ]] || return 1
   printf '%s:%s\n' "$platform" "$digest"
 }
 
@@ -254,6 +288,7 @@ hybrid_changes(){
 hybrid_compatible(){
   local left right schema pairs previous candidate
   COMPATIBILITY=unknown
+  PAIR_SCOPE=no
   COMPATIBILITY_REASON=identity
   CHANGES=unchecked
   [[ $1 =~ ^sha256:[0-9a-f]{64}$ && $2 =~ ^sha256:[0-9a-f]{64}$ && $1 != "$2" ]] || return 1
@@ -280,6 +315,15 @@ hybrid_compatible(){
     fi
     hybrid_changes "$previous" "$candidate"
     COMPATIBILITY_REASON=runtime-changed
+    if [[ $previous =~ ^[0-9a-f]{64}(:[0-9a-f]{64}){10}$ && $candidate =~ ^[0-9a-f]{64}(:[0-9a-f]{64}){10}$ &&
+          ${previous%%:*} == "${candidate%%:*}" && ${previous##*:} == "${candidate##*:}" &&
+          ( $CHANGES == report-filter || $CHANGES == js || $CHANGES == js+report-filter ) ]]; then
+      PAIR_SCOPE=yes
+      if [[ ${3:-} == reverse ]] && hybrid_pair_record check "$1" "$2"; then
+        COMPATIBILITY=verified-v2
+        return 0
+      fi
+    fi
   fi
   # The existing explicit review path remains available for non-cosmetic changes.
   regular_private "$pairs" && [[ -O $pairs ]] || return 1
@@ -333,7 +377,7 @@ hybrid_commit(){
 
 hybrid_return(){
   hybrid_save returning
-  hybrid_compatible "$CANDIDATE" "$LIVE" || return 1
+  hybrid_compatible "$CANDIDATE" "$LIVE" reverse || return 1
   hybrid_use "$ACTIVE" "$LIVE" && hybrid_probe "$PREFIX" "$LIVE" || return 1
   hybrid_stop_jobs && hybrid_reload "$PREFIX" && hybrid_jobs && hybrid_health || return 1
   RETURNABLE=no; hybrid_commit "$ACTIVE" || return 1
@@ -398,7 +442,7 @@ hybrid_rollback(){
   [[ $HYBRID == true && $RETURNABLE == yes ]] || fail rollback
   [[ ${EXPECTED_SOURCE:-} == "$FMONITOR_SOURCE_REVISION" && ${EXPECTED_GENERATION:-} == "$GEN" ]] || fail stale
   hybrid_check_active
-  hybrid_compatible "$LIVE" "$CANDIDATE" || fail compatibility
+  hybrid_compatible "$LIVE" "$CANDIDATE" reverse || fail compatibility
   hybrid_probe "$NEXT" "$CANDIDATE" || fail rollback-readiness
   hybrid_snapshot; hybrid_save preparing; hybrid_promote
 }

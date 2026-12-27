@@ -1,8 +1,14 @@
-# Disposable candidate: same data contract, different static content.
+# Disposable candidate: optional bounded PHP and JS changes in addition to styling.
 ARG BASE
 FROM ${BASE}
 USER root
+ARG PAIR_FIXTURE=no
 RUN set -eu; cd /workspace/fmonitor-2; \
+    if [ "$PAIR_FIXTURE" = yes ]; then \
+      sed -i "s/'Завершен'\]/'Завершен', 'Готово']/" app/Otiz/OtizCalculationReportFilter.php; \
+      sed -i 's/setTimeout(load, 220)/setTimeout(load, 300)/' app/YiiRuntime/Assets/search-suggestions.js; \
+      grep -q 'Готово' app/Otiz/OtizCalculationReportFilter.php; grep -q 'load, 300' app/YiiRuntime/Assets/search-suggestions.js; \
+    fi; \
     test -s public/help/guide.css; printf '\nbody { color: #333; }\n' >>public/help/guide.css; \
     sed -i 's|<h1>Восстановление пароля</h1>|<h1>Восстановить пароль</h1>|' app/YiiRuntime/Views/forgot-password.php; \
     sha256sum /usr/local/share/fmonitor2/runtime-build-id public/help/guide.css app/YiiRuntime/Views/forgot-password.php | sha256sum | cut -d' ' -f1 >/tmp/id; \
