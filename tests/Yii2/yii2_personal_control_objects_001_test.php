@@ -206,7 +206,7 @@ try {
     $retry = FMonitor2\InstallationProcess\InspectionPlanningObjectBoundSchemaMigration::apply($f->db, $p, '2026-09-10');
     assertSameValue([], $retry['tablesUpgraded'] ?? null, 'replaying the earlier migration accepts parallel plans');
     assertSameValue($beforeRetry, personalHistory($f), 'migration retry preserves both owners and events');
-    $card = $queue()->cardInspectionPlans($cover, 6101);
+    $card = $queue()->cardInspectionPlans($cover, $object);
     assertSameValue([$foreignId, $joint['scheduleId']], array_column($card, 'scheduleId'), 'both visits in the card');
     assertSameValue(['2099-06-18','2099-06-18'], array_column($card, 'inspectionDate'), 'no synthetic date shown');
     echo "PASS: personal-control-objects list, independent visits, confirmation and rollback\n";

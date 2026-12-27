@@ -737,8 +737,7 @@
         "tests/Yii2/yii2_checklist_operation_replay_001_test.php",
         "tests/Yii2/yii2_checklist_photo_viewing_browser_001_test.php",
         "tests/Yii2/yii2_construction_control_server_filtering_001_test.php",
-        "tests/Yii2/yii2_personal_control_browser_001_test.php",
-        "tests/Yii2/personal_control_browser.mjs"
+        "tests/Yii2/yii2_personal_control_browser_001_test.php"
       ],
       "consumers": []
     },

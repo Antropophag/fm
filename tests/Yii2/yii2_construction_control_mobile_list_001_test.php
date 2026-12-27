@@ -30,6 +30,9 @@ try{
     $http->insert($p.'fm2_pilot_inspection_schedules',['id'=>9951,'installation_case_id'=>$caseId,'legacy_object_id'=>4512,'control_engineer_user_id'=>73,'inspection_date'=>$today,'scheduled_by_user_id'=>73,'scheduled_at'=>$today.'T09:00:00+03:00']);
     $http->insert($p.'fm2_pilot_inspection_schedule_events',['schedule_id'=>9951,'installation_case_id'=>$caseId,'event_type'=>'inspection_scheduled','event_version'=>1,'request_identity'=>'99510000-0000-4000-8000-000000000001','request_fingerprint'=>hash('sha256','mobile-list-today'),'payload_json'=>json_encode(['scheduleId'=>9951,'inspectionDate'=>$today],JSON_THROW_ON_ERROR),'actor_user_id'=>73,'occurred_at'=>$today.'T09:00:00+03:00']);
     $before=$http->facts();
+    $card = $fixture->page('/pilot/objects/4512');
+    $check(200, $card['status'], 'native card with inspection plan');
+    $check(true, str_contains($card['body'], 'Запланированные выезды') && str_contains($card['body'], 'datetime="'.$today.'"'), 'card reads visits by public object ID');
     $page=$fixture->page('/pilot/construction-control?ownership=all&completed=1');
     $check(200,$page['status'],'queue response');
     $target=$row($page['body'],4512);

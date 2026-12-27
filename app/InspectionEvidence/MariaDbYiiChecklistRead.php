@@ -161,12 +161,15 @@ trait MariaDbYiiChecklistRead
     }return$rows;
         }
 
-    public function cardInspectionPlans(int $actorId, int $caseId): array
+    public function cardInspectionPlans(int $actorId, int $objectId): array
     {
         $permissions = $this->permissions($actorId);
         if (!in_array('objects.read', $permissions, true) || !in_array('construction_control.read', $permissions, true)) return [];
         $today = (new \DateTimeImmutable($this->now))->setTimezone(new \DateTimeZone('Europe/Moscow'))->format('Y-m-d');
         $plans = Planning::currentProjectionSql($this->prefix, '?');
+        $case = $this->one("SELECT id FROM {$this->t('fm2_installation_cases')} WHERE legacy_installation_object_id=?", [$objectId]);
+        if (!$case) return [];
+        $caseId = (int)$case['id'];
         return $this->queueInspectionPlans($plans, $today, [$caseId])[$caseId] ?? [];
     }
 
