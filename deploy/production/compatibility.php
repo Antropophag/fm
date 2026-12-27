@@ -64,7 +64,24 @@ function runtimeFingerprint(string $root): string
         $files[$binary] = $digest;
     }
     ksort($files, SORT_STRING);
-    return hash('sha256', serialize([PHP_VERSION, $files]));
+    $full = hash('sha256', serialize([PHP_VERSION, $files]));
+    if (($GLOBALS['argv'][1] ?? '') !== '--groups') return $full;
+
+    // Fixed order shared with hybrid_changes. Never emit paths or file contents.
+    $groups = array_fill(0, 7, []);
+    foreach ($files as $name => $entry) {
+        $index = match (true) {
+            str_starts_with($name, 'app/Jobs/') => 0,
+            str_starts_with($name, 'app/YiiRuntime/Views/') => 1,
+            str_ends_with($name, '.js') && !str_starts_with($name, '/') && !str_starts_with($name, 'vendor/') => 2,
+            str_starts_with($name, 'app/') && str_ends_with($name, '.php') => 3,
+            str_starts_with($name, 'vendor/'), str_starts_with($name, 'composer.'), str_starts_with($name, '/workspace/shlz-ui/') => 4,
+            str_starts_with($name, '/'), str_starts_with($name, 'deploy/'), str_starts_with($name, 'config/') => 5,
+            default => 6,
+        };
+        $groups[$index][$name] = $entry;
+    }
+    return $full . ':' . implode(':', array_map(static fn(array $group) => hash('sha256', serialize($group)), $groups));
 }
 
 try {

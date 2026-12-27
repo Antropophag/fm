@@ -9,10 +9,16 @@ hybrid_policy(){
 }
 
 hybrid_mode(){
-  if [[ ( $1 == compatible || $1 == automatic ) && $2 == unchanged ]] && hybrid_policy "$3" "$4"; then
+  MODE=maintenance
+  if [[ $1 != compatible && $1 != automatic ]]; then
+    MODE_REASON=${COMPATIBILITY_REASON:-unknown}
+  elif [[ $2 != unchanged ]]; then
+    MODE_REASON=config
+  elif hybrid_policy "$3" "$4"; then
     MODE=fast
+    MODE_REASON=$1
   else
-    MODE=maintenance
+    MODE_REASON=nightly-unverified
   fi
 }
 
@@ -206,8 +212,8 @@ hybrid_choose(){
   if [[ $3 == "$4" ]] || [[ $(hybrid_config_hash "$HD/installed.env") == "$(hybrid_config_hash "$ENV_FILE")" ]]; then config=unchanged; fi
   if hybrid_compatible "$1" "$2"; then compatibility=$COMPATIBILITY; fi
   hybrid_mode "$compatibility" "$config" "$1" "$2"
-  note "Deployment mode=$MODE compatibility=$compatibility config=$config"
-  hybrid_audit "mode=$MODE,compatibility=$compatibility,config=$config,target=$2"
+  note "Deployment mode=$MODE compatibility=$compatibility config=$config reason=$MODE_REASON changes=$CHANGES"
+  hybrid_audit "mode=$MODE,compatibility=$compatibility,config=$config,reason=$MODE_REASON,changes=$CHANGES,target=$2"
 }
 
 # Compare the actual images (not the runner checkout). A review can never
@@ -223,25 +229,52 @@ hybrid_schema(){
 hybrid_fingerprint(){
   local platform digest
   platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{json .Config.User}} {{json .Config.WorkingDir}} {{json .Config.Entrypoint}} {{json .Config.Env}}' "$1" | sha256sum | awk '{print $1}') || return 1
-  digest=$(docker run --rm --network none --read-only -i --entrypoint php "$1" -n <"$ROOT/deploy/production/compatibility.php") || return 1
-  [[ $digest =~ ^[0-9a-f]{64}$ && $platform =~ ^[0-9a-f]{64}$ ]] || return 1
+  digest=$(docker run --rm --network none --read-only -i --entrypoint php "$1" -n -- --groups <"$ROOT/deploy/production/compatibility.php") || return 1
+  [[ $digest =~ ^[0-9a-f]{64}(:[0-9a-f]{64}){7}$ && $platform =~ ^[0-9a-f]{64}$ ]] || return 1
   printf '%s:%s\n' "$platform" "$digest"
+}
+
+hybrid_changes(){
+  local -a before after names=(platform runtime jobs views js php dependencies environment other)
+  local i
+  IFS=: read -r -a before <<<"$1"
+  IFS=: read -r -a after <<<"$2"
+  CHANGES=''
+  for i in 0 2 3 4 5 6 7 8; do
+    if [[ ${before[i]:-} != "${after[i]:-}" ]]; then CHANGES+=${CHANGES:++}${names[i]}; fi
+  done
+  CHANGES=${CHANGES:-runtime}
 }
 
 hybrid_compatible(){
   local left right schema pairs previous candidate
   COMPATIBILITY=unknown
+  COMPATIBILITY_REASON=identity
+  CHANGES=unchecked
   [[ $1 =~ ^sha256:[0-9a-f]{64}$ && $2 =~ ^sha256:[0-9a-f]{64}$ && $1 != "$2" ]] || return 1
   pairs=$HD/compatible-sources
   left=$(docker image inspect "$1" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') || return 1
   right=$(docker image inspect "$2" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') || return 1
   [[ $left =~ ^[0-9a-f]{40}$ && $right =~ ^[0-9a-f]{40}$ && $left != "$right" ]] || return 1
+  COMPATIBILITY_REASON=schema-unverified
   schema=$(hybrid_schema "$1") || return 1
-  [[ $schema =~ ^[0-9a-f]{64}$ && $(hybrid_schema "$2") == "$schema" ]] || return 1
-  if previous=$(hybrid_fingerprint "$1") && candidate=$(hybrid_fingerprint "$2") &&
-      [[ -n $previous && $previous == "$candidate" ]]; then
-    COMPATIBILITY=automatic
-    return 0
+  local target_schema
+  target_schema=$(hybrid_schema "$2") || return 1
+  [[ $schema =~ ^[0-9a-f]{64}$ && $target_schema =~ ^[0-9a-f]{64}$ ]] || return 1
+  if [[ $target_schema != "$schema" ]]; then
+    COMPATIBILITY_REASON=schema-changed
+    CHANGES=schema
+    return 1
+  fi
+  COMPATIBILITY_REASON=fingerprint-unverified
+  if previous=$(hybrid_fingerprint "$1") && candidate=$(hybrid_fingerprint "$2") && [[ -n $previous && -n $candidate ]]; then
+    if [[ $previous == "$candidate" ]]; then
+      COMPATIBILITY=automatic
+      CHANGES=none
+      return 0
+    fi
+    hybrid_changes "$previous" "$candidate"
+    COMPATIBILITY_REASON=runtime-changed
   fi
   # The existing explicit review path remains available for non-cosmetic changes.
   regular_private "$pairs" && [[ -O $pairs ]] || return 1

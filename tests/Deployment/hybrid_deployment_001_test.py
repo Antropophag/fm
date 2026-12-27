@@ -104,8 +104,13 @@ decide compatible unchanged a b
 hybrid_policy(){ [[ $1 == a && $2 == b ]]; }
 decide unknown unchanged a b
 decide compatible migration a b
+test "$MODE_REASON" = config
 decide compatible unchanged c b
+test "$MODE_REASON" = nightly-unverified
 decide compatible unchanged a b
+test "$MODE_REASON" = compatible
+hybrid_changes p:r:j:v:s:h:d:e:o p:R:J:v:S:H:d:e:o
+test "$CHANGES" = jobs+js+php
 nightly_fresh 1700000000 1700086400
 for timestamp in 1700086401 1699999999 invalid; do
   if nightly_fresh 1700000000 "$timestamp"; then exit 1; fi
@@ -128,14 +133,17 @@ if hybrid_compatible "$left_id" "$right_id"; then exit 1; fi
 echo "$a $b" > "$pairs"
 # Approval cannot override a schema change.
 if hybrid_compatible "$left_id" "$right_id"; then exit 1; fi
+test "$COMPATIBILITY_REASON:$CHANGES" = schema-changed:schema
 hybrid_schema(){ printf '%064d' 1; }
 rm "$pairs"
 hybrid_compatible "$right_id" "$left_id"
-test "$COMPATIBILITY" = automatic
+test "$COMPATIBILITY:$CHANGES" = automatic:none
 hybrid_fingerprint(){ echo "$1"; }
 if hybrid_compatible "$left_id" "$right_id"; then exit 1; fi
+test "$COMPATIBILITY_REASON" = runtime-changed
 hybrid_fingerprint(){ return 1; }
 if hybrid_compatible "$left_id" "$right_id"; then exit 1; fi
+test "$COMPATIBILITY_REASON:$CHANGES" = fingerprint-unverified:unchecked
 echo "$a $b" > "$pairs"
 hybrid_compatible "$right_id" "$left_id"
 test "$COMPATIBILITY" = compatible
