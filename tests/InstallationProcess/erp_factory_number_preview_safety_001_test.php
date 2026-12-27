@@ -11,6 +11,17 @@ assertSameValue('source_not_ready',$app->preview($x)['sourceStatus'],'same unit 
 assertSameValue(false,objectResult($app->preview($x))['status']==='qualified_unique','duplicate unit never selects a survey arbitrarily');
 $x=factoryFixture();$x['source']['rows'][0]['factoryNumber']='0';$row=$x['source']['rows'][0];$row['surveyId']='survey-2';$row['orderId']='order-2';$row['unitId']='unit-2';$row['capacityRef']='capacity-630';$x['source']['rows'][]=$row;
 assertSameValue('number_format_unknown',objectResult($app->preview($x))['status'],'multiple sentinel0 values do not create an identity conflict');
+// Empty addresses are retained for audit, not materialized as unresolved equipment.
+$x=factoryFixture();
+$x['source']['rows'][0]['rawAddress']=" \u{00a0}\t";
+$r=$app->preview($x);
+assertSameValue(['no_candidate',[],1],[objectResult($r)['status'],$r['unresolvedCandidates'],count($r['sourceRows'])],'blank source retained without a candidate');
+$x['corrections']['survey-1']=[
+    'sourceAddressSha256'=>hash('sha256',$x['source']['rows'][0]['rawAddress']),
+    'houseId'=>$x['targets']['houses'][0]['id'],'catalogRevision'=>$x['targets']['catalogRevision'],
+    'entrance'=>'1а','entranceKind'=>'entrance','method'=>'manual_address',
+];
+assertSameValue('qualified_unique',objectResult($app->preview($x))['status'],'valid address correction can recover a blank');
 // Malformed transport structure must be rejected before array casts, decoding or graph work.
 $bad=[];
 foreach(['source','targets','dictionary','corrections']as$key){$x=factoryFixture();$x[$key]='scalar';$bad[$key]=$x;}

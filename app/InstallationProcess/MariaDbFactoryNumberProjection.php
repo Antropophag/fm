@@ -33,10 +33,22 @@ final class MariaDbFactoryNumberProjection
             foreach($row['candidates']??[]as$c)$search=array_merge($search,[$c['rawAddress']??'',$c['factoryNumber']??'',$c['surveyId']??'']);
             $insert->execute([$run,'objects',(string)$row['objectId'],$priority,(int)$row['objectId'],$row['status'],$row['displayStatus'],$row['reason'],(string)$row['program'],$year,(int)$found,(int)FactoryNumberTargetValue::isMissing($fm['factoryNumber']??null),self::search(implode(' ',$search)),$s::json($row)]);
         }
+        $entrances = [];
         foreach($preview['sourceRows']as$row){
             if(($row['scopeStatus']??'unknown')==='outside_moscow'){$excluded++;continue;}
             $id=(string)$row['surveyId'];$row=array_replace($sources[$id]??[],$row);$row['correction']=$current[$id]??null;$row['history']=$history[$id]??[];$row['correctedHouse']=$houses[$row['correction']['houseId']??'']??null;
+            if (isset($row['houseId'], $row['entranceKey'])) {
+                $entrances[$row['houseId']][] = [
+                    'entranceKey' => $row['entranceKey'],
+                    'rawAddress' => $row['rawAddress'] ?? null,
+                    'factoryNumber' => $row['factoryNumber'] ?? null,
+                ];
+            }
             $insert->execute([$run,'source',$id,0,0,$row['addressStatus'],$row['addressStatus'],$row['addressStatus'],'','undated',(int)isset($row['houseId']),0,self::search(implode(' ',[$id,$row['rawAddress']??'',$row['factoryNumber']??'',$row['entrance']??''])),$s::json($row)]);
+        }
+        // One diagnostic list per house, never a copy per lift. Not a public view_kind.
+        foreach ($entrances as $houseId => $list) {
+            $insert->execute([$run, 'entrance', $houseId, 0, 0, '', '', '', '', '', 0, 0, '', $s::json($list)]);
         }
         $insert=$s->db->prepare('INSERT INTO '.$s->table('fm2_factory_projection_houses').'(run_id,house_id,search_text,house_json) VALUES(?,?,?,?)');
         foreach($houses as$h)$insert->execute([$run,$h['id'],self::search($s::json($h)),$s::json($h)]);
@@ -64,12 +76,40 @@ final class MariaDbFactoryNumberProjection
         $from=$this->store->table('fm2_factory_projection_rows').' WHERE '.implode(' AND ',$where);
         $total=(int)$this->store->rows('SELECT COUNT(*) n FROM '.$from,$args)[0]['n'];$page=min($page,max(1,(int)ceil($total/$size)));$offset=($page-1)*$size;
         $rows=array_map(static fn($r)=>json_decode($r['row_json'],true,512,JSON_THROW_ON_ERROR),$this->store->rows('SELECT row_json FROM '.$from.' ORDER BY sort_priority,sort_id,row_key LIMIT '.$size.' OFFSET '.$offset,$args));
+        if ($view === 'objects') {
+            $this->addNeighbouringEntrances($run, $rows);
+        }
         $rematch=$this->store->rows('SELECT requested_revision,completed_revision FROM '.$this->store->table('fm2_factory_match_rematch').' WHERE scope_key=?',[$scope]);$pending=$rematch!==[]&&(int)$rematch[0]['requested_revision']>(int)$rematch[0]['completed_revision'];
         $attempt=json_decode($head['attempt_json'],true,64,JSON_THROW_ON_ERROR);$daily=$this->store->rows('SELECT source_observed_at,last_attempt_at_utc,last_success_at_utc,last_status,failure_code FROM '.$this->store->table('fm2_factory_daily_state').' WHERE scope_key=?',[$scope])[0]??null;
         $dailyState=$daily===null?['status'=>'not_started','lastAttemptAt'=>null,'lastSuccessAt'=>null,'sourceObservedAt'=>null,'failureCode'=>null]:['status'=>$daily['last_status'],'lastAttemptAt'=>self::instant($daily['last_attempt_at_utc']),'lastSuccessAt'=>self::instant($daily['last_success_at_utc']),'sourceObservedAt'=>self::instant($daily['source_observed_at']),'failureCode'=>$daily['failure_code']];
         $dailyState['running']=$this->store->rows("SELECT job_id FROM ".$this->store->table('fm2_jobs')." WHERE job_type='erp.factory-number.reconcile' AND status='leased' AND JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.scopeKey'))=? AND lease_expires_at_utc>? LIMIT 1",[$scope,(new \DateTimeImmutable('now',new \DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.u\Z')])!==[];
         return array_merge($meta,['status'=>'ok','revision'=>(int)$head['revision'],'runId'=>$run,'publicationStatus'=>$pending?'pending_rematch':'current','attempt'=>$attempt,'dailyState'=>$dailyState,'nextRunLabel'=>'ежедневно в 02:00 по Москве','rows'=>$rows,'total'=>$total,'page'=>$page,'pageSize'=>$size]);
     }
+    private function addNeighbouringEntrances(string $run, array &$rows): void
+    {
+        $houses = [];
+        foreach ($rows as $row) {
+            if (($row['otherEntranceCount'] ?? 0) > 0 && isset($row['fm']['houseId'], $row['entranceKey'])) {
+                $houses[$row['fm']['houseId']] = [];
+            }
+        }
+        if (!$houses) return; // Also preserves older publications with inline candidates.
+        $keys = implode(',', array_fill(0, count($houses), '?'));
+        $sql = 'SELECT row_key,row_json FROM '.$this->store->table('fm2_factory_projection_rows')
+            ." WHERE run_id=? AND view_kind='entrance' AND row_key IN ($keys)";
+        foreach ($this->store->rows($sql, [$run, ...array_keys($houses)]) as $saved) {
+            $houses[$saved['row_key']] = json_decode($saved['row_json'], true, 64, JSON_THROW_ON_ERROR);
+        }
+        foreach ($rows as &$row) {
+            if (($row['otherEntranceCount'] ?? 0) < 1 || !isset($row['entranceKey'])) continue;
+            foreach ($houses[$row['fm']['houseId']] ?? [] as $candidate) {
+                if ($candidate['entranceKey'] !== $row['entranceKey']) {
+                    $row['otherEntranceCandidates'][] = $candidate;
+                }
+            }
+        }
+    }
+
     public function houses(string$scope,string$q):array
     {
         if(mb_strlen($q)>300)return['status'=>'invalid'];$head=$this->store->head($scope);if(!$head||!is_string($head['run_id']))return['status'=>'not_found'];
