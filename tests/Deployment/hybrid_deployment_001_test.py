@@ -18,7 +18,8 @@ def shell(body):
 # Stream the same pure readers as the deployment, without walking a host filesystem.
 reader, separator, _ = (ROOT / 'deploy/production/compatibility.php').read_text().partition('function runtimeFingerprint(')
 assert separator
-subprocess.run(['php', '-n'], text=True, check=True, input=reader + r'''
+# The host CLI (unlike the runtime image) may load tokenizer via php.ini.
+subprocess.run(['php'], text=True, check=True, input=reader + r'''
 $view = 'app/YiiRuntime/Views/sample.php';
 $js = 'app/YiiRuntime/Assets/sample.js';
 function compareSurface(string $name, string $input, bool $expected): void {
