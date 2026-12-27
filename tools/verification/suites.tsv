@@ -340,7 +340,6 @@ db	php	tests/Yii2/yii2_inspection_planning_today_priority_255_test.php	integrati
 db	php	tests/Yii2/yii2_inspection_planning_ui_255_test.php	integration
 db	php	tests/Yii2/yii2_inspection_schedule_role_permission_001_test.php	integration
 db	php	tests/Yii2/yii2_inspection_scope_policy_255_test.php	integration
-db	php	tests/Yii2/yii2_personal_control_objects_001_test.php	integration
 db	php	tests/Yii2/yii2_installer_directory_export_test.php	integration
 db	php	tests/Yii2/yii2_installer_directory_http_001_test.php	integration
 db	php	tests/Yii2/yii2_installer_directory_native_assignments_001_test.php	integration
@@ -388,6 +387,7 @@ db	php	tests/Yii2/yii2_otiz_settlement_001_test.php	integration
 db	php	tests/Yii2/yii2_otiz_settlement_form_recovery_001_test.php	integration
 db	php	tests/Yii2/yii2_otiz_v2_acceptance_001_test.php	integration
 db	php	tests/Yii2/yii2_otiz_workflow_001_test.php	integration
+db	php	tests/Yii2/yii2_personal_control_objects_001_test.php	integration
 db	php	tests/Yii2/yii2_preopening_authorization_001_test.php	integration
 db	php	tests/Yii2/yii2_preopening_concurrency_001_test.php	integration
 db	php	tests/Yii2/yii2_preopening_failures_001_test.php	integration
@@ -464,7 +464,6 @@ e2e	php	tests/Yii2/yii2_construction_control_server_filtering_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_documentary_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_inspection_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_inspection_planning_ui_255_browser_test.php	e2e
-e2e	php	tests/Yii2/yii2_personal_control_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_installer_directory_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_installer_utilization_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_installer_utilization_forecast_browser_001_test.php	e2e
@@ -479,6 +478,7 @@ e2e	php	tests/Yii2/yii2_otiz_settlement_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_otiz_settlement_form_recovery_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_otiz_settlement_v2_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_otiz_shlz_ui_001_test.php	e2e
+e2e	php	tests/Yii2/yii2_personal_control_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_preopening_browser_001_test.php	e2e
 e2e	python3	tests/Yii2/yii2_preopening_package_001_test.py	e2e
 e2e	php	tests/Yii2/yii2_required_engineer_select_browser_001_test.php	e2e
