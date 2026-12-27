@@ -68,9 +68,10 @@ function runtimeFingerprint(string $root): string
     if (($GLOBALS['argv'][1] ?? '') !== '--groups') return $full;
 
     // Fixed order shared with hybrid_changes. Never emit paths or file contents.
-    $groups = array_fill(0, 7, []);
+    $groups = array_fill(0, 8, []);
     foreach ($files as $name => $entry) {
         $index = match (true) {
+            $name === 'app/Otiz/OtizCalculationReportFilter.php' => 7,
             str_starts_with($name, 'app/Jobs/') => 0,
             str_starts_with($name, 'app/YiiRuntime/Views/') => 1,
             str_ends_with($name, '.js') && !str_starts_with($name, '/') && !str_starts_with($name, 'vendor/') => 2,
