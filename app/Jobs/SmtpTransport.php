@@ -6,14 +6,31 @@ final class SmtpTransport
 {
     private \Closure $recipient;
     private \Closure $sender;
+    private ?int $smtpHandoffMs = null;
     public function __construct(private SmtpConfiguration $config, callable $recipient, ?callable $sender=null)
     {
         $this->recipient=\Closure::fromCallable($recipient);
         $this->sender=$sender===null?\Closure::fromCallable($this->sendSmtp(...)):\Closure::fromCallable($sender);
     }
 
+    public function smtpHandoffMs(): ?int
+    {
+        return $this->smtpHandoffMs;
+    }
+
+    private function handoff(array $wire): mixed
+    {
+        $start = hrtime(true);
+        $result = ($this->sender)($wire);
+        if (is_array($result) && ($result['status'] ?? null) === 'delivered') {
+            $this->smtpHandoffMs = (int)((hrtime(true) - $start) / 1e6);
+        }
+        return $result;
+    }
+
     public function send(array $message): array
     {
+        $this->smtpHandoffMs = null;
         $bytes=strlen((string)($message['subject']??'').(string)($message['html']??'').(string)($message['text']??''));
         if($bytes>SmtpConfiguration::MAX_MESSAGE_BYTES)return[
             'status'=>'permanent','failureCode'=>'REPORT_TOO_LARGE',
@@ -27,7 +44,7 @@ final class SmtpTransport
             'from'=>$this->config->fromAddress,'fromName'=>$this->config->fromName,
             'subject'=>(string)$message['subject'],'html'=>(string)$message['html'],'text'=>(string)$message['text'],
         ];
-        try{$result=($this->sender)($wire);}
+        try{$result=$this->handoff($wire);}
         catch(\Throwable){return['status'=>'unknown','failureCode'=>'UNKNOWN_DELIVERY'];}
         if(!is_array($result)||!in_array($result['status']??null,['delivered','transient','permanent','unknown'],true)){
             return['status'=>'unknown','failureCode'=>'UNKNOWN_DELIVERY'];
@@ -42,11 +59,12 @@ final class SmtpTransport
 
     public function sendTo(array $wire):array
     {
+        $this->smtpHandoffMs = null;
         if($this->config->testRecipient!==null&&($wire['to']??null)!==$this->config->testRecipient)return['status'=>'permanent','failureCode'=>'RECIPIENT_INELIGIBLE'];
         if(!isset($wire['to'])||!is_string($wire['to'])||filter_var($wire['to'],FILTER_VALIDATE_EMAIL)===false)return['status'=>'permanent','failureCode'=>'RECIPIENT_INELIGIBLE'];
         $bytes=strlen((string)($wire['subject']??'').(string)($wire['html']??'').(string)($wire['text']??''));if($bytes>SmtpConfiguration::MAX_MESSAGE_BYTES)return['status'=>'permanent','failureCode'=>'REPORT_TOO_LARGE'];
         $message=['to'=>$this->config->testRecipient??$wire['to'],'from'=>$this->config->fromAddress,'fromName'=>$this->config->fromName,'subject'=>(string)($wire['subject']??''),'html'=>(string)($wire['html']??''),'text'=>(string)($wire['text']??'')];
-        try{$result=($this->sender)($message);}catch(\Throwable){return['status'=>'unknown','failureCode'=>'UNKNOWN_DELIVERY'];}
+        try{$result=$this->handoff($message);}catch(\Throwable){return['status'=>'unknown','failureCode'=>'UNKNOWN_DELIVERY'];}
         if(!is_array($result)||!in_array($result['status']??null,['delivered','transient','permanent','unknown'],true))return['status'=>'unknown','failureCode'=>'UNKNOWN_DELIVERY'];
         return array_intersect_key($result,array_flip(['status','failureCode','providerReference']));
     }

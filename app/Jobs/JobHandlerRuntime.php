@@ -107,7 +107,12 @@ final class JobHandlerRuntime
                 return self::mapEmailTransportOutcome($transport->send($intent['data']));
             },(new MariaDbJobsSession($db,$config->prefix()))->now(...));
             $result=$handler->handle($job);
-            if ($result['status']==='delivered') return ['status'=>'completed','result'=>['outcome'=>'delivered','providerReference'=>$result['providerReference']??null]];
+            if ($result['status']==='delivered') {
+                $delivery = ['outcome'=>'delivered','providerReference'=>$result['providerReference']??null];
+                // A replay can complete without invoking SMTP.
+                if ($transport->smtpHandoffMs() !== null) $delivery['smtpHandoffMs'] = $transport->smtpHandoffMs();
+                return ['status'=>'completed','result'=>$delivery];
+            }
             return ['status'=>$result['status']==='permanent'?'permanent':'retryable','failureCode'=>$result['failureCode']??'TRANSPORT_UNAVAILABLE'];
         } catch (\Throwable) { return ['status'=>'retryable','failureCode'=>'TRANSPORT_UNAVAILABLE']; }
         finally { $db->close(); }

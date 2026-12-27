@@ -5,6 +5,31 @@ use FMonitor2\InstallationProcess\JobsSchemaMigration;use FMonitor2\Jobs\MariaDb
 assertSameValue(true,class_exists(MariaDbJobQueue::class)&&class_exists(JobsSchemaMigration::class),'INTENTIONAL_RED: public durable queue and canonical schema owner exist');
 mysqli_report(MYSQLI_REPORT_ERROR|MYSQLI_REPORT_STRICT);$host=getenv('FMONITOR_TEST_DB_HOST')?:'127.0.0.1';$port=(int)(getenv('FMONITOR_TEST_DB_PORT')?:23306);$user=getenv('FMONITOR_TEST_DB_ADMIN_USER')?:'root';$password=getenv('FMONITOR_TEST_DB_ADMIN_PASSWORD')?:'fmonitor2_test_root_local';$name='t_jobs_'.bin2hex(random_bytes(5));$admin=new mysqli($host,$user,$password,'',$port);$admin->query("CREATE DATABASE `{$name}` DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");$db=new mysqli($host,$user,$password,$name,$port);$p='jobs_';$now='2026-09-09T07:00:00.000000Z';$tokens=[str_repeat('a',64),str_repeat('b',64),str_repeat('c',64)];
 try{assertSameValue(true,JobsSchemaMigration::apply($db,$p)['applied'],'canonical jobs schema');$clock=static function()use(&$now):string{return$now;};$token=static function()use(&$tokens):string{return array_shift($tokens)??str_repeat('d',64);};$queue=new MariaDbJobQueue($db,$p,$clock,$token,['test.echo'=>[1],'test.dead'=>[1]]);
+    $begins = static fn(): int => (int)$db->query("SHOW SESSION STATUS LIKE 'Com_begin'")->fetch_column(1);
+    $poll = ['workerId'=>'idle-worker', 'batch'=>1];
+    $before = $begins();
+    assertSameValue([], $queue->claim($poll), 'empty queue');
+    assertSameValue($before, $begins(), 'empty claim does not begin a transaction');
+    try {
+        (new MariaDbJobQueue($db, 'missing_', $clock))->claim($poll);
+        throw new TestFailure('failed probe reported an empty queue');
+    } catch (RuntimeException $error) {
+        assertSameValue('JOBS_UNAVAILABLE', $error->getMessage(), 'failed probe is not an empty queue');
+    }
+    $db->begin_transaction();
+    try {
+        $queue->claim($poll);
+        throw new TestFailure('empty claim accepted an ambient transaction');
+    } catch (LogicException $error) {
+        assertSameValue('Jobs requires an idle connection.', $error->getMessage(), 'empty claim preserves idle guard');
+        assertSameValue(1, (int)$db->query('SELECT @@in_transaction')->fetch_column(), 'caller still owns transaction');
+    } finally {
+        $db->rollback();
+    }
+    $db->autocommit(false);
+    assertSameValue([], $queue->claim($poll), 'empty claim without autocommit');
+    assertSameValue(0, (int)$db->query('SELECT @@in_transaction')->fetch_column(), 'probe leaves no implicit transaction');
+    $db->autocommit(true);
     $a=['jobType'=>'test.echo','payloadVersion'=>1,'payload'=>['value'=>'A'],'availableAtUtc'=>$now,'idempotencyKey'=>'11111111-1111-4111-8111-111111111111','actor'=>['type'=>'system','id'=>'scheduler']];$b=array_replace($a,['payload'=>['value'=>'B'],'idempotencyKey'=>'22222222-2222-4222-8222-222222222222']);
     $reject=static function(array$command,string$label)use($queue,$db,$p):void{$before=[(int)$db->query("SELECT COUNT(*)n FROM `{$p}fm2_jobs`")->fetch_assoc()['n'],(int)$db->query("SELECT COUNT(*)n FROM `{$p}fm2_job_events`")->fetch_assoc()['n']];try{$queue->enqueue($command);throw new TestFailure("{$label} accepted");}catch(InvalidArgumentException){}assertSameValue($before,[(int)$db->query("SELECT COUNT(*)n FROM `{$p}fm2_jobs`")->fetch_assoc()['n'],(int)$db->query("SELECT COUNT(*)n FROM `{$p}fm2_job_events`")->fetch_assoc()['n']],"{$label} rejected before persistence");};
     $reject(array_replace($a,['jobType'=>'unknown.type']),'unsupported type');$reject(array_replace($a,['payloadVersion'=>2]),'unsupported version');$reject(array_replace($a,['payload'=>['nested'=>['secret'=>'forbidden']]]),'nested secret');$reject(array_replace($a,['payload'=>['value'=>str_repeat('x',65536)]]),'oversized payload');
@@ -34,13 +59,17 @@ try{assertSameValue(true,JobsSchemaMigration::apply($db,$p)['applied'],'canonica
     assertSameValue([$types[0], $types[2], $types[3]], array_column($rest, 'jobType'), 'all other types remain eligible in queue order');
     $letter = $letters[0];
     $retry = $mail->fail(['jobId'=>$letter['jobId'], 'leaseToken'=>$letter['leaseToken'], 'failureCode'=>'TEST_RETRY', 'retryable'=>true]);
+    $before = $begins();
     assertSameValue([], $mail->claim($mailClaim), 'retry delay still applies');
     $now = $retry['availableAtUtc'];
     assertSameValue([], $other->claim($otherClaim), 'non-mail cannot claim ready mail retry');
+    assertSameValue($before, $begins(), 'delayed or wrong-role retries do not start transactions');
     $secondMail = $mail->claim($mailClaim)[0];
     assertSameValue([$letter['jobId'], 2], [$secondMail['jobId'], $secondMail['attempt']], 'mail retry stays in role');
     $now = $rest[0]['leaseExpiresAtUtc'];
+    $before = $begins();
     assertSameValue([], $mail->claim($mailClaim), 'mail cannot reclaim expired non-mail');
+    assertSameValue($before, $begins(), 'other role expiry does not start a transaction');
     assertSameValue(array_column($rest, 'jobId'), array_column($other->claim($otherClaim), 'jobId'), 'non-mail recovers its own leases');
     $now = $secondMail['leaseExpiresAtUtc'];
     assertSameValue([], $other->claim($otherClaim), 'non-mail cannot reclaim expired mail');
