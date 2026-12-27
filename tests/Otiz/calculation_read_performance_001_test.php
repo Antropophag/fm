@@ -27,6 +27,13 @@ try{
         assertSameValue(hash('sha256',$historical),$copy['contentHash'],'read hashes stored bytes, not a re-encoded projection');
     });
     $check('create-no-immediate-blob-reread',static function()use($createQueries):void{$n=count(array_filter($createQueries,static fn($sql)=>preg_match('/SELECT \* FROM .*fm2_otiz_calculation_revisions.*WHERE id=/',$sql)===1));assertSameValue(0,$n,'INTENDED_RED create should reuse its computed projection');});
+    $check('register-does-not-fetch-event-payloads', static function() use ($yii,$p): void {
+        CalculationReadCommand::$sql=[];
+        $page=(new FMonitor2\Otiz\MariaDbOtizCalculationRegister($yii,$p))->read('drafts','2026',1);
+        assertSameValue(true, count($page['rows'])>0, 'nonempty register');
+        assertSameValue(false, str_contains(implode("\n",CalculationReadCommand::$sql),'fm2_otiz_v2_events'), 'no per-row stop event lookup');
+        assertSameValue(true, is_int($page['rows'][0]['actor_user_id']), 'register keeps numeric author');
+    });
     $check('create-read-and-replay',function()use($owner,$created,$input,$op,$id):void{assertSameValue($created,$owner->read($id),'create response equals public read');$owner->deleteDraft(96,$id,1,'test replay','90000000-0000-4000-8000-000000000002');assertSameValue($created,$owner->createDraft(96,$input,$op),'old operation result remains original after deletion');$different=$input;$different['reportDate']='2026-12-19';try{$owner->createDraft(96,$different,$op);throw new TestFailure('conflicting replay accepted');}catch(DomainException$e){assertSameValue('OPERATION_CONFLICT',$e->getMessage(),'conflicting replay remains refused');}});
     $source=$owner->createDraft(96,$input,'90000000-0000-4000-8000-000000000003');$source=$owner->accept(96,$source['calculationId'],1,'90000000-0000-4000-8000-000000000004');$sourceId=$source['calculationId'];
     foreach([['E0',4512,123,'accepted'],['E0',4512,234,'accepted'],['E1',4512,345,'accepted'],['e0',4512,10000,'accepted'],['E0',99999,10000,'accepted'],['UNKNOWN',4512,10000,'accepted'],['E0',4512,10000,'cancelled'],['E0',4512,10000,'draft']]as[$employee,$object,$amount,$status]){
