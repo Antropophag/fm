@@ -188,19 +188,27 @@ return$this->json($status,$result);
         if (!is_string($page) || !$this->id($page) || !in_array($filters['ownership'], ['mine','all'], true)
             || !in_array($filters['completed'], ['0','1'], true) || mb_strlen($filters['query']) > 160) return $this->plain(400);
         $filters['page'] = $page;
+        $inline = $request->headers->get('Accept') === 'application/json';
+        if ($inline && $request->post('queueUser') !== (string)$this->actor()) return $this->plain(403);
         try {
             $planning = \FMonitor2\YiiRuntime\InstallationProcessFactory::planning(Yii::$app->db, (string)getenv('FMONITOR_PROCESS_TABLE_PREFIX'));
             $result = $planning->setPersonalObject($this->actor(), $objectId, $added === '1', (int)$version,
                 $plan === '' ? null : (int)$plan, (int)$planVersion, $requestId);
             if ($result['status'] === 'access_denied') return $this->plain(403);
             if ($result['status'] === 'not_found') return $this->plain(404);
-            $message = match ($result['status']) {
-                'added' => 'Объект добавлен в «Мои».',
-                'removed' => $plan === '' ? 'Объект убран из «Моих».' : 'Объект убран из «Моих». Ваш выезд отменён.',
-                default => 'Список или план изменился. Проверьте объект перед повторным действием.',
-            };
+            $saved = in_array($result['status'], ['added', 'removed'], true);
+            if ($inline) {
+                if (!$saved) return $this->json(409, ['status'=>'conflict']);
+                return $this->json(200, [
+                    'added'=>$result['status'] === 'added',
+                    'version'=>(int)$version + 1,
+                    'requestIdentity'=>\FMonitor2\YiiRuntime\ViewSupport::uuid(),
+                ]);
+            }
+            $message = $saved ? '' : 'Список или план изменился. Проверьте дату выезда.';
         } catch (\Throwable $error) {
             Yii::$app->response->headers->set('X-FMonitor-Error-ID', SafeRuntimeFailure::report($error, 'personal_control_list'));
+            if ($inline) return $this->json(503, ['status'=>'unconfirmed']);
             $message = 'Не удалось подтвердить изменение. Проверьте список и план выезда.';
         }
         Yii::$app->session->setFlash('personalMessage', $message);
