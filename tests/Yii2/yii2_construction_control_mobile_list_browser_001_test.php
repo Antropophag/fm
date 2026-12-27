@@ -8,6 +8,14 @@ try{
     $fixture=new InspectionFixture(dirname(__DIR__,2));$fixture->open();$fixture->queueFixtures();
     $http=$fixture->http;$p=$http->p;
     $http->db->query("INSERT IGNORE INTO {$p}fm2_pilot_role_permissions(role_id,permission) VALUES(7,'inspection.schedule')");
+    foreach ([4513, 4514] as $objectId) {
+        $http->insert($p.'fm2_control_engineer_assignments', [
+            'installation_case_id'=>6101+$objectId-4512, 'object_id'=>$objectId, 'assignment_sequence'=>1,
+            'engineer_user_id'=>94, 'engineer_fio_snapshot'=>'Fixture 94', 'engineer_position_snapshot'=>'Инженер строительного контроля',
+            'assigned_by_user_id'=>18, 'assigned_at_utc'=>'2026-09-01 06:00:00',
+            'request_id'=>sprintf('45120000-0000-4000-8000-%012d',$objectId), 'request_fingerprint'=>hash('sha256','mobile-assignment-'.$objectId),
+        ]);
+    }
     $long='г. Москва, Бескудниковский бульвар, дом 32, корпус 5, строение 2';
     $statement=$http->db->prepare("UPDATE {$p}fm_maintable SET ordadr_address=? WHERE id=4512");$statement->bind_param('s',$long);$statement->execute();
     $http->db->query("UPDATE {$p}fm_maintable SET zavnumber='NO-DOC-4513' WHERE id=4513");

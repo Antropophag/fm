@@ -2,6 +2,8 @@
 declare(strict_types=1);
 namespace FMonitor2\InspectionEvidence;
 
+use FMonitor2\InstallationProcess\MariaDbYiiInspectionPlanning as Planning;
+
 trait MariaDbYiiChecklistRead
 {
         public function offlineManifest(int $actorId,int $page=1,int $size=50):array
@@ -85,31 +87,70 @@ trait MariaDbYiiChecklistRead
             $canSchedule=in_array('inspection.schedule',$permissions,true);
     $hasPtoAct="EXISTS(SELECT 1 FROM {$this->t('fm2_pilot_completion_facts')} f WHERE f.installation_case_id=c.id AND f.fact_type='pto_act')";
     $hasDeclaration="EXISTS(SELECT 1 FROM {$this->t('fm2_pilot_completion_facts')} f WHERE f.installation_case_id=c.id AND f.fact_type='declaration')";
-    $hasOriginalRoot="EXISTS(SELECT 1 FROM {$this->t('fm2_assignment_order_original_roots')} original_root JOIN {$this->t('fm2_assignment_order_selections')} selected ON selected.installation_case_id=c.id AND selected.assignment_order_id=original_root.assignment_order_id WHERE original_root.installation_case_id=c.id AND selected.selection_revision=(SELECT MAX(latest.selection_revision) FROM {$this->t('fm2_assignment_order_selections')} latest WHERE latest.installation_case_id=c.id) AND BINARY selected.composition_identity=BINARY original_root.composition_identity AND BINARY selected.composition_sha256=BINARY original_root.composition_sha256)";
-    $completed="($hasPtoAct AND $hasDeclaration)";$active="((c.process_state='working' AND (NOT $hasPtoAct OR $hasDeclaration)) OR ".($includeCompleted?"(c.process_state='completed' AND $completed) OR ":'')."(c.process_state IN('needs_assignment_order','assignment_order_prepared') AND NOT $hasPtoAct AND $hasOriginalRoot))";
+    $active = Planning::queueScopeSql($this->prefix, $includeCompleted);
     $address=\FMonitor2\InstallationProcess\MariaDbEffectiveObjectDetails::sqlValue('address','m.ordadr_address','details');$entrance=\FMonitor2\InstallationProcess\MariaDbEffectiveObjectDetails::sqlValue('entrance','m.entrance','details');$registration=\FMonitor2\InstallationProcess\MariaDbEffectiveObjectDetails::sqlValue('regnumber','m.regnumber','details');$factoryNumber=\FMonitor2\InstallationProcess\MariaDbEffectiveObjectDetails::sqlValue('zavnumber','m.zavnumber','details');
     $where=[$active];$params=[];
-    if(!$includeCompleted)$where[]="NOT $completed";
-    if($ownership==='mine'){$where[]=\FMonitor2\InstallationProcess\MariaDbYiiInspectionPlanning::actorAssignedScopeSql($this->prefix,'?','c.id');$params[]=$actorId;}
-    $currentPlans=\FMonitor2\InstallationProcess\MariaDbYiiInspectionPlanning::currentProjectionSql($this->prefix,'?');
-    $from=" FROM {$this->t('fm2_installation_cases')} c JOIN {$this->tLegacy('fm_maintable')} m ON m.id=c.legacy_installation_object_id LEFT JOIN {$this->t('fm2_object_detail_edits')} details ON details.object_id=c.legacy_installation_object_id LEFT JOIN ($currentPlans) inspection_plan ON inspection_plan.installation_case_id=c.id";$today=(new \DateTimeImmutable($this->now))->setTimezone(new \DateTimeZone('Europe/Moscow'))->format('Y-m-d');
+    $scope = Planning::actorEngineerScopeSql($this->prefix, (string)$actorId);
+    $global = Planning::actorGlobalScopeSql($this->prefix, (string)$actorId);
+    $rights = $this->one("SELECT $scope AS engineer, $global AS coordinator");
+    $isEngineer = (bool)$rights['engineer'];
+    $personalJoin = '';
+    $personalFields = '0 personal_added, 0 personal_version';
+    if ($isEngineer) {
+        $events = $this->t('fm2_control_list_events');
+        $personalJoin = " LEFT JOIN $events personal ON personal.installation_case_id=c.id
+            AND personal.user_id=$actorId AND personal.event_version=(
+                SELECT MAX(previous.event_version) FROM $events previous
+                WHERE previous.installation_case_id=c.id AND previous.user_id=$actorId)";
+        $personalFields = 'personal.added personal_added, personal.event_version personal_version';
+    }
+    if ($ownership === 'mine') {
+        $assigned = Planning::actorAssignedScopeSql($this->prefix, '?', 'c.id');
+        $where[] = $isEngineer ? "($assigned OR personal.added=1)" : $assigned;
+        $params[] = $actorId;
+    }
+    // One row per case for sorting, search and pagination, even on joint visits.
+    $plans = Planning::currentProjectionSql($this->prefix, '?');
+    $currentPlans = "SELECT installation_case_id, MIN(inspection_date) inspection_date,
+        MAX(inspection_count) inspection_count FROM ($plans) per_engineer GROUP BY installation_case_id";
+    $from=" FROM {$this->t('fm2_installation_cases')} c JOIN {$this->tLegacy('fm_maintable')} m ON m.id=c.legacy_installation_object_id LEFT JOIN {$this->t('fm2_object_detail_edits')} details ON details.object_id=c.legacy_installation_object_id LEFT JOIN ($currentPlans) inspection_plan ON inspection_plan.installation_case_id=c.id".$personalJoin;$today=(new \DateTimeImmutable($this->now))->setTimezone(new \DateTimeZone('Europe/Moscow'))->format('Y-m-d');
     if($query!==''){$scope=implode(' AND ',$where);$candidates=$this->all("SELECT c.legacy_installation_object_id object_id,$address address,$entrance entrance,$registration registration_number,$factoryNumber factory_number{$from} WHERE $scope ORDER BY c.legacy_installation_object_id",array_merge([$today],$params));$ids=\FMonitor2\AddressRegister\Search::ids(array_map(static fn(array$r):array=>['id'=>(int)$r['object_id'],'address'=>(string)$r['address'],'entrance'=>(string)$r['entrance'],'extra'=>[(string)$r['registration_number'],(string)$r['factory_number']]],$candidates),$query);$where[]='c.legacy_installation_object_id IN('.($ids===[]?'0':implode(',',array_map('intval',$ids))).')';}
     $predicate=implode(' AND ',$where);array_unshift($params,$today);
-    $sql="SELECT c.id case_id,c.process_state,c.legacy_installation_object_id object_id,$factoryNumber order_number,$address address,$entrance entrance,$registration registration_number,e.first_shipment_date,e.full_shipment_date,$hasPtoAct has_pto_act,$hasDeclaration has_declaration,(SELECT MAX(device_time) FROM {$this->t('fm2_checklist_operations')} o WHERE o.installation_case_id=c.id) last_activity_at,inspection_plan.schedule_id inspection_schedule_id,inspection_plan.inspection_date,inspection_plan.inspection_version,inspection_plan.inspection_count,(inspection_plan.inspection_date=?) inspection_today".$from." LEFT JOIN {$this->t('fm2_equipment_fact_current')} e ON e.object_id=c.legacy_installation_object_id WHERE $predicate ORDER BY inspection_today DESC,has_pto_act AND has_declaration,last_activity_at IS NOT NULL,last_activity_at,c.legacy_installation_object_id";
+    $sql="SELECT c.id case_id,c.process_state,c.legacy_installation_object_id object_id,$factoryNumber order_number,$address address,$entrance entrance,$registration registration_number,e.first_shipment_date,e.full_shipment_date,$hasPtoAct has_pto_act,$hasDeclaration has_declaration,(SELECT MAX(device_time) FROM {$this->t('fm2_checklist_operations')} o WHERE o.installation_case_id=c.id) last_activity_at,$personalFields,inspection_plan.inspection_count,(inspection_plan.inspection_date=?) inspection_today".$from." LEFT JOIN {$this->t('fm2_equipment_fact_current')} e ON e.object_id=c.legacy_installation_object_id WHERE $predicate ORDER BY inspection_today DESC,has_pto_act AND has_declaration,last_activity_at IS NOT NULL,last_activity_at,c.legacy_installation_object_id";
     if((int)($this->one("SELECT MAX(COALESCE(inspection_plan.inspection_count,0)) n".$from." WHERE $predicate",$params)['n']??0)>1)throw new \RuntimeException('Multiple current inspection plans.');
     $total=(int)($this->one("SELECT COUNT(*) n".$from." WHERE $predicate",$params)['n']??0);$offset=($page-1)*$size;
     $pages=max(1,(int)ceil($total/$size));
     if($page>$pages)throw new \OutOfBoundsException();
     $rows=$this->all($sql.' LIMIT '.(int)$size.' OFFSET '.(int)$offset,array_merge([$today],$params));
+    $byCase = $this->queueInspectionPlans($plans, $today, array_column($rows, 'case_id'));
     $documents=$this->effectiveTechnicalDocuments(array_column($rows,'order_number'));
     foreach($rows as&$r)
         {if((int)$r['inspection_count']>1)throw new \RuntimeException('Multiple current inspection plans.');$completed=(bool)$r['has_pto_act']&&(bool)$r['has_declaration'];$assignment=$this->currentEngineerAssignment((int)$r['object_id']);if($assignment['status']==='unavailable')throw new \RuntimeException();$engineer=$assignment['status']==='found'?$assignment['engineer']:null;if($completed&&$engineer===null)$engineer=$this->engineer((int)$r['case_id']);$r['ready']=in_array($r['process_state'],['needs_assignment_order','assignment_order_prepared'],true);$r['controlEngineer']=$engineer;$r['id']=(int)$r['object_id'];
     $r['registrationNumber']=$r['registration_number'];
     $r['factoryNumber']=$r['order_number'];
-    $r['canSchedule']=$canSchedule&&in_array($r['process_state'],['working','needs_assignment_change','needs_assignment_order','assignment_order_prepared'],true)&&$engineer!==null;
+    $r['canReadObject'] = in_array('objects.read', $permissions, true);
+    $r['assignedToMe'] = (int)($engineer['userId'] ?? 0) === $actorId;
+    $r['canTogglePersonal'] = $isEngineer && !$r['assignedToMe'];
+    $r['personalAdded'] = (bool)$r['personal_added'];
+    $r['personalVersion'] = (int)$r['personal_version'];
+    unset($r['personal_added'], $r['personal_version']);
+    $r['canSchedule']=$canSchedule&&($isEngineer || $rights['coordinator'] || $r['assignedToMe'])&&in_array($r['process_state'],['working','needs_assignment_change','needs_assignment_order','assignment_order_prepared'],true)&&$engineer!==null;
     $r['completed']=$completed;
     $r['lastChecklistActivityAt']=$r['last_activity_at'];
-    $r['inspectionToday']=(bool)$r['inspection_today'];$r['inspectionPlan']=$r['inspection_schedule_id']===null?null:['scheduleId'=>(int)$r['inspection_schedule_id'],'version'=>(int)$r['inspection_version'],'inspectionDate'=>(string)$r['inspection_date']];
+    $r['inspectionToday'] = (bool)$r['inspection_today'];
+    $r['inspectionPlans'] = $byCase[(int)$r['case_id']] ?? [];
+    $r['inspectionPlan'] = null;
+    $ownerId = $isEngineer ? $actorId : (int)($engineer['userId'] ?? 0);
+    foreach ($r['inspectionPlans'] as $plan) {
+        if ($plan['engineerId'] !== $ownerId) continue;
+        if ($r['personalAdded'] && !$canSchedule) {
+            // Removing the mark would also cancel a visit the actor can no longer manage.
+            $r['canTogglePersonal'] = false;
+        }
+        if ($r['canSchedule'] || ($r['personalAdded'] && $canSchedule)) {
+            $r['inspectionPlan'] = array_intersect_key($plan, array_flip(['scheduleId','version','inspectionDate']));
+        }
+    }
     $r['firstShipmentDate']=$r['first_shipment_date'];
     $r['fullShipmentDate']=$r['full_shipment_date'];
     $orderNumber=$r['order_number']??null;
@@ -119,6 +160,37 @@ trait MariaDbYiiChecklistRead
     $r['_pagination']=['page'=>$page,'pages'=>$pages,'total'=>$total,'pageSize'=>$size];
     }return$rows;
         }
+
+    public function cardInspectionPlans(int $actorId, int $objectId): array
+    {
+        $permissions = $this->permissions($actorId);
+        if (!in_array('objects.read', $permissions, true) || !in_array('construction_control.read', $permissions, true)) return [];
+        $today = (new \DateTimeImmutable($this->now))->setTimezone(new \DateTimeZone('Europe/Moscow'))->format('Y-m-d');
+        $plans = Planning::currentProjectionSql($this->prefix, '?');
+        $case = $this->one("SELECT id FROM {$this->t('fm2_installation_cases')} WHERE legacy_installation_object_id=?", [$objectId]);
+        if (!$case) return [];
+        $caseId = (int)$case['id'];
+        return $this->queueInspectionPlans($plans, $today, [$caseId])[$caseId] ?? [];
+    }
+
+    private function queueInspectionPlans(string $plans, string $today, array $caseIds): array
+    {
+        if (!$caseIds) return [];
+        $ids = implode(',', array_map('intval', $caseIds));
+        $rows = $this->all("SELECT plan.*, u.full_name FROM ($plans) plan
+            LEFT JOIN {$this->t('fm2_pilot_users')} u ON u.user_id=plan.control_engineer_user_id
+            WHERE plan.installation_case_id IN ($ids) ORDER BY plan.inspection_date,plan.schedule_id", [$today]);
+        $result = [];
+        foreach ($rows as $row) {
+            $result[(int)$row['installation_case_id']][] = [
+                'scheduleId' => (int)$row['schedule_id'], 'version' => (int)$row['inspection_version'],
+                'inspectionDate' => (string)$row['inspection_date'],
+                'engineerId' => (int)$row['control_engineer_user_id'],
+                'engineerName' => (string)($row['full_name'] ?? 'Инженер не указан'),
+            ];
+        }
+        return $result;
+    }
 
         private function technicalDocuments(mixed$orderNumber):array
         {

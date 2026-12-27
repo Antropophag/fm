@@ -22,7 +22,7 @@ final class ChecklistController extends PilotController
     public function behaviors():array{return['access'=>['class'=>AccessControl::class,'rules'=>[['allow'=>true,'roles'=>['@']]],'denyCallback'=>function():void{Yii::$app->user->setReturnUrl(Yii::$app->request->url);
 Yii::$app->response->statusCode=303;
 Yii::$app->response->headers->set('Location','/pilot/login');
-}],'verbs'=>['class'=>VerbFilter::class,'actions'=>['view'=>['GET','HEAD'],'control'=>['GET','HEAD'],'operation'=>['POST'],'photo'=>['POST'],'photo-read'=>['GET','HEAD'],'context'=>['GET','HEAD'],'queue'=>['GET','HEAD'],'offline-manifest'=>['GET','HEAD'],'offline'=>['GET','HEAD'],'inspection-plan'=>['POST']]]];
+}],'verbs'=>['class'=>VerbFilter::class,'actions'=>['view'=>['GET','HEAD'],'control'=>['GET','HEAD'],'operation'=>['POST'],'photo'=>['POST'],'photo-read'=>['GET','HEAD'],'context'=>['GET','HEAD'],'queue'=>['GET','HEAD'],'offline-manifest'=>['GET','HEAD'],'offline'=>['GET','HEAD'],'inspection-plan'=>['POST'],'personal'=>['POST']]]];
 }
 
     public function beforeAction($action):bool{if(in_array($action->id,['operation','photo'],true))$this->enableCsrfValidation=false;
@@ -164,6 +164,49 @@ return$this->json($status,$result);
         catch(\Throwable$error){Yii::$app->response->headers->set('X-FMonitor-Error-ID',SafeRuntimeFailure::report($error,'offline_shell'));return$this->plain(503,true);}
     }
 
+    public function actionPersonal(string $id): Response
+    {
+        $objectId = $this->id($id);
+        if (!$objectId) return $this->plain(404);
+        $request = Yii::$app->request;
+        $added = $request->post('added');
+        $plan = $request->post('planId', '');
+        $requestId = $request->post('requestIdentity');
+        $version = $request->post('expectedVersion');
+        $planVersion = $request->post('planVersion', '0');
+        foreach ([$version, $planVersion] as $number) {
+            if (!is_string($number) || !preg_match('/^(0|[1-9][0-9]{0,9})$/D', $number)) return $this->plain(400);
+        }
+        if (!in_array($added, ['0','1'], true) || !is_string($plan)
+            || ($plan !== '' && (!$this->id($plan) || $added === '1'))
+            || (($plan === '') !== ($planVersion === '0'))
+            || !is_string($requestId) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iD', $requestId)) {
+            return $this->plain(400);
+        }
+        $filters = $this->returnFilters();
+        $page = $request->post('page', '1');
+        if (!is_string($page) || !$this->id($page) || !in_array($filters['ownership'], ['mine','all'], true)
+            || !in_array($filters['completed'], ['0','1'], true) || mb_strlen($filters['query']) > 160) return $this->plain(400);
+        $filters['page'] = $page;
+        try {
+            $planning = \FMonitor2\YiiRuntime\InstallationProcessFactory::planning(Yii::$app->db, (string)getenv('FMONITOR_PROCESS_TABLE_PREFIX'));
+            $result = $planning->setPersonalObject($this->actor(), $objectId, $added === '1', (int)$version,
+                $plan === '' ? null : (int)$plan, (int)$planVersion, $requestId);
+            if ($result['status'] === 'access_denied') return $this->plain(403);
+            if ($result['status'] === 'not_found') return $this->plain(404);
+            $message = match ($result['status']) {
+                'added' => 'Объект добавлен в «Мои».',
+                'removed' => $plan === '' ? 'Объект убран из «Моих».' : 'Объект убран из «Моих». Ваш выезд отменён.',
+                default => 'Список или план изменился. Проверьте объект перед повторным действием.',
+            };
+        } catch (\Throwable $error) {
+            Yii::$app->response->headers->set('X-FMonitor-Error-ID', SafeRuntimeFailure::report($error, 'personal_control_list'));
+            $message = 'Не удалось подтвердить изменение. Проверьте список и план выезда.';
+        }
+        Yii::$app->session->setFlash('personalMessage', $message);
+        return $this->redirect303('/pilot/construction-control?' . http_build_query($filters, '', '&', PHP_QUERY_RFC3986));
+    }
+
     public function actionInspectionPlan(string$id):string|Response
     {
         $objectId=$this->id($id);if($objectId===null)return$this->plain(404);$request=Yii::$app->request;
@@ -176,7 +219,7 @@ return$this->json($status,$result);
         };}catch(\Throwable$error){Yii::$app->response->headers->set('X-FMonitor-Error-ID',SafeRuntimeFailure::report($error,'inspection_planning_controller'));return$this->renderQueue($raw+$this->returnFilters(),503,'Результат сохранения не подтверждён. Проверьте текущий план перед повторной отправкой.');}
         if(in_array($result['status'],['scheduled','cancelled'],true))return$this->redirect303('/pilot/construction-control?'.http_build_query($this->returnFilters(),'','&',PHP_QUERY_RFC3986));
         if($result['status']==='access_denied')return$this->plain(403);if($result['status']==='not_found')return$this->plain(404);
-        $status=in_array($result['status'],['stale_plan','request_conflict','conflict'],true)?409:422;$message=match($result['status']){'invalid_date'=>'Некорректная дата: дата инспекции не может быть в прошлом.','stale_plan'=>'План уже изменён. Проверьте текущую дату перед повторным действием.','request_conflict'=>'Этот запрос уже использован для другого действия.','conflict'=>'У объекта уже есть текущий план инспекции.',default=>'Действие отклонено.'};
+        $status=in_array($result['status'],['stale_plan','request_conflict','conflict'],true)?409:422;$message=match($result['status']){'invalid_date'=>'Некорректная дата: дата инспекции не может быть в прошлом.','stale_plan'=>'План уже изменён. Проверьте текущую дату перед повторным действием.','request_conflict'=>'Этот запрос уже использован для другого действия.','conflict'=>'На этот выезд уже есть план. Проверьте дату.',default=>'Действие отклонено.'};
         return$this->renderQueue($raw+$this->returnFilters(),$status,$message);
     }
 
@@ -184,9 +227,16 @@ return$this->json($status,$result);
 if(array_filter($raw,static fn(mixed$value):bool=>!is_string($value))!==[])return$this->plain(404);
 [$ownership,$query,$completed,$page]=$raw;$query=trim($query);$page=filter_var($page,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
 if(!in_array($ownership,['mine','all'],true)||!in_array($completed,['0','1'],true)||$page===false||mb_strlen($query)>160)return$this->plain(404);
-$filters=['ownership'=>$ownership,'query'=>$query,'completed'=>$completed];$now=(new \DateTimeImmutable('now',new \DateTimeZone('Europe/Moscow')))->format(DATE_ATOM);$objects=$this->owner(null,$now)->queue($this->actor(),(int)$page,50,$ownership,$query,$completed==='1');
+$filters=['ownership'=>$ownership,'query'=>$query,'completed'=>$completed];$now=(new \DateTimeImmutable('now',new \DateTimeZone('Europe/Moscow')))->format(DATE_ATOM);$queue=$this->owner(null,$now);
+try {
+    $objects=$queue->queue($this->actor(),(int)$page,50,$ownership,$query,$completed==='1');
+} catch (\OutOfBoundsException $error) {
+    if ($page <= 1 || !Yii::$app->session->hasFlash('personalMessage')) throw $error;
+    // Removing the final item on the last page must not strand the user on an empty page.
+    return $this->redirect303('/pilot/construction-control?' . http_build_query($filters + ['page'=>$page-1], '', '&', PHP_QUERY_RFC3986));
+}
 if(\FMonitor2\YiiRuntime\SearchSuggestions::requested())return \FMonitor2\YiiRuntime\SearchSuggestions::response(mb_strlen($query)<2?[]:\FMonitor2\YiiRuntime\SearchSuggestions::objects($objects));
-Yii::$app->response->statusCode=$status;return$this->render('@app/app/YiiRuntime/Views/construction-control',['identity'=>Yii::$app->user->identity,'objects'=>$objects,'filters'=>$filters,'failedInspection'=>$failed,'inspectionMessage'=>$message,'today'=>(new \DateTimeImmutable($now))->format('Y-m-d'),'canSchedule'=>Yii::$app->canonicalAccess->checkAccess($this->actor(),'inspection.schedule')]);
+Yii::$app->response->statusCode=$status;return$this->render('@app/app/YiiRuntime/Views/construction-control',['identity'=>Yii::$app->user->identity,'objects'=>$objects,'filters'=>$filters,'personalMessage'=>Yii::$app->session->getFlash('personalMessage', ''),'failedInspection'=>$failed,'inspectionMessage'=>$message,'today'=>(new \DateTimeImmutable($now))->format('Y-m-d'),'canSchedule'=>Yii::$app->canonicalAccess->checkAccess($this->actor(),'inspection.schedule')]);
 } catch(\DomainException)
     {return$this->plain(403);
 } catch(\Throwable$error)

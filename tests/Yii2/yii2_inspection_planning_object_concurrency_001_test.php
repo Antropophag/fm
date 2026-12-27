@@ -6,5 +6,26 @@ function objectPlanRace(UserAccessFixture$f,array$operations):array{$dir=$f->art
 $f=null;try{$f=new ObjectQueueFixture(dirname(__DIR__,2));$f->db->query("UPDATE {$f->p}fm2_pilot_roles SET code='manager' WHERE role_id=9201");$f->insert($f->p.'fm2_control_engineer_assignments',['installation_case_id'=>6101,'object_id'=>451201,'assignment_sequence'=>1,'engineer_user_id'=>7301,'engineer_fio_snapshot'=>'Инженер 7301','engineer_position_snapshot'=>'Инженер строительного контроля','previous_assignment_id'=>null,'previous_engineer_user_id'=>null,'bootstrap_application_id'=>null,'assigned_by_user_id'=>9101,'assigned_at_utc'=>'2026-09-10 06:00:00','request_id'=>'17171717-0000-4171-8171-000000000001','request_fingerprint'=>hash('sha256','planning-object-concurrency-current-engineer')]);$f->planning();
 $create=static fn(string$date,string$id):array=>['method'=>'createInspectionPlan','args'=>[9101,451201,0,$date,$id]];
 $r=objectPlanRace($f->http,[$create('2099-09-12','11111111-1111-4111-8111-111111111111'),$create('2099-09-13','22222222-2222-4222-8222-222222222222')]);$statuses=array_column($r,'status');sort($statuses);assertSameValue(['conflict','scheduled'],$statuses,'INTENDED_RED concurrent creates have one winner');assertSameValue([1,1],[count($f->rows('fm2_pilot_inspection_schedules')),count($f->rows('fm2_pilot_inspection_schedule_events'))],'one root and event');$id=(int)$f->rows('fm2_pilot_inspection_schedules')[0]['id'];
-$r=objectPlanRace($f->http,[['method'=>'rescheduleInspectionPlan','args'=>[9101,451201,$id,1,'2099-09-14','33333333-3333-4333-8333-333333333333']],['method'=>'cancelInspectionPlan','args'=>[9101,451201,$id,1,'44444444-4444-4444-8444-444444444444']]]);$statuses=array_column($r,'status');assertSameValue(1,count(array_filter($statuses,static fn(string$s):bool=>$s==='stale_plan')),'one stale loser');assertSameValue(1,count(array_filter($statuses,static fn(string$s):bool=>in_array($s,['scheduled','cancelled'],true))),'one valid reschedule/cancel winner');assertSameValue(2,count($f->rows('fm2_pilot_inspection_schedule_events')),'one second event');echo"PASS: INSPECTION-PLANNING-001 object concurrency\n";
+$r=objectPlanRace($f->http,[['method'=>'rescheduleInspectionPlan','args'=>[9101,451201,$id,1,'2099-09-14','33333333-3333-4333-8333-333333333333']],['method'=>'cancelInspectionPlan','args'=>[9101,451201,$id,1,'44444444-4444-4444-8444-444444444444']]]);$statuses=array_column($r,'status');assertSameValue(1,count(array_filter($statuses,static fn(string$s):bool=>$s==='stale_plan')),'one stale loser');assertSameValue(1,count(array_filter($statuses,static fn(string$s):bool=>in_array($s,['scheduled','cancelled'],true))),'one valid reschedule/cancel winner');assertSameValue(2,count($f->rows('fm2_pilot_inspection_schedule_events')),'one second event');
+// Both devices submit with no current personal plan, regardless of the manager's earlier result.
+$f->db->query("UPDATE {$f->p}fm2_pilot_roles SET code='construction_control_engineer' WHERE role_id=9212");
+$f->db->query("INSERT INTO {$f->p}fm2_pilot_role_permissions(role_id,permission)
+    VALUES(9212,'construction_control.read'),(9212,'inspection.schedule'),(9212,'objects.read')");
+$personal = static fn(string $date, string $request): array => [
+    'method' => 'createInspectionPlan', 'args' => [9403, 451201, 0, $date, $request],
+];
+$attempts = [
+    $personal('2099-09-15', '55555555-5555-4555-8555-555555555555'),
+    $personal('2099-09-16', '66666666-6666-4666-8666-666666666666'),
+];
+$results = objectPlanRace($f->http, $attempts);
+$statuses = array_column($results, 'status');
+$winner = array_search('scheduled', $statuses, true);
+sort($statuses);
+assertSameValue(['conflict', 'scheduled'], $statuses, 'one personal create wins across devices');
+assertSameValue($results[$winner], $f->planning()->createInspectionPlan(...$attempts[$winner]['args']), 'winning request replays');
+assertSameValue(['9403'], array_column($f->rows('fm2_control_list_events'), 'user_id'), 'one automatic personal addition');
+assertSameValue(['7301','9403'], array_column($f->rows('fm2_pilot_inspection_schedules'), 'control_engineer_user_id'), 'one new root owned by covering engineer');
+assertSameValue(3, count($f->rows('fm2_pilot_inspection_schedule_events')), 'loser and replay create no event');
+echo"PASS: INSPECTION-PLANNING-001 object concurrency\n";
 }finally{if($f instanceof ObjectQueueFixture)$f->close();}

@@ -47,6 +47,6 @@ final class InstallationProcessFactory
     public static function planning(Connection $db, string $prefix, ?callable $clock = null): YiiInspectionPlanning
     {
         $clock ??= static fn (): \DateTimeImmutable => new \DateTimeImmutable('now', new \DateTimeZone('Europe/Moscow'));
-        return new YiiInspectionPlanning(new MariaDbYiiInspectionPlanning($db, $prefix), \Closure::fromCallable($clock));
+        return new YiiInspectionPlanning(new MariaDbYiiInspectionPlanning($db, $prefix, (string)getenv('FMONITOR_LEGACY_TABLE_PREFIX')), \Closure::fromCallable($clock));
     }
 }

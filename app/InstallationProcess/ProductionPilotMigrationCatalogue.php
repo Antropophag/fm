@@ -57,6 +57,7 @@ final class ProductionPilotMigrationCatalogue
             47=>AssignmentOrderSelectionHistoricalEmploymentSchemaMigration::class,
             48=>OtizDisplayProjectionSchemaMigration::class,
             49=>OsTicketSchemaMigration::class,
+            50=>ControlListEventsSchemaMigration::class,
         ];
     }
 }

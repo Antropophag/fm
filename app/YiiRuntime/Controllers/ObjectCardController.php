@@ -146,7 +146,9 @@ final class ObjectCardController extends PreopeningController
                     $deadlineResources->close();
                 }
             }
-            $checklistAccess = $this->checklistOwner()->access($actor, $id);
+            $checklist = $this->checklistOwner();
+            $checklistAccess = $checklist->access($actor, $id);
+            $card['inspectionPlans'] = $checklist->cardInspectionPlans($actor, $id);
             $identityStore = Yii::$app->localIdentity;
             if (!$identityStore instanceof MariaDbYiiLocalIdentityStore) throw new \RuntimeException('Identity store unavailable.');
             $resources=new PreopeningResources(Yii::$app->db);try{$assignment=$resources->assignmentReader()->read($id);}finally{$resources->close();}

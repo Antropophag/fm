@@ -7,19 +7,23 @@ final class MariaDbYiiSchemaFingerprint
     public static function planningReady(Connection $db, string $prefix): bool
     {
         $collation = self::collation($db);
+        return self::matchesFamilies($db, self::planningFamilies($prefix, $collation), $collation);
+    }
+
+    private static function planningFamilies(string $prefix, string $collation): array
+    {
+        $families = [];
         foreach (InspectionPlanningObjectBoundSchemaMigration::definitions($prefix, $collation) as $name => $definition) {
-            if (!self::matches($db, $prefix . $name, $definition['manifest'], $collation)) return false;
+            $families[$prefix . $name][] = [$definition['manifest']];
         }
-        return true;
+        $families[$prefix . ControlListEventsSchemaMigration::TABLE][] = [ControlListEventsSchemaMigration::manifest($collation)];
+        return $families;
     }
 
     public static function queueFamiliesReady(Connection $db, string $prefix): bool
     {
         $collation = self::collation($db);
-        $families = [];
-        foreach (InspectionPlanningObjectBoundSchemaMigration::definitions($prefix, $collation) as $name => $definition) {
-            $families[$prefix . $name][] = [$definition['manifest']];
-        }
+        $families = self::planningFamilies($prefix, $collation);
         foreach (InstallationCompletionDetailsSchemaMigration::currentDefinitions($prefix, $collation) as $name => $alternatives) {
             $families[$prefix . $name][] = $alternatives;
         }
