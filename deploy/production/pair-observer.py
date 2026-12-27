@@ -1,4 +1,4 @@
-"""Advisory only. Never return an admission decision or use installation credentials."""
+"""Run the isolated v2 probe. Only hybrid.sh determines scope and admission."""
 import os
 from pathlib import Path
 import re
@@ -29,12 +29,16 @@ def capacity(memory, disk, cpus, load):
 def observe(old, new, database, deadline):
     if old == new or not all(re.fullmatch(r'sha256:[0-9a-f]{64}', image) for image in (old, new, database)):
         return 'invalid-images'
-    memory = int(re.search(r'^MemAvailable:\s+(\d+) kB$', Path('/proc/meminfo').read_text(), re.M)[1])
-    disk = int(docker('run', '--network=none', *LIMITS, '--memory=64m', '--entrypoint=df', old,
-                      '-Pk', '/tmp', deadline=deadline).splitlines()[-1].split()[3])
-    cpus = len(os.sched_getaffinity(0))
-    load = os.getloadavg()[0]
-    print(f'Pair resources available_mib={memory//1024} disk_mib={disk//1024} cpus={cpus} load1={load:.2f}', flush=True)
+    # Measure Docker's host (including the Linux VM on Docker Desktop).
+    metrics = docker('run', '--network=none', *LIMITS, '--memory=64m', '--entrypoint=sh', old,
+                     '-ec', '''awk '/^MemAvailable:/ {print $2}' /proc/meminfo
+                     df -Pk /tmp | awk 'END {print $4}'
+                     getconf _NPROCESSORS_ONLN
+                     cut -d' ' -f1 /proc/loadavg''', deadline=deadline).split()
+    memory, disk, cpus, load = int(metrics[0]), int(metrics[1]), int(metrics[2]), float(metrics[3])
+    if hasattr(os, 'sched_getaffinity'):
+        cpus = min(cpus, len(os.sched_getaffinity(0)))
+    print(f'Pair resources available_mib={memory//1024} disk_mib={disk//1024} cpus={cpus} load1={load:.2f}', flush=True, file=sys.stderr)
     if not capacity(memory, disk, cpus, load):
         return 'capacity'
     return drill(old, new, database, deadline)
@@ -99,5 +103,7 @@ if __name__ == '__main__':
         result = 'timeout'
     except (OSError, ValueError, TypeError, IndexError, subprocess.CalledProcessError):
         result = 'unverified'
-    scope = 'report-filter' if sys.argv[4:] == ['report-filter'] else 'uncovered'
-    print(f'Pair observation queue-report-v1={result} scope={scope} elapsed={time.monotonic()-start:.1f}s admission=unchanged')
+    print(f'Pair contracts v2={result} elapsed={time.monotonic()-start:.1f}s', file=sys.stderr)
+    if result != 'sample-passed':
+        sys.exit(1)
+    print('verified-v2', *sys.argv[1:4])

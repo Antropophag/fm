@@ -52,7 +52,7 @@ def login(config):
     return browser
 
 
-def drill(home, images):
+def drill(home, images, admission='automatic'):
     token = secrets.token_hex(6)
     project = 'fm2-prod-test-'+token
     cfg = home/'source.env'
@@ -205,7 +205,7 @@ def drill(home, images):
             stop.set(); thread.join()
         print('elapsed', round(time.monotonic()-start, 2), 'requests', len(samples), 'errors', len(errors), flush=True)
         assert set(samples) == {'web','green-web'} and not errors
-        assert (state/'history').read_text().count('mode=fast,compatibility=automatic') == 2
+        assert (state/'history').read_text().count('mode=fast,compatibility=' + admission) == 2
         run(*compose, '--profile','jobs','stop','jobs-scheduler','jobs-worker', **config)
         assert sorted(private('', 'test ! -e overlap; cat consumed').splitlines()) == ['scheduler', 'worker']
         assert sorted(private('', 'cat starts').splitlines()) == ['scheduler']*3 + ['worker']*4
@@ -292,7 +292,7 @@ def drill(home, images):
         assert failure.returncode and 'state=failed' in (state/'installed').read_text()
         command('resume-update')
         command('status')
-        assert 'mode=maintenance,compatibility=automatic' in (state/'history').read_text()
+        assert 'mode=maintenance,compatibility=' + admission in (state/'history').read_text()
         assert config['FMONITOR_DB_PASSWORD'] not in (state/'history').read_text()
         print('maintenance recovery passed', flush=True)
     finally:
@@ -304,7 +304,7 @@ def check_observer(images):
     observer = runpy.run_path(str(ROOT / 'deploy/production/pair-observer.py'))
     ids = run('docker', 'image', 'inspect', '--format', '{{.Id}}', *images, 'mariadb:11.4.7-noble').stdout.splitlines()
     assert observer['drill'](*ids, deadline=time.monotonic() + 160) == 'sample-passed'
-    print('queue-report-v1 passed', flush=True)
+    print('pair contracts v2 passed', flush=True)
 
 
 def check_fingerprints(images):
@@ -312,19 +312,25 @@ def check_fingerprints(images):
 
     def fingerprint(image, change=':'):
         result = subprocess.run(['docker','run','--rm','--network','none','--user','0:0','-i',
-                                 '--entrypoint','sh',image,'-ec',change+'; exec php -n'],
+                                 '--entrypoint','sh',image,'-ec',change+'; exec php -n -- --groups'],
                                 input=reader, capture_output=True, timeout=60, check=True)
-        assert re.fullmatch(rb'[0-9a-f]{64}\n', result.stdout), result.stderr[-250:]
-        return result.stdout
+        assert re.fullmatch(rb'[0-9a-f]{64}(:[0-9a-f]{64}){9}\n', result.stdout), result.stderr[-250:]
+        return result.stdout.strip().split(b':')
 
     base = fingerprint(images[0])
-    assert base == fingerprint(images[1]), 'presentation-only update should be automatic'
+    candidate = fingerprint(images[1])
+    assert base[0] != candidate[0] and base[-1] == candidate[-1]
+    assert base[3] != candidate[3] and base[8] != candidate[8]
+    assert base == fingerprint(images[0], 'echo style >> public/help/guide.css')
     for change in ['rm public/help/guide.css', 'echo change >> public/help/guide.js',
+                   'sed -i s/X-FMonitor-Search/X-Other/g app/YiiRuntime/Assets/search-suggestions.js',
+                   'sed -i s/12500/12499/ app/Otiz/OtizCalculationReportFilter.php',
                    'echo change >> app/Jobs/JobWorkerProcess.php', 'echo change >> composer.lock',
                    'echo change >> app/RuntimeRestore/RuntimeRecovery.php',
                    'echo change >> app/InstallationProcess/ProductionPilotMigrationCatalogue.php',
                    'sed -i s/password/email/g app/YiiRuntime/Views/forgot-password.php']:
-        assert base != fingerprint(images[0], change), change
+        changed = fingerprint(images[0], change)
+        assert base[0] != changed[0] and base[-1] != changed[-1], change
 
 
 @contextmanager
@@ -336,7 +342,8 @@ def current_source_images():
         run('docker', 'build', '-t', images[0], '-f', 'deploy/runtime/Dockerfile',
             '--build-arg', 'FMONITOR_SOURCE_REVISION='+source, '.', timeout=900)
         run('docker', 'build', '--network', 'none', '-t', images[1], '-f', 'tests/Deployment/hybrid-fixture.Dockerfile',
-            '--build-arg', 'BASE='+images[0], '--build-arg', 'FIXTURE_REVISION='+secrets.token_hex(20), '.')
+            '--build-arg', 'BASE='+images[0], '--build-arg', 'PAIR_FIXTURE=yes',
+            '--build-arg', 'FIXTURE_REVISION='+secrets.token_hex(20), '.')
         yield images
     finally:
         run('docker', 'image', 'rm', *reversed(images), ok=False)
@@ -351,4 +358,4 @@ if __name__ == '__main__':
             with current_source_images() as images:
                 check_fingerprints(images)
                 check_observer(images)
-                drill(Path(tmp).resolve(), images)
+                drill(Path(tmp).resolve(), images, 'verified-v2')
