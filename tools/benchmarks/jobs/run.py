@@ -63,11 +63,12 @@ def sample(containers):
 
 def measure(containers, case, hours, seconds):
     prefix = 'b' + secrets.token_hex(4) + '_'
+    split = case in ('split', 'dual-idle', 'latency')
 
     def php(role, start=0, last=0):
         target = 'worker' if role in ('worker', 'mail') else 'scheduler'
         env = []
-        if case == 'split' and target == 'worker':
+        if split and target == 'worker':
             claim_role = 'mail' if role == 'mail' else 'non-mail'
             env = ['-e', 'FMONITOR_JOBS_MODE=split', '-e', f'FMONITOR_JOBS_WORKER_ROLE={claim_role}']
         return run('docker', 'exec', *env, containers[target], 'php',
@@ -75,11 +76,12 @@ def measure(containers, case, hours, seconds):
                    str(start), str(last), timeout=seconds + 120)
 
     slots, last = json.loads(php('seed'))
-    start = int(time.time()) + 2
-    roles = ['scheduler', 'worker'] + (['mail'] if case == 'split' else [])
+    start = int(time.time()) + 4
+    roles = ['scheduler', 'worker'] + (['mail'] if split else [])
     with concurrent.futures.ThreadPoolExecutor(len(roles)) as pool:
         processes = [pool.submit(php, role, start) for role in roles]
-        time.sleep(max(0, start - time.time() - 0.25))
+        # Allow three concurrent docker exec calls to finish before the first poll.
+        time.sleep(max(0, start - time.time() - 1))
         before = sample(containers)
         if time.time() >= start:
             raise RuntimeError('late baseline; repeat on a quieter host')
@@ -89,7 +91,8 @@ def measure(containers, case, hours, seconds):
     results = timings(json.loads(php('report', last=last)), original)
     if case == 'hour' and [job['type'] for job in results] != ['erp.equipment-facts.sync']:
         raise RuntimeError(f'unexpected hourly jobs: {results}')
-    expected = {'idle': [], 'hour': [1], 'long': [1, 1, 2], 'blocked': [1, 1], 'split': [1, 1]}[case]
+    expected = {'idle': [], 'dual-idle': [], 'hour': [1], 'long': [1, 1, 2],
+                'blocked': [1, 1], 'split': [1, 1], 'latency': [1] * 40}[case]
     if sorted(len(j['attempts']) for j in results) != expected or any('first_claim_to_completion_s' not in j for j in results):
         raise RuntimeError(f'incomplete scenario: {results}')
     if case in ('blocked', 'split'):
@@ -110,6 +113,13 @@ def measure(containers, case, hours, seconds):
             raise RuntimeError('mail waited at least ten seconds')
     report = {'scenario': case, 'prior_hours': hours, 'slots_after_warmup': slots,
               'run_s': seconds, 'jobs': results, 'containers': {}}
+    if case == 'latency':
+        report['first_wait_p95_s'] = {}
+        for kind, owner in [('outbox.dispatch', 'mail:bench'), ('erp.equipment-facts.sync', 'non-mail:bench')]:
+            waits = sorted(j['first_wait_s'] for j in results if j['type'] == kind and j['attempts'][0]['worker'] == owner)
+            if len(waits) != 20:
+                raise RuntimeError(f'unexpected job count or worker for {kind}')
+            report['first_wait_p95_s'][kind] = waits[18]  # nearest rank, 19th of 20
     for role, (cpu, ram, sql, timestamp) in after.items():
         old_cpu, old_ram, old_sql, old_timestamp = before[role]
         elapsed = timestamp - old_timestamp
@@ -124,7 +134,8 @@ def measure(containers, case, hours, seconds):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--hours', nargs='+', type=int, default=[0, 24])
-    parser.add_argument('--cases', nargs='+', choices=['idle', 'hour', 'long', 'blocked', 'split'], default=['idle', 'hour', 'long'])
+    parser.add_argument('--cases', nargs='+', choices=['idle', 'dual-idle', 'hour', 'long', 'blocked', 'split', 'latency'],
+                        default=['idle', 'hour', 'long'])
     parser.add_argument('--seconds', type=int, default=15)
     args = parser.parse_args()
     if not 6 <= args.seconds <= 300 or not all(0 <= n <= 8760 for n in args.hours):
@@ -138,7 +149,7 @@ def main():
             'until mariadb -h127.0.0.1 -ubench -psynthetic bench -e "SELECT 1" 2>/dev/null; do sleep 1; done', timeout=60)
         for hours in args.hours:
             for case in args.cases:
-                minimum = {'long': 75, 'blocked': 17, 'split': 17}.get(case, 0)
+                minimum = {'long': 75, 'blocked': 17, 'split': 17, 'latency': 72}.get(case, 0)
                 measure(containers, case, hours, max(minimum, args.seconds))
     finally:
         run(*COMPOSE, 'down', '-v')

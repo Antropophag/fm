@@ -31,12 +31,16 @@ final class MariaDbJobQueue implements JobQueue
         JobValues::keys($command,['workerId','batch']);
         $worker=JobValues::text($command['workerId'],'/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/D');
         $batch=JobValues::number($command['batch'],1,50);
-        return $this->sql->transaction(function()use($worker,$batch): array{
+        $candidates = ' FROM '.$this->sql->table('fm2_jobs').
+            " WHERE ((status='ready' AND available_at_utc<=?) OR (status='leased' AND lease_expires_at_utc<=?))".
+            $this->claimFilter;
+        if (!$this->mayClaim($candidates)) return [];
+
+        // The probe grants no lease. Recheck eligibility and ordering under the lock.
+        return $this->sql->transaction(function()use($worker,$batch,$candidates): array{
             $s=$this->sql;$now=$s->now();$out=[];
             $rows = $s->rows(
-                'SELECT * FROM '.$s->table('fm2_jobs').
-                " WHERE ((status='ready' AND available_at_utc<=?) OR (status='leased' AND lease_expires_at_utc<=?))".
-                $this->claimFilter.' ORDER BY available_at_utc,job_id LIMIT '.$batch.' FOR UPDATE',
+                'SELECT *'.$candidates.' ORDER BY available_at_utc,job_id LIMIT '.$batch.' FOR UPDATE',
                 [$now, $now],
             );
             foreach($rows as $job){
@@ -64,6 +68,18 @@ final class MariaDbJobQueue implements JobQueue
             }
             return $out;
         });
+    }
+    private function mayClaim(string $candidates): bool
+    {
+        $s = $this->sql;
+        // Otherwise rely on transaction()'s idle guard and avoid starting an implicit transaction.
+        if (!(int)$s->db->query('SELECT @@autocommit AND NOT @@in_transaction')->fetch_column()) return true;
+        try {
+            $now = $s->now();
+            return $s->rows('SELECT 1'.$candidates.' LIMIT 1', [$now, $now]) !== [];
+        } catch (\Throwable $error) {
+            throw new \RuntimeException('JOBS_UNAVAILABLE', 0, $error);
+        }
     }
     public function heartbeat(array $command): array
     {

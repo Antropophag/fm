@@ -8,7 +8,11 @@ $domainFacts=['objects'=>[['id'=>1,'progress'=>60]],'events'=>[['id'=>1,'type'=>
 $assertDomain=static function(string$path)use(&$domainFacts,$domainBefore):void{assertSameValue($domainBefore,hash('sha256',serialize($domainFacts)),"A12 {$path} leaves connected domain facts byte-equivalent");};
 $config=SmtpConfiguration::fromEnvironment(['FMONITOR_RUNTIME_ENV'=>'test','FMONITOR_SMTP_HOST'=>'smtp.test','FMONITOR_SMTP_PORT'=>'587','FMONITOR_SMTP_ENCRYPTION'=>'tls','FMONITOR_SMTP_USERNAME'=>'mailer@example.test','FMONITOR_SMTP_PASSWORD'=>'hidden-secret','FMONITOR_SMTP_FROM_ADDRESS'=>'mailer@example.test','FMONITOR_SMTP_FROM_NAME'=>'FMonitor','FMONITOR_SMTP_TIMEOUT_SECONDS'=>'10','FMONITOR_SMTP_VERIFY_PEER'=>'true','FMONITOR_PUBLIC_BASE_URL'=>'https://fmonitor.example.test','FMONITOR_SMTP_TEST_RECIPIENT'=>'sink@example.test']);
 $transport=new SmtpTransport($config,$resolver,static function(array$wire)use(&$network,&$domainFacts):array{$witness=$domainFacts['objects'][0]['id'];$network[]=$wire;return['status'=>'delivered','providerReference'=>'smtp-'.$witness];});
+assertSameValue(null,$transport->smtpHandoffMs(),'no handoff before sending');
 $outcome=$transport->send(['recipientIdentity'=>'leader-1','subject'=>'Отчёт','html'=>'<p>ok</p>','text'=>'ok']);
+assertSameValue(true,is_int($transport->smtpHandoffMs()) && $transport->smtpHandoffMs()>=0,'weekly SMTP sender duration measured');
+$transport->send(['recipientIdentity'=>'missing']);
+assertSameValue(null,$transport->smtpHandoffMs(),'rejected recipient cannot reuse a previous handoff');
 assertSameValue(['delivered','smtp-1',true],[$outcome['status'],$outcome['providerReference'],$outcome['testRecipientOverride']],'A8/A10 typed delivered test outcome');
 $assertDomain('delivered');
 assertSameValue(['sink@example.test','mailer@example.test'],[$network[0]['to'],$network[0]['from']],'A9/A10 test override and authenticated sender');
