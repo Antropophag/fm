@@ -771,20 +771,49 @@
       ]
     },
     {
+      "name": "rskr-history",
+      "patterns": [
+        "app/InstallationProcess/MariaDbRskrHistoryStore.php",
+        "app/InstallationProcess/RskrHistoryApplication.php",
+        "app/InstallationProcess/RskrHistoryInput.php",
+        "app/InstallationProcess/RskrDesignFacts.php",
+        "app/InstallationProcess/RskrHistorySchemaMigration.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV51.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/rskr_history_001_test.php",
+        "tests/InstallationProcess/rskr_history_schema_001_test.php"
+      ],
+      "consumers": [
+        "canonical-migration-frontier"
+      ]
+    },
+    {
+      "name": "rskr-binding",
+      "patterns": [
+        "app/InstallationProcess/MariaDbRskrBindingStore.php",
+        "app/InstallationProcess/RskrBindingApplication.php",
+        "app/InstallationProcess/RskrBindingSchemaMigration.php",
+        "app/InstallationProcess/RskrKey.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV52.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/rskr_binding_001_test.php",
+        "tests/InstallationProcess/rskr_binding_schema_001_test.php"
+      ],
+      "consumers": [
+        "rskr-history"
+      ]
+    },
+    {
       "name": "canonical-migration-frontier",
       "patterns": [
         "app/InstallationProcess/CanonicalMigrationApplication.php",
         "app/InstallationProcess/ProductionPilotMigrationCatalogue.php",
-        "app/InstallationProcess/RskrBindingSchemaMigration.php",
-        "app/InstallationProcess/RskrHistorySchemaMigration.php",
-        "app/RuntimeRestore/RuntimeRecoverySchemaV51.php",
-        "app/RuntimeRestore/RuntimeRecoverySchemaV52.php",
         "app/YiiRuntime/CanonicalMigrationConsole.php"
       ],
       "verifiers": [
         "tests/InstallationProcess/production_migration_runner_001_test.php",
-        "tests/InstallationProcess/rskr_binding_schema_001_test.php",
-        "tests/InstallationProcess/rskr_history_schema_001_test.php",
         "tests/Runtime/production_schema_frontier_001_test.php"
       ],
       "consumers": [
