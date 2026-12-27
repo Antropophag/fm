@@ -55,7 +55,7 @@ final class FactoryNumberDailyApplication
     }
     private function matchingFingerprint(string$scope,string$source,array$input):string
     {
-        $semantic=['matchingRulesVersion'=>$this->matchingRulesVersion,'policyVersion'=>$input['policyVersion']??null,'scopeKey'=>$scope,'sourceFingerprint'=>$source,'sourceRows'=>$input['source']['rows'],'targets'=>$input['targets'],'dictionary'=>$input['dictionary'],'corrections'=>$this->store->reconciliation->currentEvents($scope)];return hash('sha256',MariaDbFactoryNumberReconciliationStore::json($semantic));
+        $semantic=['projectionVersion'=>'existing-number-issues-v1','matchingRulesVersion'=>$this->matchingRulesVersion,'policyVersion'=>$input['policyVersion']??null,'scopeKey'=>$scope,'sourceFingerprint'=>$source,'sourceRows'=>$input['source']['rows'],'targets'=>$input['targets'],'dictionary'=>$input['dictionary'],'corrections'=>$this->store->reconciliation->currentEvents($scope)];return hash('sha256',MariaDbFactoryNumberReconciliationStore::json($semantic));
     }
     private function failure(string$attempt,string$run,string$scope,string$kind,int$requested,?string$source,?string$matching,string$code,?string$observed,string$now,string$status='failed'):array
     {

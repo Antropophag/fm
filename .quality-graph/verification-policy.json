@@ -1285,6 +1285,7 @@
       "patterns": [
         "app/InstallationProcess/ErpFactoryNumberCatalogSource.php",
         "app/InstallationProcess/FactoryNumberMatchApplication.php",
+        "app/InstallationProcess/FactoryNumberExistingIssues.php",
         "app/Jobs/ErpFactoryNumberCandidateJobHandler.php",
         "app/YiiRuntime/Controllers/ObjectCardController.php",
         "app/YiiRuntime/Views/object-card.php",
@@ -1293,6 +1294,7 @@
         "app/InstallationProcess/MariaDbFactoryNumberAddressCorrectionPermissionProvisioning.php",
         "app/YiiRuntime/Controllers/FactoryNumberReconciliationController.php",
         "app/YiiRuntime/Views/factory-number-reconciliation.php",
+        "app/YiiRuntime/Views/_factory-number-issues.php",
         "app/InstallationProcess/ProductionFactoryNumberReconciliationFactory.php",
         "app/InstallationProcess/FactoryNumberCandidatePublicationApplication.php",
         "app/InstallationProcess/MariaDbFactoryNumberReconciliationStore.php",
@@ -1364,6 +1366,7 @@
         "tests/InstallationProcess/erp_factory_number_refresh_001_test.php",
         "tests/InstallationProcess/erp_factory_number_runtime_schema_001_test.php",
         "tests/InstallationProcess/erp_factory_number_saved_pages_001_test.php",
+        "tests/InstallationProcess/erp_factory_number_issues_001_test.php",
         "tests/InstallationProcess/erp_factory_number_schema_001_test.php",
         "tests/InstallationProcess/erp_factory_number_source_adapter_001_test.php",
         "tests/InstallationProcess/erp_factory_number_syntax_cache_001_test.php",

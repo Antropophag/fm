@@ -2,8 +2,11 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';require __DIR__.'/PreopeningFixture.php';
 assertSameValue(true,class_exists(FMonitor2\YiiRuntime\Controllers\FactoryNumberReconciliationController::class),'INTENDED_RED ERP-RECONCILIATION-BROWSER controller absent');
-require dirname(__DIR__).'/Support/FactoryNumberReconciliationFixture.php';$f=new FactoryNumberReconciliationFixture();
+require dirname(__DIR__).'/Support/FactoryNumberReconciliationFixture.php';$f=new FactoryNumberReconciliationFixture(false);
 try{
+ $f->input['targets']['objects'][0]['factoryNumber']='00123.26';
+ $f->input['targets']['objects'][1]['factoryNumber']='00124.26';
+ assertSameValue('applied',$f->publisher->publish($f->scope,$f::id(1),0,$f->input)['status'],'publish swapped pair');
  $web=$f->web;$web->start();$cookies=[];assertSameValue(303,$web->login($cookies,18)['status'],'browser login');
  $module=getenv('FMONITOR_TEST_PLAYWRIGHT_MODULE')?:dirname(__DIR__,3).'/shlz-ui/node_modules/playwright';
  $artifacts=getenv('FMONITOR_RECONCILIATION_VISUAL_ARTIFACTS')?:sys_get_temp_dir().'/fmonitor-reconciliation-visual-'.bin2hex(random_bytes(6));

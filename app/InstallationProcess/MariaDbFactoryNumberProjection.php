@@ -20,6 +20,8 @@ final class MariaDbFactoryNumberProjection
         foreach($s->currentEvents($scope)as$event)foreach(array_unique(array_merge(isset($event['surveyId'])?[$event['surveyId']]:[],$event['affectedSurveyIds']??[]))as$id)$current[$id]=$event;
         $coverage=['total'=>count($preview['objects']),'found'=>0,'missing'=>0];$excluded=0;
         $insert=$s->db->prepare('INSERT INTO '.$s->table('fm2_factory_projection_rows').'(run_id,view_kind,row_key,sort_priority,sort_id,status,display_status,reason,program,start_year,has_address,number_missing,search_text,row_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        $issues = FactoryNumberExistingIssues::collect($objects, $preview['objects'], $sources, $addresses);
+        $counts = [];
         foreach($preview['objects']as$row){
             $fm=$objects[$row['objectId']]??[];$row['fm']=$fm;$row['program']=$fm['program']??'';$row['house']=$houses[$fm['houseId']??'']??null;
             foreach(['candidates','otherEntranceCandidates']as$key)foreach($row[$key]??[]as$i=>$candidate){$sid=$candidate['surveyId'];$row[$key][$i]=array_replace($candidate,['rawAddress'=>$sources[$sid]['rawAddress']??null,'entrance'=>$addresses[$sid]['entrance']??null,'entranceKind'=>$addresses[$sid]['entranceKind']??null,'addressStatus'=>$addresses[$sid]['addressStatus']??null]);}
@@ -30,6 +32,15 @@ final class MariaDbFactoryNumberProjection
             $date=(string)($fm['plannedStartDate']??'');$year=preg_match('/^[1-9][0-9]{3}-/D',$date)?substr($date,0,4):'undated';
             // Include source ids for direct diagnostic links; never index secrets or arbitrary payloads.
             $search=[$fm['readableAddress']??$fm['address']??'',$fm['entrance']??'',$fm['registrationNumber']??'',$fm['factoryNumber']??''];
+            if (isset($issues[$row['objectId']])) {
+                $issue = $issues[$row['objectId']];
+                $kind = $issue['kind'];
+                $counts[$kind] = ($counts[$kind] ?? 0) + 1;
+                $issueSearch = self::search(implode(' ', [...$search, $issue['sourceAddress'] ?? '']));
+                $insert->execute([$run, 'issues', (string)$row['objectId'], FactoryNumberExistingIssues::PRIORITY[$kind],
+                    (int)$row['objectId'], $kind, 'review', $issue['check'], (string)$row['program'], $year,
+                    (int)$found, 0, $issueSearch, $s::json($issue)]);
+            }
             foreach($row['candidates']??[]as$c)$search=array_merge($search,[$c['rawAddress']??'',$c['factoryNumber']??'',$c['surveyId']??'']);
             $insert->execute([$run,'objects',(string)$row['objectId'],$priority,(int)$row['objectId'],$row['status'],$row['displayStatus'],$row['reason'],(string)$row['program'],$year,(int)$found,(int)FactoryNumberTargetValue::isMissing($fm['factoryNumber']??null),self::search(implode(' ',$search)),$s::json($row)]);
         }
@@ -52,7 +63,7 @@ final class MariaDbFactoryNumberProjection
         }
         $insert=$s->db->prepare('INSERT INTO '.$s->table('fm2_factory_projection_houses').'(run_id,house_id,search_text,house_json) VALUES(?,?,?,?)');
         foreach($houses as$h)$insert->execute([$run,$h['id'],self::search($s::json($h)),$s::json($h)]);
-        $metadata=['observedAt'=>$input['source']['observedAt']??null,'publishedAt'=>$now,'sourceStatus'=>$preview['sourceStatus'],'label'=>$input['source']['scopeVersion']??'ФКР Москвы','programs'=>array_values(array_unique(array_map(static fn($o)=>(string)($o['program']??''),$objects))),'addressCoverage'=>$coverage,'excludedSourceCount'=>$excluded+(int)($input['source']['scopeStatistics']['outsideMoscow']??0),'unresolvedSourceCount'=>count($preview['unresolvedCandidates']??[])];
+        $metadata=['issueCounts'=>$counts,'observedAt'=>$input['source']['observedAt']??null,'publishedAt'=>$now,'sourceStatus'=>$preview['sourceStatus'],'label'=>$input['source']['scopeVersion']??'ФКР Москвы','programs'=>array_values(array_unique(array_map(static fn($o)=>(string)($o['program']??''),$objects))),'addressCoverage'=>$coverage,'excludedSourceCount'=>$excluded+(int)($input['source']['scopeStatistics']['outsideMoscow']??0),'unresolvedSourceCount'=>count($preview['unresolvedCandidates']??[])];
         $s->db->prepare('INSERT INTO '.$s->table('fm2_factory_projection_meta').'(run_id,metadata_json) VALUES(?,?)')->execute([$run,$s::json($metadata)]);
     }
     public function read(string $scope,array $filters):array
@@ -60,14 +71,15 @@ final class MariaDbFactoryNumberProjection
         $allowed=['view','q','status','program','page','pageSize','startYear','reason','number'];
         foreach($filters as$k=>$v)if(!in_array($k,$allowed,true)||!is_scalar($v))return['status'=>'invalid'];
         $page=$filters['page']??1;$size=$filters['pageSize']??25;$view=$filters['view']??'objects';
-        if(!is_int($page)||$page<1||$page>1000000||!is_int($size)||$size<1||$size>100||!in_array($view,['objects','source'],true)||mb_strlen((string)($filters['q']??''))>200)return['status'=>'invalid'];
+        if(!is_int($page)||$page<1||$page>1000000||!is_int($size)||$size<1||$size>100||!in_array($view,['objects','source','issues'],true)||mb_strlen((string)($filters['q']??''))>200)return['status'=>'invalid'];
         $head=$this->store->head($scope);if(!$head||!is_string($head['run_id']))return['status'=>'not_found'];
         $run=$head['run_id'];$meta=$this->metadata($run);if($meta===null)return['status'=>'projection_pending','rows'=>[]];
         $where=['run_id=?','view_kind=?'];$args=[$run,$view];$status=(string)($filters['status']??'');
+        if ($view === 'issues' && $status !== '' && !isset(FactoryNumberExistingIssues::PRIORITY[$status])) return ['status'=>'invalid'];
         if($view==='objects'&&in_array($status,['with_address','without_address'],true)){$where[]='has_address=?';$args[]=(int)($status==='with_address');}
         elseif($status!==''){$where[]=in_array($status,['review','insufficient','not_found','ready','filled','assigned'],true)?'display_status=?':'status=?';$args[]=$status;}
         if(($filters['program']??'')!==''){
-            if($view==='objects'){$where[]='program=?';$args[]=(string)$filters['program'];}
+            if($view!=='source'){$where[]='program=?';$args[]=(string)$filters['program'];}
             elseif(!in_array((string)$filters['program'],$meta['programs'],true))$where[]='1=0';
         }
         foreach(['startYear'=>'start_year','reason'=>'reason']as$key=>$column)if(($filters[$key]??'')!==''){$where[]=$column.'=?';$args[]=(string)$filters[$key];}
