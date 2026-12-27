@@ -46,6 +46,12 @@ if ($role === 'seed') {
     exit;
 }
 if ($role === 'report') {
+    if ($scenario === 'dual-idle') {
+        $workers = $db->query("SELECT worker_id FROM {$prefix}fm2_worker_heartbeats ORDER BY worker_id")->fetch_all();
+        if (array_column($workers, 0) !== ['mail:bench', 'non-mail:bench', 'scheduler:bench']) {
+            throw new RuntimeException('Unexpected idle processes');
+        }
+    }
     $lastSeedId = (int)$argv[7];
     $sql = "SELECT j.job_id,j.job_type,j.created_at_utc,j.available_at_utc,e.event_type,e.occurred_at_utc,e.attempt,e.worker_id
         FROM {$prefix}fm2_jobs j JOIN {$prefix}fm2_job_events e USING(job_id)
@@ -79,6 +85,20 @@ if ($role === 'scheduler') {
                 'idempotencyKey'=>sprintf('11111111-1111-4111-8111-%012d', $id),
             ]);
             $initial[$job['jobId']] = $due;
+        }
+    }
+    if ($role === 'worker' && $scenario === 'latency') {
+        // Stagger readiness against the one-second polling interval, not against other work.
+        for ($i = 0; $i < 20; ++$i) {
+            $due = $base->modify('+'.(2000 + 3350 * $i).' milliseconds')->format($format);
+            foreach (['outbox.dispatch', 'erp.equipment-facts.sync'] as $type) {
+                $queue->enqueue([
+                    'jobType'=>$type, 'payloadVersion'=>1,
+                    'payload'=>$type === 'outbox.dispatch' ? ['intentId'=>100 + $i] : ['scheduleSlot'=>'2026-01-02T09'],
+                    'actor'=>['type'=>'system','id'=>'benchmark'], 'availableAtUtc'=>$due,
+                    'idempotencyKey'=>sprintf('11111111-1111-4111-8111-%012d', $i),
+                ]);
+            }
         }
     }
     echo json_encode($initial, JSON_THROW_ON_ERROR);
