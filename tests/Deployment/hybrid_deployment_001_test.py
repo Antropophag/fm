@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exercise production orchestration without Docker or host mutations."""
 from pathlib import Path
+import runpy
+from unittest.mock import patch
 import subprocess
 import tempfile
 
@@ -73,6 +75,40 @@ owner=''; router_state=exited; public_probe(){ echo 502; }; (public_check) || te
 ''') == ['public-502-unconfirmed'] * 8 + ['repair','public-repair','public-repair-already-attempted','repair','public-repair']
 
 policy = 'source deploy/production/hybrid.sh\nsource deploy/production/nightly.sh\n'
+
+observer = runpy.run_path(str(ROOT / 'deploy/production/pair-observer.py'))
+minimum = 2 * 1024**2
+assert observer['capacity'](minimum, minimum, 2, 1)
+for limits in [(0, minimum, 2, 0), (minimum, 0, 2, 0), (minimum, minimum, 1, 0), (minimum, minimum, 2, 1.5)]:
+    assert not observer['capacity'](*limits)
+assert observer['observe']('bad', 'other', 'db', 0) == 'invalid-images'
+with patch('subprocess.run') as run:
+    run.side_effect = [subprocess.TimeoutExpired('docker', 1), None, None, subprocess.CompletedProcess([], 0, b'')]
+    try:
+        observer['drill']('old', 'new', 'db', float('inf'))
+        raise AssertionError('timeout should not pass')
+    except subprocess.TimeoutExpired:
+        pass
+    commands = [call.args[0] for call in run.call_args_list]
+    assert '--network=none' in commands[0] and '--memory=512m' in commands[0]
+    name = commands[0][commands[0].index('--name') + 1]
+    assert commands[1:3] == [['docker', 'rm', '-fv', name + suffix] for suffix in ('-cli', '')]
+
+assert shell(policy + '''
+HD=$1; ROOT=$PWD; FMONITOR_DATABASE_IMAGE_ID=db; ENV_FILE=$1/installed.env
+echo 'TEST=1' > "$ENV_FILE"; hash=$(sha256sum "$ENV_FILE" | awk '{print $1}')
+python3(){ echo "probe $3 $4 $5 $6"; return 1; }
+note(){ :; }; hybrid_audit(){ :; }
+hybrid_compatible(){ COMPATIBILITY_REASON=$reason; CHANGES=report-filter; return 1; }
+reason=runtime-changed
+hybrid_choose old new "$hash" "$hash"
+test "$MODE" = maintenance
+reason=schema-changed
+hybrid_choose old new "$hash" "$hash"
+test "$MODE" = maintenance
+hybrid_changes a:b:c:d:e:f:g:h:i:j a:B:c:d:e:f:g:h:i:X
+test "$CHANGES" = report-filter
+''') == ['probe old new db report-filter']
 # A match before EOF must not break the producer's pipe or hide a later error.
 assert shell(policy + r'''
 set -o pipefail

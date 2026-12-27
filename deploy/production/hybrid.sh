@@ -214,6 +214,11 @@ hybrid_choose(){
   hybrid_mode "$compatibility" "$config" "$1" "$2"
   note "Deployment mode=$MODE compatibility=$compatibility config=$config reason=$MODE_REASON changes=$CHANGES"
   hybrid_audit "mode=$MODE,compatibility=$compatibility,config=$config,reason=$MODE_REASON,changes=$CHANGES,target=$2"
+  # Shadow only: never delay an admitted pair or feed a probe back into hybrid_mode.
+  if [[ $MODE_REASON == runtime-changed && $config == unchanged ]]; then
+    python3 -I "$ROOT/deploy/production/pair-observer.py" "$1" "$2" "$FMONITOR_DATABASE_IMAGE_ID" "$CHANGES" ||
+      note 'Pair observation unavailable; admission unchanged.'
+  fi
 }
 
 # Compare the actual images (not the runner checkout). A review can never
@@ -230,17 +235,17 @@ hybrid_fingerprint(){
   local platform digest
   platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{json .Config.User}} {{json .Config.WorkingDir}} {{json .Config.Entrypoint}} {{json .Config.Env}}' "$1" | sha256sum | awk '{print $1}') || return 1
   digest=$(docker run --rm --network none --read-only -i --entrypoint php "$1" -n -- --groups <"$ROOT/deploy/production/compatibility.php") || return 1
-  [[ $digest =~ ^[0-9a-f]{64}(:[0-9a-f]{64}){7}$ && $platform =~ ^[0-9a-f]{64}$ ]] || return 1
+  [[ $digest =~ ^[0-9a-f]{64}(:[0-9a-f]{64}){8}$ && $platform =~ ^[0-9a-f]{64}$ ]] || return 1
   printf '%s:%s\n' "$platform" "$digest"
 }
 
 hybrid_changes(){
-  local -a before after names=(platform runtime jobs views js php dependencies environment other)
+  local -a before after names=(platform runtime jobs views js php dependencies environment other report-filter)
   local i
   IFS=: read -r -a before <<<"$1"
   IFS=: read -r -a after <<<"$2"
   CHANGES=''
-  for i in 0 2 3 4 5 6 7 8; do
+  for i in 0 2 3 4 5 6 7 8 9; do
     if [[ ${before[i]:-} != "${after[i]:-}" ]]; then CHANGES+=${CHANGES:++}${names[i]}; fi
   done
   CHANGES=${CHANGES:-runtime}

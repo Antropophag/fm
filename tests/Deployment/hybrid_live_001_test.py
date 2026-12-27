@@ -299,6 +299,14 @@ def drill(home, images):
         run(*compose,'--profile','jobs','down','--remove-orphans','-v', **config)
 
 
+def check_observer(images):
+    import runpy
+    observer = runpy.run_path(str(ROOT / 'deploy/production/pair-observer.py'))
+    ids = run('docker', 'image', 'inspect', '--format', '{{.Id}}', *images, 'mariadb:11.4.7-noble').stdout.splitlines()
+    assert observer['drill'](*ids, deadline=time.monotonic() + 160) == 'sample-passed'
+    print('queue-report-v1 passed', flush=True)
+
+
 def check_fingerprints(images):
     reader = (ROOT/'deploy/production/compatibility.php').read_bytes()
 
@@ -342,4 +350,5 @@ if __name__ == '__main__':
         else:
             with current_source_images() as images:
                 check_fingerprints(images)
+                check_observer(images)
                 drill(Path(tmp).resolve(), images)
