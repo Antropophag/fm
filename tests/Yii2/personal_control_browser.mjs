@@ -13,14 +13,32 @@ try {
   const row = page.locator('[data-control-row][data-object-id="451201"]');
   const star = row.locator('[data-personal-form] button');
   const navigate = async button => Promise.all([page.waitForNavigation(),button.click()]);
+  const toggle = async (button, pressed) => {
+    const documentBefore = await page.evaluate(() => performance.timeOrigin);
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.url().endsWith('/personal') && r.request().method() === 'POST'),
+      button.click(),
+    ]);
+    await row.locator(`[data-personal-form] [aria-pressed="${pressed}"]`).waitFor();
+    assert.equal(await page.evaluate(() => performance.timeOrigin),documentBefore,'document retained');
+    assert.equal(response.status(),200,'one response, no redirect or rebuilding the queue');
+    assert.equal(await page.locator('[data-personal-message]:visible').count(),0,'no success banner');
+  };
   for (const width of [320,390,768,1280]) {
     await page.setViewportSize({width,height:850});
     const response = await page.goto(queue+'?ownership=all');
     assert.equal(response.status(),200,`all objects at ${width}`);
     assert.equal(await star.getAttribute('aria-pressed'),'false');
-    await navigate(star);
+    if (width === 390) {
+      await row.locator('[name=expectedVersion]').evaluate(input => {input.value = '999';});
+      const [conflict] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/personal')),star.click()]);
+      assert.equal(conflict.status(),409);
+      await page.locator('[data-personal-message]').waitFor({state:'visible'});
+      assert.equal(await star.getAttribute('aria-pressed'),'false','no false success after stale write');
+    }
+    await toggle(star, true);
     assert.equal(await star.getAttribute('aria-pressed'),'true');
-    await navigate(star);
+    await toggle(star, false);
     assert.equal(await star.getAttribute('aria-pressed'),'false');
     await row.locator('[data-inspection-action="create"]').click();
     const picker = page.locator('[data-inspection-dialog] .shlz-date-field__input');
@@ -42,7 +60,10 @@ try {
     await page.locator('[data-personal-keep]').click();
     assert.ok(await star.evaluate(el => document.activeElement === el));
     await star.click();
-    await navigate(page.locator('[data-personal-remove]'));
+    await page.locator('[data-personal-remove]').click();
+    await row.waitFor({state:'detached'});
+    assert.equal(await page.locator('[data-control-empty]').isVisible(),true);
+    assert.equal(await page.locator('[data-list-summary]').textContent(),'Показано 0 из 0');
     assert.equal(await row.count(),0,'removed from mine');
     await page.goto(queue+'?ownership=all');
     assert.equal(await row.locator('.fm2-control-plan-label time').count(),1,'only colleague remains');

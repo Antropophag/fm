@@ -111,26 +111,85 @@
   const surface = e.querySelector('.fm2-control-surface');
   const dialog = document.querySelector('[data-inspection-dialog]');
   const removal = document.querySelector('[data-personal-dialog]');
-  const personalFocusKey = `${r}:personal:${e.dataset.userId}`;
-  const message = e.querySelector('[data-personal-message]');
-  if (message) {
-    let target;
-    try {
-      const formId = sessionStorage.getItem(personalFocusKey);
-      sessionStorage.removeItem(personalFocusKey);
-      target = document.getElementById(formId)?.querySelector('.fm2-control-personal-action');
-    } catch {}
-    (target || message).focus();
+  function updatePersonalRow(form, button, result) {
+    const fields = form.elements;
+    const row = form.closest('[data-control-row]');
+    const summary = surface.querySelector('[data-list-summary]');
+    const total = Number(summary.dataset.total);
+    if (!result.added && fields.ownership.value === 'mine') {
+      const next = row.nextElementSibling || row.previousElementSibling;
+      const ownedFocus = row.contains(document.activeElement);
+      row.remove();
+      const count = surface.querySelectorAll('[data-control-row]').length;
+      summary.dataset.total = String(total - 1);
+      summary.textContent = `Показано ${count} из ${total - 1}`;
+      surface.querySelector('[data-control-empty]').hidden = total > 1;
+      if (ownedFocus) (next?.querySelector('button:not(:disabled),a') || surface).focus({preventScroll:true});
+      // Only a paged result needs the server to fill the vacated slot and rebuild page links.
+      if (total > 50) {
+        const url = new URL(location.href);
+        if (!count) url.searchParams.set('page', String(Math.max(1, Number(fields.page.value) - 1)));
+        if (canRefresh()) refresh(url, false);
+        else location.replace(url);
+      }
+      return;
+    }
+    fields.added.value = result.added ? '0' : '1';
+    fields.expectedVersion.value = String(result.version);
+    fields.requestIdentity.value = result.requestIdentity;
+    button.classList.toggle('shlz-button--primary', result.added);
+    button.setAttribute('aria-pressed', String(result.added));
+    button.title = result.added ? 'Убрать из моих' : 'Добавить в мои';
+    button.setAttribute('aria-label', button.title);
+    if (fields.planId) {
+      // A cancellation can change today's priority, the date labels and the calendar action.
+      if (canRefresh()) refresh(new URL(location.href), false);
+      else location.reload();
+    }
   }
-  e.addEventListener('submit', event => {
-    if (!event.target.matches('[data-personal-form]')) return;
+  e.addEventListener('submit', async event => {
+    const form = event.target;
+    if (!form.matches('[data-personal-form]') || event.defaultPrevented) return;
+    event.preventDefault();
+    const button = form.querySelector('button');
+    if (button.hasAttribute('aria-busy')) return;
     clearTimeout(timer);
     cancelRead();
-    try { sessionStorage.setItem(personalFocusKey, event.target.id); } catch {}
+    if (removal?.open) removal.close();
+    const data = new FormData(form);
+    data.set('queueUser', e.dataset.userId);
+    const message = surface.querySelector('[data-personal-message]');
+    message.hidden = true;
+    button.setAttribute('aria-busy', 'true');
+    try {
+      const response = await fetch(form.action, {
+        method:'POST', body:data, headers:{Accept:'application/json'}, redirect:'error', cache:'no-store',
+      });
+      if (response.status === 409) {
+        if (canRefresh()) await refresh(new URL(location.href), false);
+        else location.reload();
+        const alert = surface.querySelector('[data-personal-message]');
+        alert.textContent = 'Список или план изменился. Проверьте дату выезда.';
+        alert.hidden = false;
+        alert.focus();
+        return;
+      }
+      if (!response.ok) throw new Error('Save rejected');
+      const result = await response.json();
+      if (result.added !== (data.get('added') === '1') || !Number.isInteger(result.version) || !result.requestIdentity) throw new Error('Invalid response');
+      if (form.isConnected) updatePersonalRow(form, button, result);
+    } catch {
+      if (!form.isConnected) return;
+      message.textContent = 'Не удалось подтвердить изменение. Обновите список перед повторной попыткой.';
+      message.hidden = false;
+      message.focus();
+    } finally {
+      button.removeAttribute('aria-busy');
+    }
   });
   e.addEventListener('click', event => {
     const trigger = event.target.closest('[data-confirm-removal]');
-    if (!trigger) return;
+    if (!trigger || trigger.hasAttribute('aria-busy')) return;
     clearTimeout(timer);
     cancelRead();
     const row = trigger.closest('[data-control-row]');

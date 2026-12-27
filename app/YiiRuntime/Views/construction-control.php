@@ -19,9 +19,7 @@ ViewSupport::begin($this,'Стройконтроль',$identity,'construction-co
 <label class="shlz-choice fm2-completed-switch"><input class="shlz-checkbox" type="checkbox" name="completed" value="1" data-show-completed <?=$filters['completed']==='1'?'checked':''?>><span>Показывать завершённые</span></label><button class="shlz-button shlz-button--primary" type="submit">Показать</button><button class="shlz-button shlz-button--secondary" type="button" data-clear-filters>Сбросить фильтры</button></div>
 </form>
 <div class="fm2-control-surface shlz-table-wrap" tabindex="0" aria-label="Объекты стройконтроля">
-<?php if (($personalMessage ?? '') !== ''): ?>
-<p class="shlz-alert" data-personal-message tabindex="-1" role="status"><?= Html::encode($personalMessage) ?></p>
-<?php endif ?>
+<p class="shlz-alert" data-personal-message tabindex="-1" role="alert" <?= empty($personalMessage) ? 'hidden' : '' ?>><?= Html::encode($personalMessage ?? '') ?></p>
 <table class="shlz-table fm2-control-table"><thead class="shlz-table__head"><tr class="shlz-table__row"><th class="shlz-table__cell" scope="col">Объект</th><th class="shlz-table__cell" scope="col">Последняя активность</th><th class="shlz-table__cell" scope="col"><span class="fm2-visually-hidden">Действия с объектом</span></th><th class="shlz-table__cell" scope="col">Инженер</th><th class="shlz-table__cell" scope="col"><span class="fm2-visually-hidden">Открыть</span></th></tr></thead>
 <tbody>
 <?php foreach($objects as$o):$engineer=$o['controlEngineer'];$factoryNumber=trim((string)($o['factoryNumber']??''));$factoryLabel=$factoryNumber!==''&&$factoryNumber!=='0'?'Зав. № '.$factoryNumber:'Заводской номер не указан';$shipmentDate=$o['fullShipmentDate']??$o['firstShipmentDate']??null;$shipmentState=($o['fullShipmentDate']??null)!==null?'full':(($o['firstShipmentDate']??null)!==null?'partial':'unknown');$shipmentTitle=$shipmentState==='full'?'Полностью отгружен':($shipmentState==='partial'?'Частично отгружен':'Не известно');$shipmentLabel=$shipmentDate===null?$shipmentTitle:$shipmentTitle.', '.(new DateTimeImmutable((string)$shipmentDate))->format('d.m.Y');$plan=$o['inspectionPlan']??null;
@@ -99,7 +97,7 @@ $cancelPlan = $added ? $plan : null;
 <div class="fm2-empty fm2-control-empty" data-control-empty <?=$pagination['total']===0?'':'hidden'?>>
 <strong>Объекты не найдены</strong>
 </div>
-<footer class="fm2-control-footer"><span data-list-summary>Показано <?=count($objects)?> из <?=$pagination['total']?></span><?=ViewSupport::pagination('/pilot/construction-control',(int)$pagination['page'],(int)$pagination['pages'],(int)$pagination['total'],50,$filters,'Страницы стройконтроля')?></footer></div></section>
+<footer class="fm2-control-footer"><span data-total="<?= (int)$pagination['total'] ?>" data-list-summary>Показано <?=count($objects)?> из <?=$pagination['total']?></span><?=ViewSupport::pagination('/pilot/construction-control',(int)$pagination['page'],(int)$pagination['pages'],(int)$pagination['total'],50,$filters,'Страницы стройконтроля')?></footer></div></section>
 <script src="/pilot/assets/<?=Html::encode(\FMonitor2\YiiRuntime\Assets\AssetVersion::file('field-offline-sync.js'))?>" defer></script>
 <script src="/pilot/assets/<?=Html::encode(\FMonitor2\YiiRuntime\Assets\AssetVersion::file('field-offline-photo.js'))?>" defer></script>
 <script src="/pilot/assets/<?=Html::encode(\FMonitor2\YiiRuntime\Assets\AssetVersion::file('field-offline.js'))?>" defer></script>
