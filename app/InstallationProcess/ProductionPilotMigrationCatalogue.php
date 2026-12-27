@@ -59,6 +59,7 @@ final class ProductionPilotMigrationCatalogue
             49=>OsTicketSchemaMigration::class,
             50=>ControlListEventsSchemaMigration::class,
             51=>RskrHistorySchemaMigration::class,
+            52=>RskrBindingSchemaMigration::class,
         ];
     }
 }
