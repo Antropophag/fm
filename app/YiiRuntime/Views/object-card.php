@@ -343,6 +343,15 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                     <?php if ($order !== null && $pendingComposition !== null): ?><div class="fm2-installer-roster"><strong>Действующая бригада</strong><strong>Новый состав · ФН<?= (int)$pendingComposition['orderId'] ?></strong><?php foreach ($pendingComposition['installers'] as $installer): [$employmentLabel, $employmentClass] = $employment($installer); ?><div class="fm2-object-installer"><div><span class="fm2-team-role">Монтажник · ФН<?= (int)$pendingComposition['orderId'] ?></span><strong><?= Html::encode($installer['fullName']) ?></strong></div><span>Табельный № <?= Html::encode((string) $installer['tabId']) ?></span><span class="shlz-status <?= $employmentClass ?>"><?= $employmentLabel ?></span></div><?php endforeach ?></div><?php endif ?>
                 </div>
                 <div class="fm2-tab-section">
+                    <?php if (!empty($inspectionPlans)): ?>
+                        <h2>Запланированные выезды</h2>
+                        <?php foreach ($inspectionPlans as $visit): ?>
+                            <div class="fm2-person-row">
+                                <time datetime="<?= Html::encode($visit['inspectionDate']) ?>"><?= $date($visit['inspectionDate']) ?></time>
+                                <strong><?= Html::encode($visit['engineerName']) ?></strong>
+                            </div>
+                        <?php endforeach ?>
+                    <?php endif ?>
                     <h2>Ответственные</h2>
                     <?php if (($currentEngineerAssignment['status'] ?? 'missing') === 'found'): ?><div class="fm2-person-row"><span class="fm2-team-role">Инженер строительного контроля</span><strong><?= Html::encode($currentEngineerAssignment['engineer']['fullName']) ?></strong><span><?= Html::encode((string) ($currentEngineerAssignment['engineer']['phone'] ?? 'Телефон не указан')) ?></span></div>
                     <?php else: ?><div class="fm2-quiet-empty"><strong>Инженер не назначен</strong><span>Выберите инженера в общем распоряжении и загрузите подписанный оригинал.</span></div><?php endif ?>

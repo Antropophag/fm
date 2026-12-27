@@ -102,6 +102,7 @@ return ArrayHelper::merge(require __DIR__ . '/common.php', [
                 'pilot/activity-journal/objects/<id:[1-9][0-9]*>' => 'activity-journal/object',
                 'pilot/activity-journal/objects/<id:[1-9][0-9]*>/photos/<photoId:[1-9][0-9]*>' => 'activity-journal/photo',
                 'GET,HEAD pilot/construction-control' => 'checklist/queue',
+                'pilot/construction-control/objects/<id:[1-9]\\d*>/personal' => 'checklist/personal',
                 'GET,HEAD pilot/construction-control/offline-manifest' => 'checklist/offline-manifest',
                 'GET,HEAD pilot/construction-control/offline' => 'checklist/offline',
                 'POST pilot/construction-control/objects/<id:[1-9]\\d*>/inspection-plan' => 'checklist/inspection-plan',

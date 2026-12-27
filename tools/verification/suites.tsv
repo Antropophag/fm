@@ -94,6 +94,7 @@ db	php	tests/InstallationProcess/classification_provenance_schema_001_test.php	i
 db	php	tests/InstallationProcess/construction_control_completed_filter_001_test.php	integration
 db	php	tests/InstallationProcess/contract_norm_001_test.php	integration
 db	php	tests/InstallationProcess/control_engineer_assignment_001_test.php	integration
+db	php	tests/InstallationProcess/control_list_events_schema_001_test.php	integration
 db	php	tests/InstallationProcess/deadline_transfer_certificate_001_test.php	integration
 db	php	tests/InstallationProcess/deadline_transfer_certificate_schema_001_test.php	integration
 db	php	tests/InstallationProcess/erp_equipment_facts_changes_001_test.php	integration
@@ -339,6 +340,7 @@ db	php	tests/Yii2/yii2_inspection_planning_today_priority_255_test.php	integrati
 db	php	tests/Yii2/yii2_inspection_planning_ui_255_test.php	integration
 db	php	tests/Yii2/yii2_inspection_schedule_role_permission_001_test.php	integration
 db	php	tests/Yii2/yii2_inspection_scope_policy_255_test.php	integration
+db	php	tests/Yii2/yii2_personal_control_objects_001_test.php	integration
 db	php	tests/Yii2/yii2_installer_directory_export_test.php	integration
 db	php	tests/Yii2/yii2_installer_directory_http_001_test.php	integration
 db	php	tests/Yii2/yii2_installer_directory_native_assignments_001_test.php	integration
@@ -462,6 +464,7 @@ e2e	php	tests/Yii2/yii2_construction_control_server_filtering_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_documentary_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_inspection_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_inspection_planning_ui_255_browser_test.php	e2e
+e2e	php	tests/Yii2/yii2_personal_control_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_installer_directory_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_installer_utilization_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_installer_utilization_forecast_browser_001_test.php	e2e

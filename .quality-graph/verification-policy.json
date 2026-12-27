@@ -741,15 +741,18 @@
     {
       "name": "inspection-planning",
       "patterns": [
+        "app/InstallationProcess/ControlListEventsSchemaMigration.php",
         "app/InstallationProcess/InspectionPlanningDefinitionSchemaMigration.php",
         "app/InstallationProcess/InspectionPlanningObjectBoundSchemaMigration.php",
         "app/InstallationProcess/InspectionPlanningSchemaMigration.php",
         "app/InstallationProcess/MariaDbInspectionPlanningSchemaFingerprint.php",
         "app/InstallationProcess/MariaDbYiiInspectionPlanning.php",
         "app/InstallationProcess/MariaDbYiiSchemaFingerprint.php",
-        "app/InstallationProcess/YiiInspectionPlanning.php"
+        "app/InstallationProcess/YiiInspectionPlanning.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV50.php"
       ],
       "verifiers": [
+        "tests/InstallationProcess/control_list_events_schema_001_test.php",
         "tests/InstallationProcess/inspection_planning_schema_001_test.php",
         "tests/Yii2/yii2_inspection_planning_001_test.php",
         "tests/Yii2/yii2_inspection_planning_concurrency_001_test.php",

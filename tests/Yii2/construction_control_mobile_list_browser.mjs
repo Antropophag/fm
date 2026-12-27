@@ -14,7 +14,7 @@ const login=async(page)=>{
   await Promise.all([page.waitForURL(/\/pilot\/objects/),page.locator('button[type=submit]').click()]);
 };
 try{
-  for(const viewport of[{width:320,height:844},{width:390,height:844},{width:680,height:844},{width:681,height:844},{width:1032,height:1376},{width:1280,height:900}]){
+  for(const viewport of[{width:320,height:844},{width:390,height:844},{width:680,height:844},{width:681,height:844},{width:768,height:844},{width:1032,height:1376},{width:1280,height:900}]){
     const page=await browser.newPage({viewport});await login(page);
     await page.goto(config.origin+'/pilot/construction-control?ownership=all&completed=1');await page.evaluate(()=>document.fonts.ready);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'no document overflow '+viewport.width);
@@ -43,9 +43,26 @@ try{
     assert.equal(await rail.getAttribute('href'),'/pilot/construction-control/objects/4512/checklist','checklist rail route');
     const documentAction=row.locator('.fm2-control-document-action'),calendar=row.locator('.fm2-control-inspection-action');
     for(const action of[documentAction,calendar]){const box=await action.boundingBox();assert.ok(box&&Math.abs(box.width-box.height)<1,'icon action stays circular '+viewport.width);assert.equal(await action.evaluate(e=>getComputedStyle(e).borderRadius),'50%','icon action circular radius');}
-    const urlBefore=page.url(),rowColor=await row.evaluate(e=>getComputedStyle(e).backgroundColor);await row.locator('.fm2-object-cell').hover();assert.equal(await row.evaluate(e=>getComputedStyle(e).backgroundColor),rowColor,'record body has no hover action');await row.locator('.fm2-object-cell').click();assert.equal(page.url(),urlBefore,'record body is not clickable');
+    const urlBefore=page.url(),rowColor=await row.evaluate(e=>getComputedStyle(e).backgroundColor);await row.locator('.fm2-object-cell').hover();assert.equal(await row.evaluate(e=>getComputedStyle(e).backgroundColor),rowColor,'record body has no hover action');await row.locator('.fm2-control-plan-label').click();assert.equal(page.url(),urlBefore,'plan text is not clickable');
+    assert.equal(await row.locator('a.fm2-control-address').getAttribute('href'),'/pilot/objects/4512','address opens object, not checklist');
+    assert.match(await row.innerText(),/Закреплён за вами/);
+    assert.equal(await row.locator('[data-personal-form]').count(),0,'no star on an assignment');
+    assert.equal(await row.locator('.fm2-control-responsible').isVisible(),viewport.width<=900,'responsible visible when engineer column is hidden');
+    const other=page.locator('[data-object-id="4513"]');
+    const star=other.getByRole('button',{name:'Добавить в мои'});
+    assert.equal(await star.getAttribute('aria-pressed'),'false');
+    assert.equal(await star.locator('path').evaluate(path=>getComputedStyle(path).fill),'none','empty star');
+    for (const action of [star,documentAction,calendar]) {
+      await action.scrollIntoViewIfNeeded();
+      assert.equal(await action.evaluate(button=>{
+        const box=button.getBoundingClientRect();
+        const cx=box.left+box.width/2,cy=box.top+box.height/2;
+        return box.width===40&&box.height===40&&[-21,21].every(x=>[-21,21].every(y=>button.contains(document.elementFromPoint(cx+x,cy+y))));
+      }),true,'40px circle with 44px hit area at '+viewport.width);
+    }
+    assert.equal((await other.locator('.fm2-control-document-action').boundingBox()).x,(await documentAction.boundingBox()).x,'folder position is independent of the star');
     const actionGroup=row.locator('.fm2-control-status-actions'),actionBox=await actionGroup.boundingBox();if(mobile){assert.equal(await actionGroup.evaluate(e=>getComputedStyle(e).justifyContent),'flex-end','mobile actions align right');assert.ok(actionBox&&railBox&&actionBox.x+actionBox.width<=railBox.x+1,'mobile actions stay against checklist rail');}
-    if(!mobile){const rows=page.locator('[data-control-row]'),rails=page.locator('.fm2-control-checklist-rail');for(let i=0;i<Math.min(3,await rows.count());i++){const {rb,cb}=await rows.nth(i).evaluate(row=>{const rect=e=>{const r=e?.getBoundingClientRect();return r?{x:r.x,y:r.y,width:r.width,height:r.height}:null;};return {rb:rect(row),cb:rect(row.querySelector('.fm2-control-checklist-rail'))};});assert.ok(rb&&cb&&Math.abs(rb.y-cb.y)<2&&Math.abs(rb.height-cb.height)<2&&cb.width<=56,'desktop rail belongs to narrow row area '+i);assert.ok(cb.x>=0&&cb.x+cb.width<=viewport.width,'checklist rail remains inside viewport with expanded sidebar '+viewport.width+' row '+i);}}else assert.ok(rowBox&&rowBox.height<=165,'mobile record remains compact '+viewport.width);
+    if(!mobile){const rows=page.locator('[data-control-row]'),rails=page.locator('.fm2-control-checklist-rail');for(let i=0;i<Math.min(3,await rows.count());i++){const {rb,cb}=await rows.nth(i).evaluate(row=>{const rect=e=>{const r=e?.getBoundingClientRect();return r?{x:r.x,y:r.y,width:r.width,height:r.height}:null;};return {rb:rect(row),cb:rect(row.querySelector('.fm2-control-checklist-rail'))};});assert.ok(rb&&cb&&Math.abs(rb.y-cb.y)<2&&Math.abs(rb.height-cb.height)<2&&cb.width<=56,'desktop rail belongs to narrow row area '+i);assert.ok(cb.x>=0&&cb.x+cb.width<=viewport.width,'checklist rail remains inside viewport with expanded sidebar '+viewport.width+' row '+i);}}else assert.ok(rowBox&&rowBox.height<=280,'long address, responsible and plans fit mobile row '+viewport.width);
     for(const[action,name]of[[documentAction,'Открыть техническую документацию'],[calendar,'Изменить план инспекции'],[rail,'Открыть чек-лист']]){assert.match(await action.getAttribute('aria-label'),new RegExp(name),'accessible action '+name);const box=await action.boundingBox();assert.ok(box&&box.width>=40&&box.height>=40,'touch target '+name);await action.focus();assert.equal(await action.evaluate(e=>e===document.activeElement),true,'focus '+name);assert.notEqual(await action.evaluate(e=>getComputedStyle(e).outlineStyle),'none','visible focus '+name);}
     assert.equal(await documentAction.locator('svg').evaluate(e=>getComputedStyle(e).color),await documentAction.evaluate(e=>getComputedStyle(e).color),'document icon inherits button color');assert.equal(await calendar.locator('svg').evaluate(e=>getComputedStyle(e).color),await calendar.evaluate(e=>getComputedStyle(e).color),'calendar icon inherits button color');
     assert.equal(await documentAction.getAttribute('href'),'https://bitrix24public.com/control-4512','document exact target');
