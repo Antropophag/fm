@@ -56,7 +56,7 @@
 
 ### Requirement: Nightly bounded recovery
 
-Система SHALL поддерживать конфигурируемый ежедневный слот в Europe/Moscow (default 02:00), один активный run на scope, durable slot identity, resume/checkpoints и bounded retry. Пропущенные слоты сворачиваются в один актуальный run; нет параллельного массового догоняющего исполнения. Remote reads/нормализация выполняются вне object transactions. Повторный запуск и падение после commit до acknowledge не дублируют назначения. Частично подготовленный снимок не публикуется. При недоступности зависимостей сервис ручной работы остаётся доступен, run честно сообщает blocked/failed.
+Система SHALL поддерживать конфигурируемый ежедневный слот в Europe/Moscow (default 02:02), один активный run на scope, durable slot identity, resume/checkpoints и bounded retry. Пропущенные слоты сворачиваются в один актуальный run; нет параллельного массового догоняющего исполнения. Remote reads/нормализация выполняются вне object transactions. Повторный запуск и падение после commit до acknowledge не дублируют назначения. Частично подготовленный снимок не публикуется. При недоступности зависимостей сервис ручной работы остаётся доступен, run честно сообщает blocked/failed.
 
 #### Scenario: Crash after assignment commit
 - **WHEN** worker падает после commit номера, но до acknowledge job

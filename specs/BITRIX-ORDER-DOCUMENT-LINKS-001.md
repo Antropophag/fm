@@ -25,7 +25,7 @@ Bounded adapter SHALL читать direct child folders настроенного
 
 ## A3 — Safe refresh
 
-Единственный public application owner SHALL принимать complete validated list и в одной transaction полностью заменять current owned links projection. Exact duplicates схлопываются. Complete empty list очищает projection. Любая failure MUST оставить предыдущую projection неизменной. Runs, snapshots, replay IDs и audit framework не требуются.
+Единственный public application owner SHALL приводить текущую проекцию к полному проверенному списку в одной транзакции. По паре `source_folder_id` и `order_number` пакетно добавляются новые строки, меняются только отличающиеся имена и URL, удаляются только исчезнувшие пары. При совпадении каталогов, в том числе при ином порядке строк, запись не выполняется. Exact duplicates схлопываются. Complete empty list очищает projection. Любая failure MUST оставить предыдущую projection неизменной. Runs, snapshots, replay IDs и audit framework не требуются.
 
 ## A4 — Import/read/card
 
@@ -39,7 +39,7 @@ Yii2 console command SHALL выполнить один delivery и вызват�
 
 ## A6 — Hourly schedule
 
-Existing native Jobs scheduler SHALL ставить один sync job на каждый часовой slot `Europe/Moscow`. Повтор того же slot MUST NOT создавать duplicate; после простоя SHALL ставиться только текущий slot без backlog. Existing worker SHALL вызвать ту же console/application composition без прямой записи projection и без нового scheduler/worker framework.
+Existing native Jobs scheduler SHALL ставить один sync job на каждый часовой slot `HH:30` в `Europe/Moscow`. Повтор того же slot MUST NOT создавать duplicate; после простоя SHALL ставиться только последний наступивший slot без backlog. Existing worker SHALL вызвать ту же console/application composition без прямой записи projection и без нового scheduler/worker framework.
 
 ## Verification
 

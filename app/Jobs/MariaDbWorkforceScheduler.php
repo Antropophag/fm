@@ -13,10 +13,7 @@ final class MariaDbWorkforceScheduler
     }
     public function tick(string $nowUtc): array
     {
-        JobValues::date($nowUtc);
-        $local=(new \DateTimeImmutable($nowUtc))->setTimezone(new \DateTimeZone('Europe/Moscow'));
-        if((int)$local->format('i')<7)$local=$local->modify('-1 hour');
-        $local=$local->setTime((int)$local->format('H'),7,0,0);
+        $local = MoscowHourlySlot::latestDue($nowUtc, 10);
         $slot=$local->format('Y-m-d\TH');
         if (($this->confirmed['slot'] ?? null) === $slot) {
             return $this->confirmed;

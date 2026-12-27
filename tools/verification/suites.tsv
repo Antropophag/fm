@@ -180,6 +180,7 @@ db	php	tests/InstallationProcess/workforce_catalog_001_test.php	integration
 db	php	tests/InstallationProcess/workforce_synchronization_manual_pilot_test.php	integration
 db	php	tests/Jobs/acceptance_outbox_worker_handler_001_test.php	integration
 db	php	tests/Jobs/bitrix_order_document_links_scheduler_001_test.php	integration
+db	php	tests/Jobs/daily_scheduler_001_test.php	integration
 db	php	tests/Jobs/durable_queue_001_test.php	integration
 db	php	tests/Jobs/durable_queue_concurrency_001_test.php	integration
 db	php	tests/Jobs/durable_queue_connection_loss_001_test.php	integration

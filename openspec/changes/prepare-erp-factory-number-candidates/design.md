@@ -28,7 +28,7 @@ NativeErpFactoryNumberCatalogSource использует существующи�
 
 ### Durable daily work and caching
 
-Existing Jobs queue запускает один daily slot в02:00 Europe/Moscow; пропущенное время сворачивается в текущую обработку. Отдельная scope lock исключает параллельные run; job replay не повторяет публикацию/назначения/письмо. Source I/O выполняется вне object transactions. После FM или address correction scheduler подбирает pending rematch.
+Existing Jobs queue запускает один daily slot в 02:02 Europe/Moscow; пропущенное время сворачивается в текущую обработку. Отдельная scope lock исключает параллельные run; job replay не повторяет публикацию/назначения/письмо. Source I/O выполняется вне object transactions. После FM или address correction scheduler подбирает pending rematch.
 
 Matching fingerprint включает source content, current FM inputs, house catalog, dictionary, policy и correction revisions. Если fingerprint прежний, match/result projection переиспользуются; successful source fetch time обновляется отдельно. Новые заказы, изменения исходного адреса, FM данных или каталогов запускают пересчёт. Старый снимок нельзя выдавать за свежую выгрузку. Ошибка сохраняет прежний published head и диагностируется.
 

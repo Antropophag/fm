@@ -8,7 +8,7 @@
 ## Requirements
 
 ### Requirement: Scheduler ставит один workforce job на московский час
-Scheduler SHALL вычислять due slots в `Europe/Moscow` с nominal time `HH:07` и
+Scheduler SHALL вычислять due slots в `Europe/Moscow` с nominal time `HH:10` и
 enqueue type/version workforce sync с unique key `workforce-hourly-v1/<local-hour>`.
 Scheduler slot key использует эту строку; job idempotency/run identity — deterministic
 masked-first16 SHA-256 UUID от `workforce-hourly-v1\0<local-hour>`. Payload exact:
@@ -19,7 +19,7 @@ Tick transaction SHALL lock latest slot `FOR UPDATE` с fixed 2-second wait; wai
 после commit SHALL повторно оценить unique slot, а timeout не создаёт job/slot.
 
 #### Scenario: Обычный hourly tick
-- **WHEN** scheduler tick происходит после `HH:07` Europe/Moscow и slot ещё не поставлен
+- **WHEN** scheduler tick происходит в `HH:10` или позднее по времени Europe/Moscow и slot ещё не поставлен
 - **THEN** создаётся один workforce sync job с stable slot/run identity
 
 #### Scenario: Конкурентные ticks
@@ -28,17 +28,17 @@ Tick transaction SHALL lock latest slot `FOR UPDATE` с fixed 2-second wait; wai
 
 ### Requirement: Пропущенное расписание схлопывается до последнего due slot
 После downtime scheduler SHALL поставить только последний due slot на момент tick и
-SHALL NOT backfill-ить каждый пропущенный час. Slot до наступления `:07` — предыдущий
-local hour; после `:07` — текущий. Schedule history SHALL отметить число схлопнутых
+SHALL NOT backfill-ить каждый пропущенный час. Slot до наступления `:10` — предыдущий
+local hour; с `:10` — текущий. Schedule history SHALL отметить число схлопнутых
 пропущенных slots для operator visibility без создания jobs за них.
 
 #### Scenario: Несколько пропущенных часов
 - **WHEN** scheduler возобновляется после downtime более одного часа
 - **THEN** он enqueue-ит только последний due slot, сохраняет catchup count и не создаёт burst внешних calls
 
-#### Scenario: Restart до минуты 07
+#### Scenario: Restart до минуты 10
 - **WHEN** scheduler запускается в `10:03` Europe/Moscow после пропуска
-- **THEN** последним due является slot `09:07`, а slot `10:07` появится только после наступления времени
+- **THEN** последним due является slot `09:10`, а slot `10:10` появится только после наступления времени
 
 ### Requirement: Workforce handler сохраняет текущую application operation
 Worker handler SHALL использовать существующий readonly Bitrix delivery port и
