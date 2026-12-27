@@ -71,6 +71,7 @@ final class MariaDbRuntimeReadiness
                 Schema\AssignmentOrderOriginalExternalNumberSchemaMigration::class,
                 Schema\EquipmentReclamationSchemaMigration::class,
                 Schema\OsTicketSchemaMigration::class,
+                Schema\RskrHistorySchemaMigration::class,
             ] as $schema) {
                 if (!$schema::isCompleteCompatible($connection, $prefix)) throw new \RuntimeException();
             }

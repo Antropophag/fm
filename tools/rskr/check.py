@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 from collections import Counter
+from contextlib import nullcontext
 from itertools import islice
 
 from python_calamine import CalamineError, CalamineWorkbook
@@ -122,7 +123,8 @@ def inspect_book(book, reader=None):
 
 def check(path, reader=None):
     try:
-        with open(path, 'rb') as source, CalamineWorkbook.from_filelike(source) as book:
+        stream = nullcontext(path) if hasattr(path, 'read') else open(path, 'rb')
+        with stream as source, CalamineWorkbook.from_filelike(source) as book:
             return inspect_book(book, reader)
     except FileNotFoundError:
         return {'отказ': 'файл не найден'}
