@@ -24,7 +24,7 @@ final readonly class MariaDbYiiObjectQueue
         $sql = "SELECT 1 FROM `{$p}fm2_pilot_users` u JOIN `{$p}fm2_pilot_user_roles` ur ON ur.user_id=u.user_id JOIN `{$p}fm2_pilot_roles` r ON r.role_id=ur.role_id JOIN `{$p}fm2_pilot_role_permissions` rp ON rp.role_id=r.role_id WHERE u.user_id=:id AND u.status=1 AND u.activation_state='active' AND r.status=1 AND BINARY rp.permission='objects.read' LIMIT 1";
         return(bool)$this->db->createCommand($sql, [':id' => $actor])->queryScalar();
     }
-    /** @return list<array{scheduleId:?int,objectId:int,date:string,type:string,registration:string,address:string,entrance:string}> */
+    /** @return list<array{engineerName:string,scheduleId:?int,objectId:int,date:string,type:string,registration:string,address:string,entrance:string}> */
     public function readCalendar(int|string $actor,string $today,string $first='', string $last=''): array
     {
         if(is_string($actor)){$last=$today;$first=$actor;$today=$first;$actor=0;}
@@ -36,9 +36,9 @@ final readonly class MariaDbYiiObjectQueue
         $p=$this->prefix;$l=$this->legacyPrefix;
         if((int)$this->db->createCommand("SELECT COUNT(*) FROM `{$p}fm2_pilot_inspection_schedules`")->queryScalar()>self::CALENDAR_ROW_LIMIT)throw new \RuntimeException('Calendar source projection overflow.');
         $effective=static fn(string$field,string$column):string=>MariaDbEffectiveObjectDetails::sqlValue($field,'m.'.$column);
-        $current=MariaDbYiiInspectionPlanning::currentProjectionSql($p,':today');$scope=$actor===0?'1=1':MariaDbYiiInspectionPlanning::actorScopeSql($p,':actor','current.installation_case_id');
+        $current=MariaDbYiiInspectionPlanning::currentProjectionSql($p,':today');$scope=$actor===0?'1=1':MariaDbYiiInspectionPlanning::actorScopeSql($p,':actor','current.installation_case_id',$l);
         $scopeParams=[':today'=>$today]+($actor===0?[]:[':actor'=>$actor]);if((int)$this->db->createCommand("SELECT MAX(inspection_count) FROM ($current) current WHERE $scope",$scopeParams)->queryScalar()>1)throw new \RuntimeException('Multiple current inspection plans.');
-        $rows=$this->db->createCommand("SELECT current.schedule_id,current.object_id,current.inspection_date event_date,'inspection' event_type,current.inspection_count,".$effective('regnumber','regnumber')." regnumber,".$effective('address','ordadr_address')." ordadr_address,".$effective('entrance','entrance')." entrance FROM ($current) current LEFT JOIN `{$l}fm_maintable` m ON m.id=current.object_id LEFT JOIN `{$p}fm2_object_detail_edits` e ON e.object_id=current.object_id WHERE $scope AND current.inspection_date BETWEEN :first AND :last ORDER BY current.inspection_date,current.object_id,current.schedule_id LIMIT ".(self::CALENDAR_ROW_LIMIT+1),$scopeParams+[':first'=>$first,':last'=>$last])->queryAll();
+        $rows=$this->db->createCommand("SELECT current.schedule_id,current.object_id,engineer.full_name engineer_name,current.inspection_date event_date,'inspection' event_type,current.inspection_count,".$effective('regnumber','regnumber')." regnumber,".$effective('address','ordadr_address')." ordadr_address,".$effective('entrance','entrance')." entrance FROM ($current) current LEFT JOIN `{$p}fm2_pilot_users` engineer ON engineer.user_id=current.control_engineer_user_id LEFT JOIN `{$l}fm_maintable` m ON m.id=current.object_id LEFT JOIN `{$p}fm2_object_detail_edits` e ON e.object_id=current.object_id WHERE $scope AND current.inspection_date BETWEEN :first AND :last ORDER BY current.inspection_date,current.object_id,current.schedule_id LIMIT ".(self::CALENDAR_ROW_LIMIT+1),$scopeParams+[':first'=>$first,':last'=>$last])->queryAll();
         foreach($rows as$row)if((int)$row['inspection_count']!==1)throw new \RuntimeException('Multiple current inspection plans.');
         if(count($rows)>self::CALENDAR_ROW_LIMIT)throw new \RuntimeException('Calendar source projection overflow.');
         $legacyTable=$l.'fm_maintable';
@@ -50,7 +50,7 @@ final readonly class MariaDbYiiObjectQueue
         foreach($planned as$row){$start=self::date($row['workdatestart']);$finish=self::date($row['workdatefinish'])??self::date($row['plan_finish_date']);foreach([['planned_start',$start],['planned_end',$finish]]as[$type,$date])if($date!==null&&$date>=$first&&$date<=$last)$rows[]=['schedule_id'=>null,'object_id'=>$row['object_id'],'event_date'=>$date,'event_type'=>$type,'regnumber'=>$row['regnumber'],'ordadr_address'=>$row['ordadr_address'],'entrance'=>$row['entrance']];}
         if(count($rows)>self::CALENDAR_ROW_LIMIT)throw new \RuntimeException('Calendar source projection overflow.');
         usort($rows,static fn(array$a,array$b):int=>[$a['event_date'],(int)$a['object_id'],(int)($a['schedule_id']??0)]<=>[$b['event_date'],(int)$b['object_id'],(int)($b['schedule_id']??0)]);
-        return array_map(static fn(array$row):array=>['scheduleId'=>$row['schedule_id']===null?null:(int)$row['schedule_id'],'objectId'=>(int)$row['object_id'],'date'=>(string)$row['event_date'],'type'=>(string)$row['event_type'],'registration'=>trim((string)$row['regnumber']),'address'=>trim((string)$row['ordadr_address']),'entrance'=>trim((string)$row['entrance'])],$rows);
+        return array_map(static fn(array$row):array=>['engineerName'=>trim((string)($row['engineer_name']??'')),'scheduleId'=>$row['schedule_id']===null?null:(int)$row['schedule_id'],'objectId'=>(int)$row['object_id'],'date'=>(string)$row['event_date'],'type'=>(string)$row['event_type'],'registration'=>trim((string)$row['regnumber']),'address'=>trim((string)$row['ordadr_address']),'entrance'=>trim((string)$row['entrance'])],$rows);
     }
     public function read(int$actor, string$q, string$status, int$page, int$size = 50, string $chart = '', string $bucket = '', ?string $cutoff = null): array
     {

@@ -25,15 +25,15 @@ $tests = [
     assertSameValue(null,$new['external_document_number'],'historical number stays unknown');
     assertSameValue(true,Start::isCompleteCompatible($db,$p),'v39 accepts valid additive42');
     $result=Runner::run($db,$p,Catalogue::migrations());
-    assertSameValue([0,49],[$result['exitCode'],$result['result']['schemaVersion']??null],'canonical upgrade reaches current frontier');
+    assertSameValue([0,50],[$result['exitCode'],$result['result']['schemaVersion']??null],'canonical upgrade reaches current frontier');
     $before=$f->allState();$again=Runner::run($db,$p,Catalogue::migrations());
-    assertSameValue([0,49,[]],[$again['exitCode'],$again['result']['schemaVersion']??null,$again['result']['appliedVersions']??null],'current replay');
+    assertSameValue([0,50,[]],[$again['exitCode'],$again['result']['schemaVersion']??null,$again['result']['appliedVersions']??null],'current replay');
     assertSameValue($before,$f->allState(),'replay changes no facts or schema');
  },
  'osTicket upgrade preserves manual delays and rejects schema drift' => static function(Database $f): void {
     $db = $f->connection;
     $p = $f->prefix;
-    $catalogue = Catalogue::migrations();
+    $catalogue = array_slice(Catalogue::migrations(), 0, 49, true);
     $previous = Runner::run($db, $p, array_slice($catalogue, 0, 48, true));
     assertSameValue(48, $previous['result']['schemaVersion'] ?? null, 'v48 predecessor');
     $manual = AddressRegisterPredecessorFixture::seed($db, $p, 501);
@@ -61,7 +61,7 @@ $tests = [
     $db->query('DROP TABLE other_prefix_marker');
     $env=['FMONITOR_DB_HOST'=>getenv('FMONITOR_TEST_DB_HOST')?:'127.0.0.1','FMONITOR_DB_PORT'=>getenv('FMONITOR_TEST_DB_PORT')?:'23306','FMONITOR_DB_NAME'=>$f->name,'FMONITOR_DB_USER'=>getenv('FMONITOR_TEST_DB_ADMIN_USER')?:'root','FMONITOR_DB_PASSWORD'=>getenv('FMONITOR_TEST_DB_ADMIN_PASSWORD')?:'fmonitor2_test_root_local','FMONITOR_PROCESS_TABLE_PREFIX'=>$p,'FMONITOR_LEGACY_TABLE_PREFIX'=>$p,'FMONITOR_SESSION_STATE_ROOT'=>'/tmp/claims-readiness/state','FMONITOR_SESSION_INSTANCE'=>'claims','FMONITOR_ARTIFACT_STORAGE_ROOT'=>'/tmp/claims-readiness/artifacts','FMONITOR_ORIGINAL_DB_PASSWORD_FILE'=>'/tmp/claims-readiness/password','FMONITOR_ORIGINAL_SAFE_LOG_FILE'=>'/tmp/claims-readiness/log','FMONITOR_TRUSTED_REQUEST_HOST'=>'claims.example.test','FMONITOR_TRUSTED_REQUEST_SCHEME'=>'https'];
     $config=FMonitor2\Runtime\RuntimeConfiguration::fromEnvironment($env);
-    assertSameValue(49, MariaDbRuntimeReadiness::assertDeepReady($config)['schemaVersion'], 'current startup marker');
+    assertSameValue(50, MariaDbRuntimeReadiness::assertDeepReady($config)['schemaVersion'], 'current startup marker');
     $db->query("ALTER TABLE {$p}fm2_osticket_sync DROP COLUMN through_at");
     $reason=null;try{MariaDbRuntimeReadiness::assertDeepReady($config);}catch(RuntimeException $e){$reason=$e->getMessage();}
     assertSameValue('SCHEMA_NOT_READY',$reason,'incomplete sync schema fails readiness');

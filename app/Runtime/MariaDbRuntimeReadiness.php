@@ -60,6 +60,7 @@ final class MariaDbRuntimeReadiness
                 Schema\ChecklistTemplateSchemaMigration::class,
                 Schema\InspectionPhotoContentIndexSchemaMigration::class,
                 Schema\InspectionPlanningSchemaMigration::class,
+                Schema\ControlListEventsSchemaMigration::class,
                 Schema\InstallationCompletionSchemaMigration::class,
                 Schema\InstallationCompletionDetailsSchemaMigration::class,
                 Schema\ObjectDetailSnapshotSchemaMigration::class,

@@ -53,7 +53,7 @@ final class InspectionPlanningDefinitionSchemaMigration
         return $result;
     }
 
-    private static function render(string $table, array $schema, string $collation): string
+    public static function render(string $table, array $schema, string $collation): string
     {
         $parts = [];
         foreach ($schema['columns'] as $column) {

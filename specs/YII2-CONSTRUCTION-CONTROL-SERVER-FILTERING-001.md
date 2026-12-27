@@ -10,8 +10,8 @@ Actor — Yii session user с exact `construction_control.read`. Seam — GET/HE
 
 ## Нормативное поведение
 
-1. Server SHALL применить access, current native ownership, case eligibility, query и completion до COUNT/LIMIT/OFFSET. COUNT и rows используют один predicate и stable order.
-2. `mine` — только текущее самостоятельное native-закрепление actor; historical order/legacy author не fallback. `all` снимает только ownership predicate.
+1. Server SHALL применить access, фильтр принадлежности, case eligibility, query и completion до COUNT/LIMIT/OFFSET. COUNT и rows используют один predicate и stable order.
+2. `mine` — текущее закрепление или последнее действующее личное добавление самого инженера (`personal-control-objects`). Объект показывается один раз независимо от числа планов. Историческое закрепление само по себе объект не добавляет. `all` снимает только ownership predicate.
 3. Trimmed query ищет case-insensitive literal substring в displayed effective address или registration number; `%`, `_` и escape literal. После #226 select и predicate MUST использовать его единый effective-details mechanism.
 4. Completed — existing canonical `pto_act AND declaration`. Default excludes completed; `completed=1` includes active and completed. PTO-only remains excluded.
 5. URL/controls reflect filters; pagination preserves them. Filter change/clear submits page 1. Refresh identical. Invalid scalar/enum/page or query >160 Unicode chars returns 404 without facts.
@@ -22,10 +22,10 @@ Actor — Yii session user с exact `construction_control.read`. Seam — GET/HE
 ## Независимые примеры
 
 - On 52 eligible objects mine object `OWN-TAIL` beyond all/page1 appears on mine/page1.
-- `query=OWN-TAIL` finds it; combined mine+query gives the same one row; foreign query is empty.
+- `query=OWN-TAIL` finds it; combined mine+query gives the same one row; чужой объект появляется в `mine` только после личного добавления или планирования своего выезда.
 - Completed neighbor appears only with completed=1; PTO-only never appears.
 - Pagination retains filters; changing a control does not submit old page=2.
 
 ## Смежные границы
 
-Authorization, safe errors, assignment fail-closed, preopening lineage and canonical completion are inherited. Schema, writers, replay, concurrency, backup/restore and deployment are inapplicable because this read-only slice stores no fact. If #226 merges first, corrected address/regnumber MUST participate in SQL search through its effective-details mechanism.
+Authorization, safe errors, assignment fail-closed, preopening lineage and canonical completion are inherited. GET остаётся чтением. Изменения личного списка выполняет `YiiInspectionPlanning` через POST с CSRF по контракту `personal-control-objects`; при снятии последней строки последней страницы возврат ведёт на предыдущую страницу. If #226 merges first, corrected address/regnumber MUST participate in SQL search through its effective-details mechanism.

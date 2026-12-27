@@ -5,7 +5,7 @@
   const o = e.querySelector("[data-control-search]"),
     s = e.querySelector("[data-show-completed]"),
     r = "fm2-control-queue",
-    n = [...e.querySelectorAll("input[name=ownership]")],
+    n = [...e.querySelectorAll('input[type="radio"][name="ownership"]')],
     a = () => {
       try {
         sessionStorage.setItem(r, JSON.stringify({ scrollY: window.scrollY }));
@@ -110,10 +110,41 @@
   };
   const surface = e.querySelector('.fm2-control-surface');
   const dialog = document.querySelector('[data-inspection-dialog]');
+  const removal = document.querySelector('[data-personal-dialog]');
+  const personalFocusKey = `${r}:personal:${e.dataset.userId}`;
+  const message = e.querySelector('[data-personal-message]');
+  if (message) {
+    let target;
+    try {
+      const formId = sessionStorage.getItem(personalFocusKey);
+      sessionStorage.removeItem(personalFocusKey);
+      target = document.getElementById(formId)?.querySelector('.fm2-control-personal-action');
+    } catch {}
+    (target || message).focus();
+  }
+  e.addEventListener('submit', event => {
+    if (!event.target.matches('[data-personal-form]')) return;
+    clearTimeout(timer);
+    cancelRead();
+    try { sessionStorage.setItem(personalFocusKey, event.target.id); } catch {}
+  });
+  e.addEventListener('click', event => {
+    const trigger = event.target.closest('[data-confirm-removal]');
+    if (!trigger) return;
+    clearTimeout(timer);
+    cancelRead();
+    const row = trigger.closest('[data-control-row]');
+    removal.querySelector('[data-personal-address]').textContent = row.querySelector('.fm2-control-address').textContent;
+    removal.querySelector('[data-personal-date]').textContent = trigger.dataset.confirmRemoval;
+    removal.querySelector('[data-personal-remove]').setAttribute('form', trigger.form.id);
+    removal.addEventListener('close', () => trigger.focus(), {once: true});
+    removal.showModal();
+  });
+  removal?.querySelector('[data-personal-keep]').addEventListener('click', () => removal.close());
   let pendingRead;
   let rendered = location.pathname + location.search;
   const canRefresh = () => surface && navigator.onLine && !e.hidden &&
-    !document.querySelector('[data-field-identity-alert]') && !dialog?.open &&
+    !document.querySelector('[data-field-identity-alert]') && !dialog?.open && !removal?.open &&
     !dialog?.hasAttribute('data-inspection-failed') && globalThis.FMonitorField?.pending;
   function cancelRead() {
     pendingRead?.abort();

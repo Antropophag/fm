@@ -725,6 +725,8 @@
         "app/YiiRuntime/Assets/pilot.css",
         "app/YiiRuntime/Views/checklist.php",
         "app/YiiRuntime/Views/construction-control.php",
+        "app/YiiRuntime/Assets/control-queue.js",
+        "app/YiiRuntime/Assets/shlz-icons/star.svg",
         "app/InspectionEvidence/MariaDbYiiChecklistPhoto.php"
       ],
       "verifiers": [
@@ -738,25 +740,30 @@
         "tests/Yii2/reliable_field_offline_recovery_001_test.mjs",
         "tests/Yii2/yii2_checklist_operation_replay_001_test.php",
         "tests/Yii2/yii2_checklist_photo_viewing_browser_001_test.php",
-        "tests/Yii2/yii2_construction_control_server_filtering_001_test.php"
+        "tests/Yii2/yii2_construction_control_server_filtering_001_test.php",
+        "tests/Yii2/yii2_personal_control_browser_001_test.php"
       ],
       "consumers": []
     },
     {
       "name": "inspection-planning",
       "patterns": [
+        "app/InstallationProcess/ControlListEventsSchemaMigration.php",
         "app/InstallationProcess/InspectionPlanningDefinitionSchemaMigration.php",
         "app/InstallationProcess/InspectionPlanningObjectBoundSchemaMigration.php",
         "app/InstallationProcess/InspectionPlanningSchemaMigration.php",
         "app/InstallationProcess/MariaDbInspectionPlanningSchemaFingerprint.php",
         "app/InstallationProcess/MariaDbYiiInspectionPlanning.php",
         "app/InstallationProcess/MariaDbYiiSchemaFingerprint.php",
-        "app/InstallationProcess/YiiInspectionPlanning.php"
+        "app/InstallationProcess/YiiInspectionPlanning.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV50.php"
       ],
       "verifiers": [
+        "tests/InstallationProcess/control_list_events_schema_001_test.php",
         "tests/InstallationProcess/inspection_planning_schema_001_test.php",
         "tests/Yii2/yii2_inspection_planning_001_test.php",
         "tests/Yii2/yii2_inspection_planning_concurrency_001_test.php",
+        "tests/Yii2/yii2_personal_control_objects_001_test.php",
         "tests/Yii2/yii2_object_queue_001_test.php"
       ],
       "consumers": [
