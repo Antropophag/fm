@@ -204,7 +204,45 @@
     for(const [id,item]of Object.entries(own))if(!entries[id]&&await findObjectDocument(userId,Number(id),item.checklistUrl)){entries[id]={...item,source:"own",expiresAt:null,revoked:false,lastConfirmedAt:null,lastOpenedAt:null};changed=true;}
     if(changed&&(!expected||await fenced(expected))){if(await ownershipIsIndeterminate(userId)){const fallbacks=await ownershipFallbacks();fallbacks.users[String(userId)]={ownItems:structuredClone(own),entries:structuredClone(entries),reasonCode:"CACHE_STATE_INDETERMINATE",updatedAt:Date.now()};await putJson(OWN_FALLBACK_KEY,fallbacks);if(committedOverrides.has(String(userId)))committedOverrides.set(String(userId),{ownItems:structuredClone(own),entries:structuredClone(entries)});}else{cat.users[String(userId)]=entries;await putJson(CATALOGUE_KEY,cat);}}return entries;
   });}
-  async function status(userId,expected=null) {
+  // A directory row never participates in own sets, document admission or retention.
+  const registryKey = '/pilot/__field-queue-index__';
+  const clearRegistry = async () => (await caches.open(META_CACHE)).delete(registryKey);
+  async function refreshRegistry(expected) {
+    const started = Date.now();
+    const response = await fetch('/pilot/construction-control/offline-manifest?registry=1', {
+      credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(15000),
+    });
+    if (!(await fenced(expected))) return false;
+    if (response.redirected || [401, 403].includes(response.status)) {
+      await clearRegistry();
+      return false;
+    }
+    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return false;
+    const {userId, total, rows} = await response.json();
+    if (userId !== expected.userId || !Array.isArray(rows) || rows.length !== total ||
+        rows.some(row => !Number.isSafeInteger(row.objectId) || row.objectId < 1 || typeof row.mine !== 'boolean') ||
+        new Set(rows.map(row => row.objectId)).size !== total) return false;
+    return serialize(async () => {
+      const previous = await json(registryKey, null);
+      if (previous?.savedAt > started) return false;
+      const snapshot = {...expected, savedAt: started, rows};
+      const bytes = new Blob([JSON.stringify(snapshot)]).size;
+      if (!(await capacity(bytes)).ok || !(await fenced(expected))) return false;
+      await putJson(registryKey, snapshot);
+      if (await fenced(expected)) return true;
+      await clearRegistry();
+      return false;
+    });
+  }
+  async function registryFor(expected, denied, entries) {
+    const snapshot = await json(registryKey, null);
+    if (!expected || !snapshot || snapshot.userId !== expected.userId || snapshot.epoch !== expected.epoch ||
+        snapshot.generation !== expected.generation || !Array.isArray(snapshot.rows) ||
+        !Number.isFinite(snapshot.savedAt) || snapshot.savedAt > Date.now() || Date.now() - snapshot.savedAt >= TTL) return null;
+    return {savedAt: snapshot.savedAt, rows: snapshot.rows.filter(({objectId}) =>
+      !denied[objectId] && !entries[objectId]?.revoked && !volatileDenied(expected.userId, objectId))};
+  }
+  async function status(userId,expected=null,includeRegistry=false) {
     await reconcile(userId,expected);const [state, protect, store, usage]=await Promise.all([coherentState(userId),protection(userId),estimate(),physical()]);
     const entries=state.entries, ownItems=state.ownItems, deniedItems={...userEntries(await denials(),userId),...userEntries(await fallbackDenials(),userId)},items=[];
     for(const [id,value] of Object.entries(entries)){
@@ -216,7 +254,8 @@
     }
     const reasonCode=await ownershipIsIndeterminate(userId)?"CACHE_STATE_INDETERMINATE":(volatileLimitReasons.get(String(userId))?.size?"DENIAL_PERSISTENCE_FAILED":null);
     const pendingWriteCount=[...pendingRollbacks.values()].filter(value=>Number(value.userId)===Number(userId)).length;
-    return {items,budgetBytes:BUDGET,reserveBytes:RESERVE,cacheBytes:usage.bytes,storageVerified:store.verified,pendingWriteCount,...(reasonCode?{limited:true,reasonCode}:{})};
+    const registry = includeRegistry && !reasonCode ? await registryFor(expected, deniedItems, entries) : null;
+    return {items,...(registry ? {registry} : {}),budgetBytes:BUDGET,reserveBytes:RESERVE,cacheBytes:usage.bytes,storageVerified:store.verified,pendingWriteCount,...(reasonCode?{limited:true,reasonCode}:{})};
   }
   async function admit(userId,path,response,expected=null,proof=null) {
     return serialize(async()=>{
@@ -319,5 +358,5 @@
     };
     return alreadyLocked?work():serialize(work);
   }
-  globalThis.FMonitorFieldCache=Object.freeze({BUDGET,RESERVE,TTL,setOwn,ownItem,record,revoke,access,cacheCheckAllowed,status,admit,commitWrite,deleteIfWrite,maintain,findDocument,findObjectDocument,protection,physical,cacheBytes,capacity,consolidateUser,consolidateLegacyUser,invalidate,reconcile,exclusive:serialize,markMutation});
+  globalThis.FMonitorFieldCache=Object.freeze({BUDGET,RESERVE,TTL,refreshRegistry,clearRegistry,setOwn,ownItem,record,revoke,access,cacheCheckAllowed,status,admit,commitWrite,deleteIfWrite,maintain,findDocument,findObjectDocument,protection,physical,cacheBytes,capacity,consolidateUser,consolidateLegacyUser,invalidate,reconcile,exclusive:serialize,markMutation});
 })();

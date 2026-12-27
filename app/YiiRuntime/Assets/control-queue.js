@@ -273,7 +273,8 @@
         link.target || link.origin !== location.origin || link.pathname !== location.pathname) return;
     const url = new URL(link.href);
     const values = new FormData(p);
-    if (['ownership','completed','query'].some(key => (values.get(key) || '') !== (url.searchParams.get(key) || ''))) return;
+    if ((values.get('completed') ?? '0') !== (url.searchParams.get('completed') ?? '0')) return;
+    if (['ownership','query'].some(key => (values.get(key) || '') !== (url.searchParams.get(key) || ''))) return;
     event.preventDefault();
     refresh(url, true);
   });
@@ -340,6 +341,21 @@
     o.disabled = false;
     runLifecycle();
   });
+  const networkNotice = document.createElement('p');
+  networkNotice.className = 'fm2-control-description';
+  networkNotice.setAttribute('role', 'status');
+  networkNotice.textContent = 'Без сети. Для планирования, изменения списка и просмотра документов нужно подключение.';
+  e.querySelector('.fm2-control-header')?.after(networkNotice);
+  function updateNetworkActions() {
+    const offline = !navigator.onLine;
+    networkNotice.hidden = !offline;
+    if (offline) cancelRead();
+    for (const actions of e.querySelectorAll('.fm2-control-status-actions')) actions.inert = offline;
+    for (const link of e.querySelectorAll('a.fm2-control-address')) link.inert = offline;
+  }
+  updateNetworkActions();
+  window.addEventListener('offline', updateNetworkActions);
+  window.addEventListener('online', updateNetworkActions);
   window.addEventListener("online", runLifecycle);
   window.addEventListener("focus", runLifecycle);
   document.addEventListener("visibilitychange", () => {
