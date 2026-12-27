@@ -30,7 +30,7 @@ class Refusal(Exception):
     pass
 
 
-def load(path, source):
+def load(path, source, extra_reader=None):
     positions = []
 
     def reader(kind, header):
@@ -43,7 +43,11 @@ def load(path, source):
                 raise Refusal(source + ': нет однозначной колонки ' + column)
             indices[field] = names.index(column.casefold())
 
+        extra = extra_reader(source, header) if extra_reader else None
+
         def accept(line, row):
+            if extra:
+                extra(line, row)
             values = {key: text(row[i]) for key, i in indices.items()}
             if 'work' in values:
                 values['work'] = values['work'].lower()

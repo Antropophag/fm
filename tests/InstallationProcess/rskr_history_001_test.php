@@ -65,6 +65,26 @@ try {
     assertSameValue('failed',$app->record($input)['status'],'partial write rolled back');
     assertSameValue(4,(int)$db->query('SELECT COUNT(*) FROM ext_fm2_rskr_batches')->fetch_column(),'batch count');
     assertSameValue(8,(int)$db->query('SELECT COUNT(*) FROM ext_fm2_rskr_observations')->fetch_column(),'history preserved');
+    $db->query('DROP TRIGGER ext_partial');
+    $input['format'] = 'rskr-plan-08-05-tmc/v2';
+    $input['sources']['tmc'] = hash('sha256','tmc');
+    $input['rows'][0] = $row + ['kind'=>'design','line05'=>22,'line08'=>14,'workId'=>'102','facts'=>[
+        'contractStart'=>'2024-12','contractEnd'=>'2025-01-03','plan08Start'=>null,'plan08End'=>null,
+        'psdPlanStart'=>'2024-12-01','psdPlanEnd'=>'2025-01-03','psdActualStart'=>null,'psdActualEnd'=>null,
+        'tzkPlanStart'=>null,'tzkPlanEnd'=>null,'tzkActualStart'=>null,'tzkActualEnd'=>null,
+        'act'=>true,'firstAct'=>'2025-01-03','lastAct'=>'2025-01-03']];
+    $input['rows'][1]['facts'] = ['result'=>'matched','lines'=>[16,17],'psdStatus'=>null,'psdChanged'=>null,
+        'tzkStatus'=>'Замечания','tzkChanged'=>'2025-01-04T12:15:00'];
+    foreach (['tzkActualEnd'=>'2025-01-03','contractStart'=>'2024-13','firstAct'=>'2025-02-31'] as $key=>$value) {
+        $bad = $input;
+        $bad['rows'][0]['facts'][$key] = $value;
+        assertSameValue('invalid',$app->record($bad)['status'],'invalid or unsupported date');
+    }
+    assertSameValue('applied',$app->record($input)['status'],'acceptance independent of status');
+    foreach ($input['rows'] as $item) {
+        $saved = $app->latestConfirmed('007','10',$item['kind']);
+        assertSameValue($item['facts'],$saved['evidence']['facts'],'exact facts including nulls');
+    }
 } finally {
     $f->close();
 }
