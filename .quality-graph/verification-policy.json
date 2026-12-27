@@ -771,17 +771,31 @@
       ]
     },
     {
+      "name": "rskr-history",
+      "patterns": [
+        "app/InstallationProcess/MariaDbRskrHistoryStore.php",
+        "app/InstallationProcess/RskrHistoryApplication.php",
+        "app/InstallationProcess/RskrHistoryInput.php",
+        "app/InstallationProcess/RskrHistorySchemaMigration.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV51.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/rskr_history_001_test.php",
+        "tests/InstallationProcess/rskr_history_schema_001_test.php"
+      ],
+      "consumers": [
+        "canonical-migration-frontier"
+      ]
+    },
+    {
       "name": "canonical-migration-frontier",
       "patterns": [
         "app/InstallationProcess/CanonicalMigrationApplication.php",
         "app/InstallationProcess/ProductionPilotMigrationCatalogue.php",
-        "app/InstallationProcess/RskrHistorySchemaMigration.php",
-        "app/RuntimeRestore/RuntimeRecoverySchemaV51.php",
         "app/YiiRuntime/CanonicalMigrationConsole.php"
       ],
       "verifiers": [
         "tests/InstallationProcess/production_migration_runner_001_test.php",
-        "tests/InstallationProcess/rskr_history_schema_001_test.php",
         "tests/Runtime/production_schema_frontier_001_test.php"
       ],
       "consumers": [
