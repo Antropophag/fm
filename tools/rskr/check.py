@@ -47,7 +47,7 @@ def filters(rows):
     return period, selected
 
 
-def summarize(kind, columns, prefix, rows):
+def summarize(kind, columns, prefix, rows, accept=None):
     period, selected = filters(prefix)
     excluded, works = Counter(), Counter()
     years = set()
@@ -77,6 +77,8 @@ def summarize(kind, columns, prefix, rows):
                 excluded['другой вид работ' if work else 'нет вида работ'] += 1
                 continue
             works[work] += 1
+        if accept:
+            accept(len(prefix) + 2 + index, row)
         count += 1
 
     reason = None
@@ -92,7 +94,7 @@ def summarize(kind, columns, prefix, rows):
             'принято': count, 'исключения': excluded, 'отказ': reason}
 
 
-def inspect_book(book):
+def inspect_book(book, reader=None):
     result = None
     for name in book.sheet_names:
         candidates = [(kind, fields) for kind, (sheet, fields) in SCHEMAS.items() if sheet == name]
@@ -112,15 +114,16 @@ def inspect_book(book):
             kind, fields = matches[0]
             if result or len(matches) != 1 or any(header.count(f) != 1 for f in fields):
                 return {'отказ': 'неоднозначная схема'}
-            result = summarize(kind, [header.index(f) for f in fields], prefix, rows)
+            accept = reader(kind, header) if reader else None
+            result = summarize(kind, [header.index(f) for f in fields], prefix, rows, accept)
             break
     return result or {'отказ': 'неизвестная схема'}
 
 
-def check(path):
+def check(path, reader=None):
     try:
         with open(path, 'rb') as source, CalamineWorkbook.from_filelike(source) as book:
-            return inspect_book(book)
+            return inspect_book(book, reader)
     except FileNotFoundError:
         return {'отказ': 'файл не найден'}
     except PermissionError:
