@@ -6,7 +6,7 @@ final readonly class OrderDocumentLinksApplication
 {
     private MariaDbBitrixOrderDocumentLinks $store;
     public function __construct(\mysqli $db,string $prefix='') {$this->store=MariaDbBitrixOrderDocumentLinks::for($db,$prefix);}
-    public function replace(array $links): array
+    public function replace(array $links, ?array &$stats = null): array
     {
         $valid=[];
         foreach($links as $link){
@@ -16,7 +16,7 @@ final readonly class OrderDocumentLinksApplication
                 ||!is_string($order)||$order===''||strlen($order)>120||str_contains($order,"\0")||!is_string($url)||strlen($url)>2048||!self::safeUrl($url))throw new \DomainException('BATCH_INVALID');
             $key=$id."\0".$order;$row=[$id,$name,$order,$url];if(isset($valid[$key])&&$valid[$key]!==$row)throw new \DomainException('BATCH_INVALID');$valid[$key]=$row;
         }
-        $this->store->replaceCurrent(array_values($valid));
+        $stats = $this->store->replaceCurrent($valid);
         return['status'=>'published','count'=>count($valid)];
     }
     private static function safeUrl(string$url):bool{$p=parse_url($url);return is_array($p)&&($p['scheme']??null)==='https'&&isset($p['host'])&&!isset($p['user'],$p['pass']);}

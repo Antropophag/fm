@@ -92,7 +92,7 @@
 
 ### Requirement: Read only nightly candidate publication
 
-Система SHALL запускать подготовку кандидатов через durable daily slot (default02:00 Europe/Moscow), bounded paging/normalization, один active run/scope, checkpoint/resume и coalesce missed slots. Никакой результат, включая `qualified_unique`, MUST NOT менять factory number, active binding reservations, object-detail history или downstream identity. Неизвестные prerequisites сохраняются как причины неготовности, не approval. Published candidate содержит source snapshot, dictionary/policy/resolver versions, target input fingerprint/revision, полный competitor set и expires_at; TTL не превышает минимальный freshness budget всех зависимостей. Consumers получают лишь атомарно опубликованный полный snapshot. Replay не дублирует versioned publication.
+Система SHALL запускать подготовку кандидатов через durable daily slot (default 02:02 Europe/Moscow), bounded paging/normalization, один active run/scope, checkpoint/resume и coalesce missed slots. Никакой результат, включая `qualified_unique`, MUST NOT менять factory number, active binding reservations, object-detail history или downstream identity. Неизвестные prerequisites сохраняются как причины неготовности, не approval. Published candidate содержит source snapshot, dictionary/policy/resolver versions, target input fingerprint/revision, полный competitor set и expires_at; TTL не превышает минимальный freshness budget всех зависимостей. Consumers получают лишь атомарно опубликованный полный snapshot. Replay не дублирует versioned publication.
 
 #### Scenario: Unique result is still read only
 - **WHEN** квалифицированный complete snapshot даёт единственную доказанную пару

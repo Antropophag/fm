@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace FMonitor2\Jobs;
 
-/** @internal Current Moscow hour only: missed source changes are read by the handler. */
+/** @internal Latest due Moscow hour only: missed source changes are read by the handler. */
 trait MariaDbHourlySyncSchedule
 {
     private ?array $confirmed = null;
@@ -15,14 +15,12 @@ trait MariaDbHourlySyncSchedule
 
     public function tick(string $nowUtc): array
     {
-        JobValues::date($nowUtc);
-        $local = (new \DateTimeImmutable($nowUtc))->setTimezone(new \DateTimeZone('Europe/Moscow'));
+        $local = MoscowHourlySlot::latestDue($nowUtc, self::MINUTE);
         $slot = $local->format('Y-m-d\TH');
         if (($this->confirmed['slot'] ?? null) === $slot) {
             return $this->confirmed;
         }
-        $hour = $local->setTime((int)$local->format('H'), 0);
-        $due = $hour->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
+        $due = $local->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
         $key = self::SCHEDULE.'/'.$slot;
         $session = new MariaDbJobsSession($this->db, $this->prefix, static fn(): string => $nowUtc);
 

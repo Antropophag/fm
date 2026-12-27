@@ -10,13 +10,11 @@ final class MariaDbOrderDocumentLinksScheduler
     public function __construct(private readonly \mysqli$db,private readonly string$prefix){JobValues::text($prefix,'/^[A-Za-z0-9_]{0,25}$/D');}
     public function tick(string$nowUtc):array
     {
-        JobValues::date($nowUtc);
-        $local = (new \DateTimeImmutable($nowUtc))->setTimezone(new \DateTimeZone('Europe/Moscow'));
+        $local = MoscowHourlySlot::latestDue($nowUtc, 30);
         $slot = $local->format('Y-m-d\TH');
         if (($this->confirmed['slot'] ?? null) === $slot) {
             return $this->confirmed;
         }
-        $local = $local->setTime((int)$local->format('H'), 0);
         $due=$local->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');$key=self::KEY.$slot;$s=new MariaDbJobsSession($this->db,$this->prefix,static fn():string=>$nowUtc);
         $result = $s->transaction(function()use($s,$slot,$due,$key,$nowUtc):array{
             $table=$s->table('fm2_scheduler_slots');$latestSql="SELECT * FROM {$table} WHERE schedule_key LIKE '".self::KEY."%' ORDER BY due_at_utc DESC LIMIT 1 FOR UPDATE";$latest=$s->rows($latestSql)[0]??null;if($latest!==null)$latest=$s->rows($latestSql)[0]??null;

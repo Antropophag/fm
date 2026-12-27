@@ -460,6 +460,7 @@
         "app/Jobs/JobsRuntimeConfiguration.php",
         "app/Jobs/JobsRuntimeRequest.php",
         "app/Jobs/JobsSchedulerProcess.php",
+        "app/Jobs/MoscowHourlySlot.php",
         "app/Jobs/JobsWorkerRoles.php",
         "app/Jobs/YiiJobsRuntimeEnvironment.php",
         "app/Jobs/MariaDbJobQueue.php",
@@ -469,6 +470,9 @@
       ],
       "verifiers": [
         "tests/Jobs/jobs_runtime_cli_001_test.php",
+        "tests/Jobs/daily_scheduler_001_test.php",
+        "tests/Jobs/workforce_scheduler_001_test.php",
+        "tests/Jobs/workforce_scheduler_concurrency_001_test.php",
         "tests/Jobs/otiz_display_scheduler_001_test.php",
         "tests/Jobs/operator_health_001_test.php",
         "tests/Jobs/worker_protocol_001_test.php",

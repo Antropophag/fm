@@ -120,14 +120,14 @@ dispatch, может revive intent; handler проверяет relation в Jobs 
 
 ## 6. Workforce schedule and handler
 
-Scheduler interprets instants in IANA `Europe/Moscow`. Nominal due time is minute 07;
+Scheduler interprets instants in IANA `Europe/Moscow`. Nominal due time is minute 10;
 unique schedule key is `workforce-hourly-v1/YYYY-MM-DDTHH`. Job idempotency/run
 identity is deterministic UUID: first 16 SHA-256 bytes of
 `workforce-hourly-v1\0<YYYY-MM-DDTHH>`, with UUID version4/variant masks and lowercase
 canonical formatting. Payload is exactly `{scheduleSlot,dueAtUtc,runIdentity}`.
 For 2026-09-09T09 identity is `c3e263b2-0dff-43f9-82d6-dc9193f201e9`;
 T10 `027243e1-01f7-4ebd-a387-2facc0eb21ec`; T14
-`b5728c62-4fbb-406f-ad9d-1eaa949801ba`. At/after `HH:07` the current hour
+`b5728c62-4fbb-406f-ad9d-1eaa949801ba`. At/after `HH:10` the current hour
 is due; before it the previous hour is latest due. Scheduler transaction locks latest
 slot `FOR UPDATE` with fixed 2-second wait before inserting next unique slot/job;
 waiters re-evaluate after commit and timeout creates nothing. Concurrent/repeated
@@ -173,8 +173,8 @@ stale_scheduler,stale_worker`. Existing `FMONITOR_WORKFORCE_READY_FILE` is ignor
    fifth failure is dead.
 3. Domain transaction rollback leaves zero fact/audit/outbox rows. Commit exposes all
    three together. Ambiguous delivery retry changes only outbox attempt history.
-4. Scheduler tick 2026-09-09 10:03 Europe/Moscow selects 09:07. Tick at 10:07 selects
-   10:07. Resume 14:20 after last 10:07 enqueues only 14:07 and records 3 skipped.
+4. Scheduler tick 2026-09-09 10:03 Europe/Moscow selects 09:10. Tick at 10:10 selects
+   10:10. Resume 14:20 after last 10:10 enqueues only 14:10 and records 3 skipped.
 5. Worker/scheduler under a DML-only account pass all queue flows and a CREATE probe
    is denied. Old ready-file with stale DB heartbeat is unhealthy.
 
