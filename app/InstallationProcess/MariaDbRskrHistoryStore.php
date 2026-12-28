@@ -100,12 +100,12 @@ final class MariaDbRskrHistoryStore
 
     private function scope(): string
     {
-        return hash('sha256', self::json([$this->contract,$this->year]));
+        return RskrKey::scope($this->contract, $this->year);
     }
 
     private function objectKey(string $reg, string $unom): string
     {
-        return hash('sha256', self::json([$this->scope(),$reg,$unom]));
+        return RskrKey::object($this->scope(), $reg, $unom);
     }
 
     private static function json(array $value): string

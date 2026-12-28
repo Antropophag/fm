@@ -14,8 +14,8 @@ function monitorSignals(string $path,string $code):array
     preg_match_all('~\bFMONITOR_([A-Z0-9_]+)_(?:HOST|URL|ENDPOINT|DSN|TOKEN|USERNAME|ENABLED|API_KEY)\b~',$code,$env,PREG_SET_ORDER);
     $envSignals=[];
     foreach($env as [$variable,$signal]) {
-        // These two switches authorize local stdin import, not a connection to RSKR.
-        if($path==='bin/fmonitor2-rskr-import.php' && in_array($variable,['FMONITOR_RSKR_ENABLED','FMONITOR_RSKR_IMPORT_ENABLED'],true)) continue;
+        // These switches authorize local stdin import and binding, not a connection to RSKR.
+        if($path==='bin/fmonitor2-rskr-import.php' && in_array($variable,['FMONITOR_RSKR_ENABLED','FMONITOR_RSKR_IMPORT_ENABLED','FMONITOR_RSKR_BINDINGS_ENABLED'],true)) continue;
         $envSignals[]=$signal;
     }
     if (str_starts_with($path,'app/Jobs/')) {
@@ -37,9 +37,9 @@ $internal=['installer-utilization.capture','weekly-fkr-report.generate','assignm
 $missing=static fn($path,$code)=>array_values(array_diff(monitorSignals($path,$code),array_keys($owners),$internal));
 assertSameValue(['FutureClient','future.sync','FUTURE'],$missing('FutureClient.php', 'curl_init(); "future.sync"; FMONITOR_FUTURE_HOST;'),'a new provider must fail until monitored');
 $rskrImport='bin/fmonitor2-rskr-import.php';
-$rskrFlags='FMONITOR_RSKR_ENABLED FMONITOR_RSKR_IMPORT_ENABLED';
+$rskrFlags='FMONITOR_RSKR_ENABLED FMONITOR_RSKR_IMPORT_ENABLED FMONITOR_RSKR_BINDINGS_ENABLED';
 assertSameValue([],$missing($rskrImport,$rskrFlags),'local stdin import switches are not providers');
-assertSameValue(['RSKR','RSKR_IMPORT'],$missing('FutureClient.php',$rskrFlags),'switches are local to the CLI adapter');
+assertSameValue(['RSKR','RSKR_IMPORT','RSKR_BINDINGS'],$missing('FutureClient.php',$rskrFlags),'switches are local to the CLI adapter');
 assertSameValue(['fmonitor2-rskr-import','RSKR','RSKR_IMPORT'],
     $missing($rskrImport,$rskrFlags.' curl_init(); FMONITOR_RSKR_HOST FMONITOR_RSKR_IMPORT_TOKEN'),
     'a remote connection in the same adapter must be monitored');

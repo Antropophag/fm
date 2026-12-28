@@ -388,6 +388,23 @@ class ConsumerFrontier(unittest.TestCase):
                                                    "tests/InstallationProcess/production_migration_runner_001_test.php"),
                           expansions)
 
+    def test_repository_policy_routes_rskr_binding_and_shared_key(self):
+        self.use_repository_policy()
+        paths = ['app/InstallationProcess/' + name + '.php' for name in (
+            'MariaDbRskrBindingStore', 'RskrBindingApplication', 'RskrBindingSchemaMigration', 'RskrKey')]
+        paths.append('app/RuntimeRestore/RuntimeRecoverySchemaV52.php')
+        for path in paths:
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        result = self.build(paths)
+        self.assertEqual(0, result.returncode, result.stderr)
+        expansions = self.expansions()
+        for path in paths:
+            for test in ('rskr_binding_001_test.php', 'rskr_binding_schema_001_test.php'):
+                self.assertIn(self.production_expected(path, 'rskr-binding', ['rskr-binding'],
+                              'tests/InstallationProcess/' + test), expansions)
+            self.assertIn(self.production_expected(path, 'rskr-binding', ['rskr-binding', 'rskr-history'],
+                          'tests/InstallationProcess/rskr_history_001_test.php'), expansions)
+
     def test_n_repository_policy_has_distinct_bounded_capabilities(self):
         self.use_repository_policy()
         catalogue = "app/InstallationProcess/ProductionPilotMigrationCatalogue.php"

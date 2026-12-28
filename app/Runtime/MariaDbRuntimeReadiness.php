@@ -72,6 +72,7 @@ final class MariaDbRuntimeReadiness
                 Schema\EquipmentReclamationSchemaMigration::class,
                 Schema\OsTicketSchemaMigration::class,
                 Schema\RskrHistorySchemaMigration::class,
+                Schema\RskrBindingSchemaMigration::class,
             ] as $schema) {
                 if (!$schema::isCompleteCompatible($connection, $prefix)) throw new \RuntimeException();
             }

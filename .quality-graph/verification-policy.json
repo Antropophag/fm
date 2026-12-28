@@ -792,6 +792,23 @@
       ]
     },
     {
+      "name": "rskr-binding",
+      "patterns": [
+        "app/InstallationProcess/MariaDbRskrBindingStore.php",
+        "app/InstallationProcess/RskrBindingApplication.php",
+        "app/InstallationProcess/RskrBindingSchemaMigration.php",
+        "app/InstallationProcess/RskrKey.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV52.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/rskr_binding_001_test.php",
+        "tests/InstallationProcess/rskr_binding_schema_001_test.php"
+      ],
+      "consumers": [
+        "rskr-history"
+      ]
+    },
+    {
       "name": "canonical-migration-frontier",
       "patterns": [
         "app/InstallationProcess/CanonicalMigrationApplication.php",
