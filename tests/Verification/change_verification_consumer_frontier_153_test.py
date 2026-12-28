@@ -364,6 +364,29 @@ class ConsumerFrontier(unittest.TestCase):
             self.assertIn(self.production_expected(path, runtime, [runtime],
                                                    "tests/Jobs/worker_protocol_001_test.php"), expansions)
 
+    def test_repository_policy_routes_rskr_history_through_migration_frontier(self):
+        self.use_repository_policy()
+        paths = [
+            "app/InstallationProcess/MariaDbRskrHistoryStore.php",
+            "app/InstallationProcess/RskrHistoryApplication.php",
+            "app/InstallationProcess/RskrHistoryInput.php",
+            "app/InstallationProcess/RskrHistorySchemaMigration.php",
+            "app/RuntimeRestore/RuntimeRecoverySchemaV51.php",
+        ]
+        for path in paths:
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        result = self.build(paths)
+        self.assertEqual(0, result.returncode, result.stderr)
+        expansions = self.expansions()
+        history = "rskr-history"
+        for path in paths:
+            for verifier in ["tests/InstallationProcess/rskr_history_001_test.php",
+                             "tests/InstallationProcess/rskr_history_schema_001_test.php"]:
+                self.assertIn(self.production_expected(path, history, [history], verifier), expansions)
+            self.assertIn(self.production_expected(path, history, [history, "canonical-migration-frontier"],
+                                                   "tests/InstallationProcess/production_migration_runner_001_test.php"),
+                          expansions)
+
     def test_n_repository_policy_has_distinct_bounded_capabilities(self):
         self.use_repository_policy()
         catalogue = "app/InstallationProcess/ProductionPilotMigrationCatalogue.php"

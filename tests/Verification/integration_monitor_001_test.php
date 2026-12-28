@@ -11,12 +11,18 @@ function monitorSignals(string $path,string $code):array
         $signals[]=basename($path,'.php');
     }
     preg_match_all('~[\x22\x27]([a-z][a-z0-9._-]*\.(?:sync|reconcile|dispatch|import|export))[\x22\x27]~',$code,$jobs);
-    preg_match_all('~\bFMONITOR_([A-Z0-9_]+)_(?:HOST|URL|ENDPOINT|DSN|TOKEN|USERNAME|ENABLED|API_KEY)\b~',$code,$env);
+    preg_match_all('~\bFMONITOR_([A-Z0-9_]+)_(?:HOST|URL|ENDPOINT|DSN|TOKEN|USERNAME|ENABLED|API_KEY)\b~',$code,$env,PREG_SET_ORDER);
+    $envSignals=[];
+    foreach($env as [$variable,$signal]) {
+        // These two switches authorize local stdin import, not a connection to RSKR.
+        if($path==='bin/fmonitor2-rskr-import.php' && in_array($variable,['FMONITOR_RSKR_ENABLED','FMONITOR_RSKR_IMPORT_ENABLED'],true)) continue;
+        $envSignals[]=$signal;
+    }
     if (str_starts_with($path,'app/Jobs/')) {
         preg_match_all('~(?:JOB_TYPE\s*=|\[.jobType.\]\s*===?)\s*[\x22\x27]([a-z][a-z0-9._-]+)[\x22\x27]~',$code,$declared);
         $signals=[...$signals,...$declared[1]];
     }
-    return array_unique([...$signals,...$jobs[1],...$env[1]]);
+    return array_unique([...$signals,...$jobs[1],...$envSignals]);
 }
 $owners=[];
 foreach(IntegrationMonitor::SOURCES as $key=>[$tab,$title,$boundaries]) {
@@ -30,6 +36,13 @@ foreach(IntegrationMonitor::SOURCES as $key=>[$tab,$title,$boundaries]) {
 $internal=['installer-utilization.capture','weekly-fkr-report.generate','assignment_order.original.storage.reconcile','DEMO_DB','fmonitor2-pilot-demo','DB','TRUSTED_REQUEST','PUBLIC_BASE','DEMO','DEMO_TRUSTED_REQUEST','SOURCE','OTIZ_DISPLAY','LEGACY_CHECKLIST_SYNC','legacy.checklist.sync'];
 $missing=static fn($path,$code)=>array_values(array_diff(monitorSignals($path,$code),array_keys($owners),$internal));
 assertSameValue(['FutureClient','future.sync','FUTURE'],$missing('FutureClient.php', 'curl_init(); "future.sync"; FMONITOR_FUTURE_HOST;'),'a new provider must fail until monitored');
+$rskrImport='bin/fmonitor2-rskr-import.php';
+$rskrFlags='FMONITOR_RSKR_ENABLED FMONITOR_RSKR_IMPORT_ENABLED';
+assertSameValue([],$missing($rskrImport,$rskrFlags),'local stdin import switches are not providers');
+assertSameValue(['RSKR','RSKR_IMPORT'],$missing('FutureClient.php',$rskrFlags),'switches are local to the CLI adapter');
+assertSameValue(['fmonitor2-rskr-import','RSKR','RSKR_IMPORT'],
+    $missing($rskrImport,$rskrFlags.' curl_init(); FMONITOR_RSKR_HOST FMONITOR_RSKR_IMPORT_TOKEN'),
+    'a remote connection in the same adapter must be monitored');
 $root=dirname(__DIR__,2);
 $files=['.env.example','deploy/production/compose.yaml','deploy/runtime/compose.yaml'];
 foreach(['app','bin'] as $dir) foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$dir)) as $file) {
