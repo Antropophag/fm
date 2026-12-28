@@ -21,9 +21,67 @@ function presentationDigest(string $path): string
     return hash_final($hash);
 }
 
+// Build a second digest for the verified path only. Keep the token sequence and
+// all PHP expressions. Join HTML across PHP gaps with a reserved marker so an
+// attribute split by a PHP expression cannot be mistaken for a new text node.
+function viewSurface(string $source): string
+{
+    if (strpbrk($source, "\0\x01") !== false) return 'raw:' . $source;
+    $tokens = token_get_all($source, TOKEN_PARSE);
+    $keepSpaces = preg_match('/__LINE__|__halt_compiler/i', $source);
+    $code = [];
+    $html = '';
+    foreach ($tokens as $token) {
+        [$type, $bytes] = is_array($token) ? $token : [0, $token];
+        if ($type === T_WHITESPACE && !$keepSpaces) continue;
+        if ($type === T_INLINE_HTML) {
+            $code[] = [$type];
+            $html .= $bytes;
+        } else {
+            $code[] = [$type, $bytes];
+            $html .= "\0";
+        }
+    }
+    // Do not interpret raw text, templates, embedded languages or editable HTML.
+    // Keep dt and h3 intact: otiz.js selects proof rows by their displayed text.
+    if (!preg_match('~<(?:script|style|textarea|template|svg|math|xmp|iframe|noscript|plaintext)\b|contenteditable~i', $source)) {
+        $pattern = <<<'HTML'
+~<!--.*?(?:-->|\z)(*SKIP)(*F)
+|<(?<control>(?i:select|option|datalist|button))\b.*?(?:</\k<control>\s*>|\z)(*SKIP)(*F)
+|(?<open><(?<tag>h[12456]|title|p|th|caption|legend|label|span|strong|small|summary)(?:\x20(?:class|scope|role)="[a-zA-Z0-9_ -]+")*>)
+ [\p{L}][\p{L}\p{M}\p{N} .,!?():;«»…—–-]{0,499}(?<close></\k<tag>>)
+|<(?:[^"'<>]++|"[^"]*"|'[^']*')*>(*SKIP)(*F)~usx
+HTML;
+        $html = preg_replace_callback($pattern, static fn(array $m) => $m['open']."\x01text\x01".$m['close'], $html);
+        if ($html === null) return 'raw:' . $source;
+    }
+    return 'view:' . serialize([$code, $html]);
+}
+
+function scriptSurface(string $source): string
+{
+    // Only whole-line, literal DOM writes. Do not cross block comments, escaped
+    // line breaks or multiline template strings. Preserve receiver and quotes.
+    if (str_contains($source, "\0") || str_contains($source, '/*') || str_contains($source, '\\`')
+        || preg_match('~\\\\\\R~', $source)) return 'raw:' . $source;
+    // Some views use the visible label as a state discriminator (preopening.js).
+    if (preg_match('~\.(?:textContent|innerText)(?:\.trim\(\))?\s*(?:[!=]=|\.includes\()~', $source)) return 'raw:' . $source;
+    foreach (explode("\n", $source) as $line) {
+        if (substr_count($line, '`') % 2 !== 0) return 'raw:' . $source;
+    }
+    $pattern = <<<'JS'
+~^([ \t]*[a-zA-Z_$][a-zA-Z0-9_$]*\.textContent[ \t]*=[ \t]*(["']))[\p{L}][\p{L}\p{M}\p{N} .,!?():;«»…—–-]{0,499}(\2;[ \t]*\r?)$~mu
+JS;
+    $normalized = preg_replace_callback($pattern, static fn(array $m) => $m[1]."\0text\0".$m[3], $source);
+    return $normalized === null ? 'raw:' . $source : 'script:' . $normalized;
+}
+
 // Additional comparison only. Never erase executable differences from the full digest.
 function pairSurface(string $name, string $source): string
 {
+    if (preg_match('~^app/YiiRuntime/Views/[^/]+\.php$~D', $name)) return viewSurface($source);
+    if (preg_match('~^app/YiiRuntime/Assets/(?!field-offline|checklist-sw)[a-z0-9-]+\.js$~D', $name)
+        && $name !== 'app/YiiRuntime/Assets/search-suggestions.js') return scriptSurface($source);
     if ($name === 'app/Otiz/OtizCalculationReportFilter.php') {
         // Only a list of inert, single-quoted completion labels, not arbitrary PHP.
         $pattern = "~return is_string\\(\\\$status\\) && in_array\\(\\\$status, \\['[\\p{L} -]{1,60}'(?:, '[\\p{L} -]{1,60}'){0,15}\\], true\\);~u";
@@ -63,7 +121,8 @@ function runtimeFingerprint(string $root): string
             if ($digest === false) throw new RuntimeException('read');
         }
         $files[$name] = [$mode, $digest];
-        if (in_array($name, ['app/Otiz/OtizCalculationReportFilter.php', 'app/YiiRuntime/Assets/search-suggestions.js'], true)) {
+        if ($name === 'app/Otiz/OtizCalculationReportFilter.php'
+            || preg_match('~^app/YiiRuntime/(?:Views/[^/]+\.php|Assets/[a-z0-9-]+\.js)$~D', $name)) {
             $bytes = file_get_contents($file->getPathname());
             if ($bytes === false) throw new RuntimeException('surface');
             $surface[$name] = [$mode, hash('sha256', pairSurface($name, $bytes))];

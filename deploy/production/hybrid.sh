@@ -317,7 +317,7 @@ hybrid_compatible(){
     COMPATIBILITY_REASON=runtime-changed
     if [[ $previous =~ ^[0-9a-f]{64}(:[0-9a-f]{64}){10}$ && $candidate =~ ^[0-9a-f]{64}(:[0-9a-f]{64}){10}$ &&
           ${previous%%:*} == "${candidate%%:*}" && ${previous##*:} == "${candidate##*:}" &&
-          ( $CHANGES == report-filter || $CHANGES == js || $CHANGES == js+report-filter ) ]]; then
+          $CHANGES =~ ^(views|js|report-filter)(\+(views|js|report-filter))*$ ]]; then
       PAIR_SCOPE=yes
       if [[ ${3:-} == reverse ]] && hybrid_pair_record check "$1" "$2"; then
         COMPATIBILITY=verified-v2
