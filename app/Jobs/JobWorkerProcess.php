@@ -7,7 +7,7 @@ final class JobWorkerProcess
     private bool $stop=false;
     private ?string $lastHeartbeat=null;
     private \Closure $clock;
-    public function __construct(private JobQueue $queue,private MariaDbWorkerHeartbeat $heartbeat,private array $registry,callable $clock,private string $workerId,private int $batch=1,private int $pollMicroseconds=50000,private int $graceSeconds=55)
+    public function __construct(private JobQueue $queue,private MariaDbWorkerHeartbeat $heartbeat,private array $registry,callable $clock,private string $workerId,private int $batch=1,private int $pollMicroseconds=50000,private int $graceSeconds=55, private JobDrain $drain = new JobDrain())
     {
         $this->clock=\Closure::fromCallable($clock);
         if($batch<1||$batch>50||$pollMicroseconds<1000||$graceSeconds<1)throw new \InvalidArgumentException();
@@ -15,7 +15,13 @@ final class JobWorkerProcess
     public function run():array
     {
         pcntl_async_signals(true);$stop=function():void{$this->stop=true;};pcntl_signal(SIGTERM,$stop);pcntl_signal(SIGQUIT,$stop);$completed=0;$this->maintain();
-        while(!$this->stop){$jobs=$this->queue->claim(['workerId'=>$this->workerId,'batch'=>$this->batch]);if($jobs===[]){$this->maintain();usleep($this->pollMicroseconds);continue;}foreach($jobs as$job){$result=$this->execute($job);if($result===null){$this->maintain();return['status'=>'stopped','completed'=>$completed,'exitCode'=>0];}if(($result['status']??null)==='lost_lease'||!$this->settle($job,$result)){try{$this->maintain();}catch(\Throwable){}return['status'=>'lost_lease','completed'=>$completed,'exitCode'=>70];}$completed++;if($this->stop)break;}}
+        while(!$this->stop){
+            if ($this->drain->paused()) {
+                $this->maintain();
+                usleep($this->pollMicroseconds);
+                continue;
+            }
+            $jobs=$this->queue->claim(['workerId'=>$this->workerId,'batch'=>$this->batch]);if($jobs===[]){$this->maintain();usleep($this->pollMicroseconds);continue;}foreach($jobs as$job){$result=$this->execute($job);if($result===null){$this->maintain();return['status'=>'stopped','completed'=>$completed,'exitCode'=>0];}if(($result['status']??null)==='lost_lease'||!$this->settle($job,$result)){try{$this->maintain();}catch(\Throwable){}return['status'=>'lost_lease','completed'=>$completed,'exitCode'=>70];}$completed++;if($this->stop)break;}}
         $this->maintain();return['status'=>'stopped','completed'=>$completed,'exitCode'=>0];
     }
     private function execute(array $job):?array

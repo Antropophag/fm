@@ -11,9 +11,9 @@ recovery_running_writers(){
 
 recovery_stop_writers(){
   local running_name=$1 service inventory final_inventory
-  if [[ ${HYBRID:-false} == true ]]; then hybrid_no_oneoffs || return 1; fi
-  inventory=$(recovery_running_writers) || return 1
   eval "$running_name=()"
+  drain_jobs || return 1
+  inventory=$(recovery_running_writers) || return 1
   for service in jobs-scheduler jobs-worker jobs-mail web green-web php green-php; do
     if grep -qx "$service" <<<"$inventory"; then
       eval "$running_name+=(\"$service\")"
@@ -62,7 +62,11 @@ backup_core(){
   actual_config_hash=$(sha256sum "$config_source" | awk '{print $1}')
   [[ $expected_config_hash =~ ^[0-9a-f]{64}$ && $actual_config_hash == "$expected_config_hash" ]] || fail installation
   if ! recovery_stop_writers running; then
-    note 'Backup failed while quiescing; writers remain stopped or partially stopped.' >&2
+    if (( ${#running[@]} )); then
+      note 'Backup failed while quiescing; writers remain stopped or partially stopped.' >&2
+    else
+      note 'Backup cancelled before stopping writers.' >&2
+    fi
     return 1
   fi
   stage="$destination.stage.$$.$RANDOM"

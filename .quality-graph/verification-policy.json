@@ -457,6 +457,7 @@
         "app/Jobs/JobHandlerClaim.php",
         "app/Jobs/JobHandlerRuntime.php",
         "app/Jobs/JobWorkerProcess.php",
+        "app/Jobs/JobDrain.php",
         "app/Jobs/JobsRuntimeCommand.php",
         "app/Jobs/JobsRuntimeConfiguration.php",
         "app/Jobs/JobsRuntimeRequest.php",

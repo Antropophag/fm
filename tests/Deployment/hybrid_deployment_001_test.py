@@ -15,6 +15,37 @@ def shell(body):
                               check=True, text=True, capture_output=True).stdout.splitlines()
 
 
+# Stream the same pure readers as the deployment, without walking a host filesystem.
+reader, separator, _ = (ROOT / 'deploy/production/compatibility.php').read_text().partition('function runtimeFingerprint(')
+assert separator
+# The host CLI (unlike the runtime image) may load tokenizer via php.ini.
+subprocess.run(['php'], text=True, check=True, input=reader + r'''
+$view = 'app/YiiRuntime/Views/sample.php';
+$js = 'app/YiiRuntime/Assets/sample.js';
+function compareSurface(string $name, string $input, bool $expected): void {
+    $changed = str_replace('Старое', 'Новое', $input);
+    if ($changed === $input || (pairSurface($name, $input) === pairSurface($name, $changed)) !== $expected) {
+        throw new RuntimeException($input);
+    }
+}
+foreach (['<th scope="col">Старое</th>', '<p class="hint" role="status">Старое</p>',
+          '<span>Старое</span>', '<legend>Старое</legend>'] as $copy) compareSurface($view, $copy, true);
+foreach (['<option>Старое</option>', '<input value="<p>Старое</p>">', '<a href="Старое">link</a>',
+          '<p data-key="x">Старое</p>', '<p><?= "Старое" ?></p>', '<!-- <p>Старое</p> -->',
+          '<input value="<?= $v ?><p>Старое</p>">', '<script>"<span>Старое</span>"</script>',
+          '<textarea><span>Старое</span></textarea>', '<p class="Старое">hint</p>',
+          '<select><option><span>Старое</span></option></select>', '<button><span>Старое</span></button>',
+          '<dt>Старое</dt>', '<h3 class="proof">Старое</h3>'] as $wire) compareSurface($view, $wire, false);
+if (viewSurface('<?php echo $x;') !== viewSurface('<?php echo   $x;') ||
+    viewSurface('<?php echo $x;') === viewSurface('<?php echo $y;')) throw new RuntimeException('PHP tokens');
+compareSurface($js, '  notice.textContent = "Старое";', true);
+foreach (['node.value = "Старое";', 'fetch("Старое");', 'node.innerHTML = "Старое";',
+          'node.textContent = `Старое`;', 'node.textContent = "Старое" + value;',
+          "node.textContent = 'Старое';\nif (node.textContent === 'retry') retry();",
+          "const html = `\nnode.textContent = 'Старое';\n`;", "/*\nnode.textContent = 'Старое';\n*/"] as $wire) compareSurface($js, $wire, false);
+compareSurface('app/YiiRuntime/Assets/field-offline-store.js', 'node.textContent = "Старое";', false);
+''')
+
 fixture = '''
 source deploy/production/recovery.sh
 FMONITOR_DEPLOY_STATE_DIR=$1; FMONITOR_BACKUP_ROOT=$1; ENV_FILE=$1/config
@@ -38,8 +69,44 @@ echo state=installed > "$1/installed"; installed_image(){ echo verified; }; resu
 ''') == ['verified']
 assert shell(fixture + '''
 dc(){ if [[ $1 == ps ]]; then if [[ ! -e $1.flag ]]; then printf '%s\\n' web php jobs-worker jobs-scheduler jobs-mail; fi; else echo "$2" >> trace; [[ $2 != php ]] || touch ps.flag; fi; }
+drain_jobs(){ :; }
 cd "$1"; recovery_stop_writers running; printf '%s\\n' "${running[@]}"
 ''') == ['jobs-scheduler','jobs-worker','jobs-mail','web','php']
+
+drain = r'''
+source deploy/production/hybrid.sh
+source deploy/production/recovery.sh
+cd "$1"
+hybrid_no_oneoffs(){ :; }
+note(){ :; }
+drain_inventory(){ printf '%s\n' scheduler worker mail; }
+drain_control(){
+    echo "$1 $2" >> trace
+    if [[ $2 == cancel ]]; then return 0; fi
+    if [[ $1 == worker && ! -f settled ]]; then echo waiting; else echo idle; fi
+}
+dc(){ echo "unexpected $*"; return 1; }
+'''
+assert shell(drain + '''
+sleep(){ touch settled; }
+drain_jobs
+cat trace
+''') == ['scheduler poll','worker poll','mail poll'] * 2
+assert shell(drain + '''
+sleep(){ SECONDS=$((SECONDS+301)); }
+if recovery_stop_writers running; then exit 1; fi
+grep cancel trace
+''') == ['scheduler cancel','worker cancel','mail cancel']
+assert shell(drain + '''
+drain_control(){ if [[ $2 == cancel ]]; then echo "$1" >> trace; else echo unknown; fi; }
+if hybrid_stop_jobs; then exit 1; fi
+cat trace
+''') == ['scheduler','worker','mail']
+assert shell(drain + '''
+hybrid_no_oneoffs(){ return 1; }
+if hybrid_stop_jobs; then exit 1; fi
+test ! -e trace
+''') == []
 
 public = fixture + '''
 source deploy/production/public-route.sh
@@ -124,7 +191,7 @@ hybrid_schema(){ printf '%064d' 1; }
 hybrid_fingerprint(){
   local n=1 surface=0
   if [[ $1 == "$new" ]]; then n=2; surface=$drift; fi
-  printf '%064d:%064d:%064d:%064d:%064d:%064d:%064d:%064d:%064d:%064d:%064d' 0 "$n" 0 0 "$n" 0 0 0 0 "$n" "$surface"
+  printf '%064d:%064d:%064d:%064d:%064d:%064d:%064d:%064d:%064d:%064d:%064d' 0 "$n" 0 "$n" "$n" 0 0 0 0 "$n" "$surface"
 }
 python3(){ echo "verified-v2 $3 $4 $proof"; }
 proof=$FMONITOR_DATABASE_IMAGE_ID; drift=1
