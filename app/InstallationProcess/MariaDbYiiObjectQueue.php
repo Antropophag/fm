@@ -55,32 +55,41 @@ final readonly class MariaDbYiiObjectQueue
     public function read(int$actor, string$q, string$status, int$page, int$size = 50, string $chart = '', string $bucket = '', ?string $cutoff = null): array
     {
         $allowed = ['','needs_assignment_order','ready_to_open','installation','document_closeout','completed','needs_assignment_change'];
-        if (mb_strlen($q) > 120 || $page < 1 || !in_array($status, $allowed, true)) {
+        if (mb_strlen($q) > 120 || $page < 1 || $size < 1 || !in_array($status, $allowed, true)) {
             throw new \RuntimeException('Invalid queue filter.');
         }
         if (!MariaDbYiiSchemaFingerprint::queueFamiliesReady($this->db, $this->prefix)) {
             throw new \RuntimeException('Queue schema unavailable.');
         }
         [$from, $params, $pageJoins] = $this->query($q, $status, $chart, $bucket, $cutoff);
-        $total = (int)$this->db->createCommand('SELECT COUNT(*)' . $from, $params)->queryScalar();
-        $pages = max(1, (int)ceil($total / $size));
-        if ($page > $pages) {
+        $filtered = $status !== '' || $chart !== '';
+        if ($page - 1 > intdiv(PHP_INT_MAX, $size)) {
             throw new \RuntimeException('Page unavailable.');
         }
         $offset = ($page - 1) * $size;
         $effective=static fn(string$field,string$column):string=>MariaDbEffectiveObjectDetails::sqlValue($field,'l.'.$column);$columns = "c.id case_id,c.legacy_installation_object_id,c.process_state,c.actual_start_date,c.opened_at,c.opened_by_user_id,".$effective('address','ordadr_address')." ordadr_address,".$effective('entrance','entrance')." entrance,".$effective('regnumber','regnumber')." regnumber,".$effective('zavnumber','zavnumber')." zavnumber,CASE WHEN JSON_TYPE(JSON_EXTRACT(e.values_json,'$.comment'))='STRING' THEN JSON_UNQUOTE(JSON_EXTRACT(e.values_json,'$.comment')) ELSE NULL END comment,l.workdatestart,l.workdateendadjusted,l.plan_finish_date,o.status order_status,a.application_id,s.assignment_order_id selection_order_id,v.revision_id original_revision_id";
         $order = ' ORDER BY l.workdatestart IS NULL,LEFT(l.workdatestart,10),c.legacy_installation_object_id';
         $limit = " LIMIT {$size} OFFSET {$offset}";
-        if ($pageJoins !== '') {
-            // Enrich only the selected cases. A derived table does not guarantee outer row order.
-            $pageIds = "SELECT c.id{$from}{$order}{$limit}";
-            $from = " FROM ({$pageIds}) page_ids"
-                . " JOIN `{$this->prefix}fm2_installation_cases` c ON c.id=page_ids.id"
-                . " JOIN `{$this->legacyPrefix}fm_maintable` l ON l.id=c.legacy_installation_object_id"
-                . $pageJoins;
-            $limit = '';
+        // Count filtered cases before LIMIT, without ranking the same checklist history twice.
+        $countColumn = '';
+        if ($filtered) {
+            $countColumn = ', COUNT(*) OVER () AS filtered_total';
+            $columns .= ', page_ids.filtered_total';
+        } else {
+            $total = (int)$this->db->createCommand('SELECT COUNT(*)' . $from, $params)->queryScalar();
+            if ($page > 1 && $offset >= $total) throw new \RuntimeException('Page unavailable.');
         }
-        $rows = $this->db->createCommand("SELECT {$columns}{$from}{$order}{$limit}", $params)->queryAll();
+        $pageIds = "SELECT c.id{$countColumn}{$from}{$order}{$limit}";
+        $from = " FROM ({$pageIds}) page_ids"
+            . " JOIN `{$this->prefix}fm2_installation_cases` c ON c.id=page_ids.id"
+            . " JOIN `{$this->legacyPrefix}fm_maintable` l ON l.id=c.legacy_installation_object_id"
+            . $pageJoins;
+        $rows = $this->db->createCommand("SELECT {$columns}{$from}{$order}", $params)->queryAll();
+        if ($filtered) {
+            if ($page > 1 && $rows === []) throw new \RuntimeException('Page unavailable.');
+            $total = (int)($rows[0]['filtered_total'] ?? 0);
+        }
+        $pages = max(1, (int)ceil($total / $size));
         $objects = [];
         foreach ($rows as $row) {
             $objects[] = $this->map($row, $page, $pages, $total);
@@ -159,10 +168,8 @@ final readonly class MariaDbYiiObjectQueue
             . " LEFT JOIN `{$p}fm2_assignment_order_original_revisions` v ON v.root_original_id=r.root_original_id"
             . " AND v.revision_id=r.current_revision_id";
         // Status and chart predicates can depend on the latest order or deadline before pagination.
-        $pageJoins = '';
-        if ($status === '' && $chart === '') {
-            $pageJoins = $edits . $orders;
-        } else {
+        $pageJoins = $edits . $orders;
+        if ($status !== '' || $chart !== '') {
             $baseFrom .= $edits . $orders
                 . " LEFT JOIN `{$p}fm2_deadline_certificate_roots` dr ON dr.installation_case_id=c.id"
                 . " LEFT JOIN `{$p}fm2_deadline_certificate_revisions` dc ON dc.id=dr.current_revision_id"
@@ -170,7 +177,7 @@ final readonly class MariaDbYiiObjectQueue
         }
         if ($q !== '') {
             $value=static fn(string$field,string$column):string=>MariaDbEffectiveObjectDetails::sqlValue($field,'l.'.$column);
-            $searchFrom = $baseFrom . ($pageJoins !== '' ? $edits : '');
+            $searchFrom = $baseFrom . ($status === '' && $chart === '' ? $edits : '');
             $rows=$this->db->createCommand("SELECT c.legacy_installation_object_id object_id,".$value('address','ordadr_address')." address,".$value('entrance','entrance')." entrance,".$value('regnumber','regnumber')." regnumber,".$value('zavnumber','zavnumber')." zavnumber{$searchFrom} WHERE {$where} ORDER BY c.legacy_installation_object_id",$params)->queryAll();
             $ids=\FMonitor2\AddressRegister\Search::ids(array_map(static fn(array$r):array=>['id'=>(int)$r['object_id'],'address'=>(string)$r['address'],'entrance'=>(string)$r['entrance'],'extra'=>[(string)$r['object_id'],(string)$r['regnumber'],(string)$r['zavnumber']]],$rows),$q);
             $where.=' AND c.legacy_installation_object_id IN('.($ids===[]?'0':implode(',',array_map('intval',$ids))).')';
