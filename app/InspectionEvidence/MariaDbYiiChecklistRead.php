@@ -6,6 +6,38 @@ use FMonitor2\InstallationProcess\MariaDbYiiInspectionPlanning as Planning;
 
 trait MariaDbYiiChecklistRead
 {
+    /** Search metadata only. This is not a grant to open or prefetch a checklist. */
+    public function offlineRegistry(int $actorId): array
+    {
+        $items = [];
+        $total = null;
+        for ($page = 1; ; ++$page) {
+            $rows = $this->queue($actorId, $page, 50, 'all', '', true);
+            $pagination = $rows[0]['_pagination'] ?? ['pages' => 1, 'total' => 0];
+            $total ??= $pagination['total'];
+            if ($total !== $pagination['total']) throw new \RuntimeException('Queue changed');
+            foreach ($rows as $row) {
+                $id = (int)$row['id'];
+                $items[$id] = [
+                    'objectId' => $id,
+                    'mine' => $row['assignedToMe'] || $row['personalAdded'],
+                    'address' => (string)$row['address'],
+                    'entrance' => (string)$row['entrance'],
+                    'registrationNumber' => (string)$row['registrationNumber'],
+                    'factoryNumber' => (string)$row['factoryNumber'],
+                    'completed' => $row['completed'],
+                    'engineer' => $row['controlEngineer']['fullName'] ?? null,
+                    'activity' => $row['lastChecklistActivityAt'],
+                    'fullShipmentDate' => $row['fullShipmentDate'],
+                    'firstShipmentDate' => $row['firstShipmentDate'],
+                ];
+            }
+            if ($page >= $pagination['pages']) break;
+        }
+        if (count($items) !== $total) throw new \RuntimeException('Incomplete queue');
+        return ['userId' => $actorId, 'total' => $total, 'rows' => array_values($items)];
+    }
+
         public function offlineManifest(int $actorId,int $page=1,int $size=50):array
         {
             if($page<1||$size<1||$size>50)throw new \OutOfBoundsException();
@@ -124,8 +156,20 @@ trait MariaDbYiiChecklistRead
     $rows=$this->all($sql.' LIMIT '.(int)$size.' OFFSET '.(int)$offset,array_merge([$today],$params));
     $byCase = $this->queueInspectionPlans($plans, $today, array_column($rows, 'case_id'));
     $documents=$this->effectiveTechnicalDocuments(array_column($rows,'order_number'));
+    $assignments = $this->currentEngineerAssignments(array_map('intval', array_column($rows, 'object_id')));
+    $completedWithoutAssignment = [];
+    foreach ($rows as $row) {
+        if ($row['has_pto_act'] && $row['has_declaration'] && $assignments[(int)$row['object_id']]['engineer'] === null) {
+            $completedWithoutAssignment[] = (int)$row['case_id'];
+        }
+    }
+    $completedEngineers = $this->engineersByCase($completedWithoutAssignment);
     foreach($rows as&$r)
-        {if((int)$r['inspection_count']>1)throw new \RuntimeException('Multiple current inspection plans.');$completed=(bool)$r['has_pto_act']&&(bool)$r['has_declaration'];$assignment=$this->currentEngineerAssignment((int)$r['object_id']);if($assignment['status']==='unavailable')throw new \RuntimeException();$engineer=$assignment['status']==='found'?$assignment['engineer']:null;if($completed&&$engineer===null)$engineer=$this->engineer((int)$r['case_id']);$r['ready']=in_array($r['process_state'],['needs_assignment_order','assignment_order_prepared'],true);$r['controlEngineer']=$engineer;$r['id']=(int)$r['object_id'];
+        {
+    if ((int)$r['inspection_count'] > 1) throw new \RuntimeException('Multiple current inspection plans.');
+    $completed = (bool)$r['has_pto_act'] && (bool)$r['has_declaration'];
+    $engineer = $assignments[(int)$r['object_id']]['engineer'] ?? $completedEngineers[(int)$r['case_id']] ?? null;
+    $r['ready']=in_array($r['process_state'],['needs_assignment_order','assignment_order_prepared'],true);$r['controlEngineer']=$engineer;$r['id']=(int)$r['object_id'];
     $r['registrationNumber']=$r['registration_number'];
     $r['factoryNumber']=$r['order_number'];
     $r['canReadObject'] = in_array('objects.read', $permissions, true);
@@ -238,12 +282,19 @@ trait MariaDbYiiChecklistRead
         private function roleAccess(int$id):bool{return$this->one("SELECT 1 FROM {$this->t('fm2_pilot_users')} u JOIN {$this->t('fm2_pilot_user_roles')} ur ON ur.user_id=u.user_id JOIN {$this->t('fm2_pilot_roles')} r ON r.role_id=ur.role_id WHERE u.user_id=? AND u.status=1 AND u.activation_state='active' AND r.status=1 AND r.code IN('construction_control_engineer','manager') LIMIT 1",[$id])!==null;
     }
 
-        private function engineer(int$case):?array{$r=$this->one("SELECT COALESCE(aa.control_engineer_user_id,CAST(JSON_UNQUOTE(JSON_EXTRACT(e.payload_json,'$.engineer.userId')) AS UNSIGNED),NULLIF(m.responsstroicontrol,0)) id,COALESCE(JSON_UNQUOTE(JSON_EXTRACT(aa.selected_snapshot_json,'$.selectedEngineer.fullName')),JSON_UNQUOTE(JSON_EXTRACT(e.payload_json,'$.engineer.fullName')),pu.full_name) name FROM {$this->t('fm2_installation_cases')} c JOIN {$this->tLegacy('fm_maintable')} m ON m.id=c.legacy_installation_object_id LEFT JOIN {$this->t('fm2_assignment_order_applications')} aa ON aa.application_id=(SELECT latest.application_id FROM {$this->t('fm2_assignment_order_applications')} latest WHERE latest.installation_case_id=c.id ORDER BY latest.application_sequence DESC LIMIT 1) LEFT JOIN {$this->t('fm2_process_events')} e ON e.id=(SELECT MAX(latest.id) FROM {$this->t('fm2_process_events')} latest WHERE latest.installation_case_id=c.id AND latest.event_type='control_engineer_changed') LEFT JOIN {$this->t('fm2_pilot_users')} pu ON pu.user_id=COALESCE(aa.control_engineer_user_id,CAST(JSON_UNQUOTE(JSON_EXTRACT(e.payload_json,'$.engineer.userId')) AS UNSIGNED),NULLIF(m.responsstroicontrol,0)) WHERE c.id=?",[$case]);
-    if(!$r||!(int)$r['id'])return null;
-    return['userId'=>(int)$r['id'],'fullName'=>(string)$r['name']];
+    private function engineersByCase(array $caseIds): array
+    {
+        if (!$caseIds) return [];
+        $marks = implode(',', array_fill(0, count($caseIds), '?'));
+        $rows = $this->all("SELECT c.id case_id,COALESCE(aa.control_engineer_user_id,CAST(JSON_UNQUOTE(JSON_EXTRACT(e.payload_json,'$.engineer.userId')) AS UNSIGNED),NULLIF(m.responsstroicontrol,0)) id,COALESCE(JSON_UNQUOTE(JSON_EXTRACT(aa.selected_snapshot_json,'$.selectedEngineer.fullName')),JSON_UNQUOTE(JSON_EXTRACT(e.payload_json,'$.engineer.fullName')),pu.full_name) name FROM {$this->t('fm2_installation_cases')} c JOIN {$this->tLegacy('fm_maintable')} m ON m.id=c.legacy_installation_object_id LEFT JOIN {$this->t('fm2_assignment_order_applications')} aa ON aa.application_id=(SELECT latest.application_id FROM {$this->t('fm2_assignment_order_applications')} latest WHERE latest.installation_case_id=c.id ORDER BY latest.application_sequence DESC LIMIT 1) LEFT JOIN {$this->t('fm2_process_events')} e ON e.id=(SELECT MAX(latest.id) FROM {$this->t('fm2_process_events')} latest WHERE latest.installation_case_id=c.id AND latest.event_type='control_engineer_changed') LEFT JOIN {$this->t('fm2_pilot_users')} pu ON pu.user_id=COALESCE(aa.control_engineer_user_id,CAST(JSON_UNQUOTE(JSON_EXTRACT(e.payload_json,'$.engineer.userId')) AS UNSIGNED),NULLIF(m.responsstroicontrol,0)) WHERE c.id IN ($marks)", $caseIds);
+        $engineers = [];
+        foreach ($rows as $row) {
+            if ((int)$row['id']) $engineers[(int)$row['case_id']] = ['userId'=>(int)$row['id'], 'fullName'=>(string)$row['name']];
+        }
+        return $engineers;
     }
 
-        private function selectedEngineer(int$case):?array{$r=$this->one("SELECT control_engineer_user_id id,control_engineer_fio_snapshot name FROM {$this->t('fm2_assignment_order_selections')} WHERE installation_case_id=? ORDER BY selection_revision DESC LIMIT 1",[$case]);if(!$r||!(int)$r['id'])return$this->engineer($case);return['userId'=>(int)$r['id'],'fullName'=>(string)$r['name']];}
+        private function selectedEngineer(int$case):?array{$r=$this->one("SELECT control_engineer_user_id id,control_engineer_fio_snapshot name FROM {$this->t('fm2_assignment_order_selections')} WHERE installation_case_id=? ORDER BY selection_revision DESC LIMIT 1",[$case]);if(!$r||!(int)$r['id'])return $this->engineersByCase([$case])[$case] ?? null;return['userId'=>(int)$r['id'],'fullName'=>(string)$r['name']];}
 
         private function authoritativeCard(int$actorId,int$objectId):?array{if(!$this->yii instanceof \yii\db\Connection)return null;return \FMonitor2\YiiRuntime\InstallationProcessFactory::card($this->yii,$this->prefix,$this->legacyPrefix)->read($actorId,$objectId);}
 

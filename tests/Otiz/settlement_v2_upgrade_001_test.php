@@ -15,6 +15,15 @@ assertSameValue($legacy,$db->query("SELECT * FROM `$table` WHERE id=91")->fetch_
 $compact=static fn()=>json_decode($db->query("SELECT register_json FROM `$table` WHERE id=92")->fetch_column(),true,flags:JSON_THROW_ON_ERROR);
 assertSameValue(['ids'=>[4512,4513],'n'=>2,'totalCents'=>9007199254740993,'blockingReason'=>null],$compact(),'bounded backfill with exact integer cents');
 assertSameValue(hash('sha256',$doc),$db->query("SELECT SHA2(projection_json,256) FROM `$table` WHERE id=92")->fetch_column(),'large document unchanged');
+$recipients = static fn(int $id) => $db->query("SELECT recipients_json FROM `$table` WHERE id=$id")->fetch_column();
+assertSameValue(null, $recipients(92), 'draft backfill does not duplicate recipients');
+$db->begin_transaction();
+$db->query("UPDATE `$table` SET status='accepted' WHERE id=92");
+assertSameValue([['objectId'=>4512,'reservedCents'=>7]], json_decode($recipients(92),true), 'acceptance derives recipients even without a projection change');
+$db->query("UPDATE `$table` SET status='cancelled' WHERE id=92");
+assertSameValue(null, $recipients(92), 'cancelled calculation retains recipients only in original projection');
+$db->rollback();
+assertSameValue(null, $recipients(92), 'rollback restores draft cache');
 $db->begin_transaction();
 $db->query("UPDATE `$table` SET projection_json=JSON_SET(projection_json,'$.totalCents',123),register_json='forged' WHERE id=92");
 assertSameValue(123,$compact()['totalCents'],'same transaction sees regenerated value');
@@ -23,5 +32,29 @@ assertSameValue(9007199254740993,$compact()['totalCents'],'projection rolls back
 $db->query("UPDATE `$table` SET projection_json='invalid' WHERE id=92");
 assertSameValue(null,$compact(),'invalid document never retains a prior approval');
 assertSameValue(false,FMonitor2\InstallationProcess\OtizDisplayProjectionSchemaMigration::apply($db,$p)['applied'],'repeat backfill is a no-op');
+// Simulate the original v48 trigger pair on an already populated current installation.
+$migration = FMonitor2\InstallationProcess\OtizDisplayProjectionSchemaMigration::class;
+foreach (['UPDATE','INSERT'] as $event) {
+    $trigger = $p.'otiz_display_'.$event;
+    $body = $db->query("SELECT ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='$trigger'")->fetch_column();
+    $legacyBody = str_replace("NEW.status = 'accepted' AND ", '', $body);
+    assertSameValue(true, $legacyBody !== $body, 'fixture recreates the earlier recipient expression');
+    $db->query("CREATE OR REPLACE TRIGGER `$trigger` BEFORE $event ON `$table` FOR EACH ROW $legacyBody");
+}
+$insertDraft = static function(int $id) use ($db, $table): void {
+    $db->execute_query("INSERT INTO `$table`(id,revision,status,report_date,actor_user_id,input_json,projection_json,created_at,updated_at) VALUES(?,1,'draft','2026-09-01',1,'{}',?,'a','b')", [$id,'{"recipients":[{"reservedCents":7}]}']);
+};
+$insertDraft(93);
+$oldCache = $recipients(93);
+assertSameValue(true, is_string($oldCache), 'original trigger stored the draft copy');
+assertSameValue(true, $migration::apply($db,$p)['applied'], 'known trigger bodies upgraded');
+assertSameValue($oldCache, $recipients(93), 'no rewrite of existing calculations');
+$insertDraft(94);
+assertSameValue(null, $recipients(94), 'new draft has no redundant copy');
+$db->query("UPDATE `$table` SET status='accepted' WHERE id=94");
+assertSameValue($oldCache, $recipients(94), 'accepted copy is byte compatible');
+assertSameValue(false, $migration::apply($db,$p)['applied'], 'repeated upgrade is a no-op');
+$db->query("CREATE OR REPLACE TRIGGER `{$p}otiz_display_INSERT` BEFORE INSERT ON `$table` FOR EACH ROW SET NEW.register_json='null'");
+assertSameValue('SCHEMA_MIGRATION_CONFLICT', $migration::apply($db,$p)['reason']??null, 'unrecognized trigger is not replaced');
 foreach(['NULL',"'   '"]as$reason){try{$db->query("INSERT INTO {$p}fm2_otiz_admission_events(object_id,source_revision,decision,reason_code,observed_at)VALUES(9991,'constraint-test','blocked',{$reason},'2026-09-01T03:00:00Z')");throw new TestFailure('invalid blocked reason accepted');}catch(mysqli_sql_exception $error){assertSameValue(true,str_contains($error->getMessage(),'CONSTRAINT'),'blocked reason DB denial');}}$db->query("INSERT INTO {$p}fm2_otiz_admission_events(object_id,source_revision,decision,reason_code,observed_at)VALUES(9992,'constraint-allow','allow',NULL,'2026-09-01T03:01:00Z')");assertSameValue(1,(int)$db->query("SELECT COUNT(*) FROM {$p}fm2_otiz_admission_events WHERE object_id=9992")->fetch_column(),'allow permits NULL reason');
 }finally{if($db instanceof mysqli)$db->close();$a->query("DROP DATABASE IF EXISTS `{$n}`");$a->close();}

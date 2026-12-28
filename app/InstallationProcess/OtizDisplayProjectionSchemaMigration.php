@@ -9,15 +9,19 @@ namespace FMonitor2\InstallationProcess;
 final class OtizDisplayProjectionSchemaMigration
 {
     private const COLUMNS = ['register_json','release_json','recipients_json'];
-    private const DERIVE = <<<'SQL'
+    private const COMMON = <<<'SQL'
 SET NEW.register_json = IF(JSON_VALID(NEW.projection_json), JSON_OBJECT(
     'ids', JSON_EXTRACT(NEW.projection_json,'$.objects[*].objectId'),
     'n', JSON_LENGTH(NEW.projection_json,'$.objects'),
     'totalCents', JSON_EXTRACT(NEW.projection_json,'$.totalCents'),
     'blockingReason', JSON_EXTRACT(NEW.projection_json,'$.blockingReason')), 'null'),
     NEW.release_json = IF(JSON_VALID(NEW.input_json), JSON_EXTRACT(NEW.input_json,'$.reserveRelease'), NULL),
-    NEW.recipients_json = IF(NEW.register_json <> 'null', JSON_EXTRACT(NEW.projection_json,'$.recipients'), NULL)
 SQL;
+    // Only accepted calculations feed the reserve display and portfolio. The source
+    // projection and the exact operation receipt are independent of this cache.
+    private const RECIPIENTS = "NEW.register_json <> 'null', JSON_EXTRACT(NEW.projection_json,'$.recipients'), NULL)";
+    private const ORIGINAL = self::COMMON."\n    NEW.recipients_json = IF(".self::RECIPIENTS;
+    private const DERIVE = self::COMMON."\n    NEW.recipients_json = IF(NEW.status = 'accepted' AND ".self::RECIPIENTS;
 
     public static function apply(\mysqli $db, string $prefix=''): array
     {
@@ -30,19 +34,29 @@ SQL;
         } elseif ($columns !== self::COLUMNS) {
             return ['reason'=>'SCHEMA_MIGRATION_CONFLICT'];
         }
+        $pending = [];
         foreach (['UPDATE','INSERT'] as $event) {
             $name = $prefix.'otiz_display_'.$event;
             $valid = self::trigger($db, $table, $name, $event);
-            if ($valid === false) return ['reason'=>'SCHEMA_MIGRATION_CONFLICT'];
+            if ($valid === true) continue;
+            if ($valid === false && !self::trigger($db, $table, $name, $event, self::ORIGINAL)) {
+                return ['reason'=>'SCHEMA_MIGRATION_CONFLICT'];
+            }
             if ($valid === null) {
                 // A missing UPDATE trigger on populated projections is drift, not an
                 // interrupted initial install. Do not silently bless stale bytes.
                 if ($event==='UPDATE' && $db->query("SELECT 1 FROM `$table` WHERE register_json IS NOT NULL LIMIT 1")->num_rows) {
                     return ['reason'=>'SCHEMA_MIGRATION_CONFLICT'];
                 }
-                $db->query("CREATE TRIGGER `$name` BEFORE $event ON `$table` FOR EACH ROW ".self::DERIVE);
-                $changed = true;
             }
+            $pending[$event] = $valid === null ? 'CREATE' : 'CREATE OR REPLACE';
+        }
+        // Validate both definitions first. Upgrade UPDATE before INSERT so that
+        // approval always materializes recipients, even after an interrupted run.
+        foreach ($pending as $event => $ddl) {
+            $name = $prefix.'otiz_display_'.$event;
+            $db->query("$ddl TRIGGER `$name` BEFORE $event ON `$table` FOR EACH ROW ".self::DERIVE);
+            $changed = true;
         }
         // SQL NULL means not derived yet. Invalid historical JSON becomes JSON null.
         // Re-running after interruption resumes by primary key, never changing source fields.
@@ -101,12 +115,12 @@ SQL;
         return $columns;
     }
 
-    private static function trigger(\mysqli $db, string $table, string $name, string $event): ?bool
+    private static function trigger(\mysqli $db, string $table, string $name, string $event, string $body = self::DERIVE): ?bool
     {
         $row = $db->query("SELECT EVENT_OBJECT_TABLE,EVENT_MANIPULATION,ACTION_TIMING,ACTION_STATEMENT
             FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='$name'")->fetch_assoc();
         if (!$row) return null;
         return $row['EVENT_OBJECT_TABLE']===$table && $row['EVENT_MANIPULATION']===$event
-            && $row['ACTION_TIMING']==='BEFORE' && $row['ACTION_STATEMENT']===self::DERIVE;
+            && $row['ACTION_TIMING']==='BEFORE' && $row['ACTION_STATEMENT']===$body;
     }
 }
