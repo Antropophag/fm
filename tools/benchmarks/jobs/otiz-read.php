@@ -42,14 +42,25 @@ try {
             'kind'=>'progress', 'recognitionDate'=>'2026-12-20', 'grossCents'=>3000000]],
         'recipients'=>$recipients,
     ]]];
+    // Global counters are comparable only on an otherwise idle, isolated test server.
+    $lsn = static fn() => (int)$h->db->query("SHOW GLOBAL STATUS LIKE 'Innodb_lsn_current'")->fetch_column(1);
+    $initialLsn = $lsn();
+    $writeMs = [];
     for ($i=1; $i<=25; ++$i) {
         $op = sprintf('90000000-0000-4000-8000-%012d', $i);
+        $start = hrtime(true);
         $created = $owner->createDraft(96, $input, $op);
+        $writeMs[] = (hrtime(true)-$start)/1e6;
         $id = $created['calculationId'];
         $hash = $created['contentHash'];
         unset($created);
     }
-    unset($recipients, $input);
+    sort($writeMs);
+    echo json_encode(['createDraftMs'=>['median'=>$writeMs[12], 'p95'=>$writeMs[23], 'total'=>array_sum($writeMs)],
+        'redoLsnDelta'=>$lsn()-$initialLsn], JSON_THROW_ON_ERROR).PHP_EOL;
+    $before = $owner->read($id);
+    assertSameValue($before, $owner->createDraft(96, $input, $op), 'replay preserves the complete result');
+    unset($recipients, $input, $before);
     foreach (['calculation_revisions'=>['input_json','projection_json','register_json','release_json','recipients_json'], 'v2_operations'=>['result_json']] as $table=>$fields) {
         $sums = implode(',', array_map(static fn($field)=>"COALESCE(SUM(OCTET_LENGTH($field)),0) AS $field", $fields));
         $sizes = $h->db->query("SELECT COUNT(*) AS n,$sums FROM {$p}fm2_otiz_$table")->fetch_assoc();
