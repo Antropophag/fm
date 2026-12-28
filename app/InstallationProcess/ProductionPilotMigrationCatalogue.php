@@ -58,8 +58,6 @@ final class ProductionPilotMigrationCatalogue
             48=>OtizDisplayProjectionSchemaMigration::class,
             49=>OsTicketSchemaMigration::class,
             50=>ControlListEventsSchemaMigration::class,
-            51=>RskrHistorySchemaMigration::class,
-            52=>RskrBindingSchemaMigration::class,
         ];
     }
 }

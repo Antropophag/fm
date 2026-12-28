@@ -18,9 +18,6 @@ body:has(.fm2-address-register) { overflow: hidden; }
 .fm2-register-table { inline-size: max-content; min-inline-size: 100%; table-layout: fixed; }
 .fm2-register-table .shlz-table__cell { box-sizing: border-box; inline-size: clamp(7rem,9vw,11rem); min-inline-size: clamp(7rem,9vw,11rem); max-inline-size: clamp(7rem,9vw,11rem); padding: 12px 16px; vertical-align: middle; overflow-wrap: anywhere; white-space: normal; }
 .fm2-register-table [data-column="registrationNumber"] { inline-size: clamp(9rem,9vw,11rem); min-inline-size: clamp(9rem,9vw,11rem); max-inline-size: clamp(9rem,9vw,11rem); overflow-wrap: anywhere; word-break: normal; white-space: normal; }
-.fm2-register-table .shlz-table__cell.fm2-rskr-column { inline-size: 19rem; min-inline-size: 19rem; max-inline-size: 19rem; }
-.fm2-rskr-column .fm2-rskr-facts dl { grid-template-columns: 1fr; gap: .125rem; }
-.fm2-rskr-column .fm2-rskr-facts dt:not(:first-child) { margin-block-start: .5rem; }
 .fm2-register-table [data-column="completionProgress"] { padding-inline: 8px; text-align: center; white-space: nowrap; }
 .fm2-register-table [data-column="entrance"],.fm2-register-table [data-column="completionProgress"],.fm2-register-table [data-column="floors"],.fm2-register-table [data-column="weight"],.fm2-register-table [data-column="speed"],.fm2-register-table [data-column="paired"] { inline-size: clamp(6rem,7vw,8rem); min-inline-size: clamp(6rem,7vw,8rem); max-inline-size: clamp(6rem,7vw,8rem); }
 .fm2-register-table [data-column$="Date"] { inline-size: clamp(8rem,9vw,10rem); min-inline-size: clamp(8rem,9vw,10rem); max-inline-size: clamp(8rem,9vw,10rem); }
