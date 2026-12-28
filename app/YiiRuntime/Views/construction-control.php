@@ -4,14 +4,20 @@ $visitDate = static function (DateTimeImmutable $date) use ($today, $months): st
     $year = $date->format('Y');
     return $date->format('j').' '.$months[(int)$date->format('n')].($year === substr($today, 0, 4) ? '' : ' '.$year);
 };
-ViewSupport::begin($this,'Стройконтроль',$identity,'construction-control','wide');?>
-<section class="fm2-control-queue" data-control-queue data-user-id="<?=(int)$identity->getId()?>">
+$offline = $offline ?? false;
+if (!$offline) ViewSupport::begin($this,'Стройконтроль',$identity,'construction-control','wide');?>
+<section class="fm2-control-queue<?= $offline ? ' fm2-offline-page' : '' ?>" <?php if ($offline): ?>data-offline-shell<?php else: ?>data-control-queue data-user-id="<?=(int)$identity->getId()?>"<?php endif ?>>
 <header class="fm2-control-header">
 <div><h1>Стройконтроль</h1><p class="fm2-control-description">Ответственные инженеры, планы выездов и состояние чек-листов.</p></div>
+<?php if ($offline): ?>
+<p class="fm2-offline-state" data-offline-state role="status" aria-live="polite">Загружаем сохранённые объекты…</p>
+<?php else: ?>
 <div class="fm2-control-header__status"><span data-offline-count>Подготовка оффлайн…</span><span class="fm2-offline-summary fm2-local-sync" data-offline-summary data-state="preparing" role="status" aria-live="polite" aria-label="Подготовка объектов для работы без сети" title="Подготовка объектов для работы без сети"><span class="fm2-visually-hidden">Подготовка объектов для работы без сети</span></span></div>
+<?php endif ?>
 </header>
+<?php if ($offline): ?><a class="shlz-button shlz-button--primary fm2-offline-login" href="/pilot/login?reauth=1" data-offline-login hidden>Войти снова</a><?php endif ?>
 <form class="fm2-control-tools fm2-control-toolbar" method="get" action="/pilot/construction-control" data-control-filter-form>
-<label class="shlz-field fm2-control-search"><span class="shlz-field__label">Поиск объектов</span><span class="shlz-field__control"><img src="/pilot/assets/shlz-icons/search.svg" data-shlz-icon="search" alt=""><input class="shlz-input" type="search" name="query" value="<?=Html::encode($filters['query'])?>" data-control-search data-search-suggestions autocomplete="off" placeholder="Адрес или номер" title="Адрес, регистрационный или заводской номер"></span></label>
+<label class="shlz-field fm2-control-search"><span class="shlz-field__label">Поиск объектов</span><span class="shlz-field__control"><img src="/pilot/assets/shlz-icons/search.svg" data-shlz-icon="search" alt=""><input class="shlz-input" type="search" name="query" value="<?=Html::encode($filters['query'])?>" data-control-search <?= $offline ? 'data-offline-search' : 'data-search-suggestions' ?> autocomplete="off" placeholder="Адрес или номер" title="Адрес, регистрационный или заводской номер"></span></label>
 <div class="fm2-control-filters"><fieldset class="shlz-segment shlz-segment--sm" aria-label="Принадлежность объектов">
 <label class="shlz-segment__option"><input class="shlz-segment__input" type="radio" name="ownership" value="mine" <?=$filters['ownership']==='mine'?'checked':''?>><span class="shlz-segment__label">Мои</span></label>
 <label class="shlz-segment__option"><input class="shlz-segment__input" type="radio" name="ownership" value="all" <?=$filters['ownership']==='all'?'checked':''?>><span class="shlz-segment__label">Все</span></label>
@@ -21,7 +27,7 @@ ViewSupport::begin($this,'Стройконтроль',$identity,'construction-co
 <div class="fm2-control-surface shlz-table-wrap" tabindex="0" aria-label="Объекты стройконтроля">
 <p class="shlz-alert" data-personal-message tabindex="-1" role="alert" <?= empty($personalMessage) ? 'hidden' : '' ?>><?= Html::encode($personalMessage ?? '') ?></p>
 <table class="shlz-table fm2-control-table"><thead class="shlz-table__head"><tr class="shlz-table__row"><th class="shlz-table__cell" scope="col">Объект</th><th class="shlz-table__cell" scope="col">Последняя активность</th><th class="shlz-table__cell" scope="col"><span class="fm2-visually-hidden">Действия с объектом</span></th><th class="shlz-table__cell" scope="col">Инженер</th><th class="shlz-table__cell" scope="col"><span class="fm2-visually-hidden">Открыть</span></th></tr></thead>
-<tbody>
+<tbody<?= $offline ? ' data-offline-list' : '' ?>>
 <?php foreach($objects as$o):$engineer=$o['controlEngineer'];$factoryNumber=trim((string)($o['factoryNumber']??''));$factoryLabel=$factoryNumber!==''&&$factoryNumber!=='0'?'Зав. № '.$factoryNumber:'Заводской номер не указан';$shipmentDate=$o['fullShipmentDate']??$o['firstShipmentDate']??null;$shipmentState=($o['fullShipmentDate']??null)!==null?'full':(($o['firstShipmentDate']??null)!==null?'partial':'unknown');$shipmentTitle=$shipmentState==='full'?'Полностью отгружен':($shipmentState==='partial'?'Частично отгружен':'Не известно');$shipmentLabel=$shipmentDate===null?$shipmentTitle:$shipmentTitle.', '.(new DateTimeImmutable((string)$shipmentDate))->format('d.m.Y');$plan=$o['inspectionPlan']??null;
 $engineerName = $engineer['fullName'] ?? 'Инженер не назначен';
 $assigned = $o['assignedToMe'] ?? false;
@@ -95,9 +101,10 @@ $cancelPlan = $added ? $plan : null;
 </tbody>
 </table>
 <div class="fm2-empty fm2-control-empty" data-control-empty <?=$pagination['total']===0?'':'hidden'?>>
-<strong>Объекты не найдены</strong>
+<strong>Объекты не найдены</strong><?php if ($offline): ?><span></span><?php endif ?>
 </div>
 <footer class="fm2-control-footer"><span data-total="<?= (int)$pagination['total'] ?>" data-list-summary>Показано <?=count($objects)?> из <?=$pagination['total']?></span><?=ViewSupport::pagination('/pilot/construction-control',(int)$pagination['page'],(int)$pagination['pages'],(int)$pagination['total'],50,$filters,'Страницы стройконтроля')?></footer></div></section>
+<?php if ($offline) return; ?>
 <script src="/pilot/assets/<?=Html::encode(\FMonitor2\YiiRuntime\Assets\AssetVersion::file('field-offline-sync.js'))?>" defer></script>
 <script src="/pilot/assets/<?=Html::encode(\FMonitor2\YiiRuntime\Assets\AssetVersion::file('field-offline-photo.js'))?>" defer></script>
 <script src="/pilot/assets/<?=Html::encode(\FMonitor2\YiiRuntime\Assets\AssetVersion::file('field-offline.js'))?>" defer></script>
