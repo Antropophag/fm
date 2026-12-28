@@ -102,7 +102,7 @@ function runtimeAvailablePort(): int
 }
 
 /** @return array{status:int,body:string,headers:list<string>} */
-function runtimeHttp(int $port, string $path, ?string $host = null, string $method = 'GET', ?string $body = null, ?string $cookie = null, array $extraHeaders = []): array
+function runtimeHttp(int $port, string $path, ?string $host = null, string $method = 'GET', ?string $body = null, ?string $cookie = null, array $extraHeaders = [], float $protocolVersion = 1.1): array
 {
     $headers = ['Connection: close', ...$extraHeaders];
     if ($host !== null) {
@@ -114,7 +114,7 @@ function runtimeHttp(int $port, string $path, ?string $host = null, string $meth
     if ($body !== null) {
         $headers[] = 'Content-Type: application/x-www-form-urlencoded';
     }
-    $context = stream_context_create(['http' => ['ignore_errors' => true, 'timeout' => 8, 'method' => $method, 'content' => $body ?? '', 'header' => implode("\r\n", $headers)]]);
+    $context = stream_context_create(['http' => ['protocol_version' => $protocolVersion, 'ignore_errors' => true, 'timeout' => 8, 'method' => $method, 'content' => $body ?? '', 'header' => implode("\r\n", $headers)]]);
     $body = file_get_contents("http://127.0.0.1:{$port}{$path}", false, $context);
     $responseHeaders = function_exists('http_get_last_response_headers') ? http_get_last_response_headers() : ($http_response_header ?? []);
     preg_match('/\s(\d{3})\s/', $responseHeaders[0] ?? '', $match);
@@ -196,10 +196,21 @@ try {
             assertSameValue(true, strlen($compressed['body']) < strlen($plain['body']) / 2, 'stylesheet transfer reduced');
         }
     }
+    // A reverse proxy may negotiate HTTP/1.0 with the upstream regardless of the browser protocol.
+    $legacy = runtimeHttp($port, $version[1], extraHeaders: $gzipHeaders, protocolVersion: 1.0);
+    $legacyHeaders = strtolower(implode("\n", $legacy['headers']));
+    assertSameValue(200, $legacy['status'], 'HTTP/1.0 proxy receives the versioned stylesheet');
+    assertSameValue(true, str_contains($legacyHeaders, 'content-encoding: gzip'), 'HTTP/1.0 proxy can negotiate gzip');
+    assertSameValue(true, str_contains($legacyHeaders, 'vary: accept-encoding') && str_contains($legacyHeaders, 'immutable'), 'HTTP/1.0 preserves cache policy');
+    $identity = runtimeHttp($port, $version[1], protocolVersion: 1.0);
+    assertSameValue(true, gzdecode($legacy['body']) === $identity['body'] && $identity['body'] === $asset['body'], 'HTTP/1.0 without Accept-Encoding receives original bytes');
+    echo 'ASSET_HTTP10 ' . strlen($identity['body']) . ' -> ' . strlen($legacy['body']) . " bytes\n";
     foreach (['/pilot/login', '/pilot/assets/pwa-icon-192.png'] as $path) {
-        $excluded = runtimeHttp($port, $path, extraHeaders: $gzipHeaders);
-        assertSameValue(200, $excluded['status'], 'excluded route available ' . $path);
-        assertSameValue(false, str_contains(strtolower(implode("\n", $excluded['headers'])), 'content-encoding: gzip'), 'no gzip ' . $path);
+        foreach ([1.0, 1.1] as $protocol) {
+            $excluded = runtimeHttp($port, $path, extraHeaders: $gzipHeaders, protocolVersion: $protocol);
+            assertSameValue(200, $excluded['status'], 'excluded route available ' . $path);
+            assertSameValue(false, str_contains(strtolower(implode("\n", $excluded['headers'])), 'content-encoding: gzip'), 'no gzip ' . $path);
+        }
     }
     assertSameValue(404, runtimeHttp($port, '/pilot/definitely-not-a-runtime-route')['status'], 'unknown pilot route remains 404');
     assertSameValue(400, runtimeHttp($port, '/pilot/login', 'untrusted.example.test')['status'], 'untrusted Host fails closed');

@@ -46,6 +46,9 @@ try {
         $m[1] === yii\log\Logger::LEVEL_INFO && str_contains((string)$m[0], 'fm2_installation_cases` c'));
     assertSameValue(3, count($populationReads), 'two bounded lists and one aggregate including all weeks');
     $aggregate = (string) reset($historyReads)[0];
+    assertSameValue(1, substr_count($aggregate, 'LAST_DAY('), 'validate planned start once for all risks and weeks');
+    assertSameValue(1, substr_count($aggregate, 'dc.new_deadline REGEXP'), 'resolve deadline once for all weeks and overdue totals');
+    assertSameValue(1, substr_count($aggregate, 'COALESCE(checklist.completed_count,0)<41'), 'reuse installation stage for active and risk totals');
     foreach (['starts_0', 'finishes_5'] as $alias) {
         assertSameValue(true, str_contains($aggregate, $alias), 'weekly totals share the stage aggregate');
     }
