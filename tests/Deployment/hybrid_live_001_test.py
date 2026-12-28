@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Disposable Docker drill. Optionally supply two distinct trusted local images."""
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 import html
+from http.client import HTTPResponse
 import http.cookiejar
 import os
 from pathlib import Path
@@ -195,10 +197,24 @@ def drill(home, images, admission='automatic'):
             for index in (1, 0):
                 select(index)
                 with socket.create_connection(('127.0.0.1', int(http)), timeout=60) as slow:
-                    slow.sendall(f'GET /health/ready HTTP/1.1\r\nHost: 127.0.0.1:{http}\r\nContent-Length: 2\r\nConnection: close\r\n\r\na'.encode())
-                    command('update', jobs)
-                    slow.sendall(b'b')
-                    assert b' 200 ' in slow.recv(4096)
+                    # Keep one request active across the reload, not idle for the
+                    # duration of image checks (nginx client_body_timeout is 60s).
+                    remaining = 128
+                    slow.sendall(f'GET /health/ready HTTP/1.1\r\nHost: 127.0.0.1:{http}\r\nContent-Length: {remaining}\r\nConnection: close\r\n\r\na'.encode())
+                    remaining -= 1
+                    with ThreadPoolExecutor(max_workers=1) as pool:
+                        update = pool.submit(command, 'update', jobs)
+                        while not wait([update], timeout=5).done:
+                            assert remaining > 1, 'update exceeded streaming request budget'
+                            slow.sendall(b'a')
+                            remaining -= 1
+                        update.result()
+                    slow.sendall(b'b' * remaining)
+                    with HTTPResponse(slow) as response:
+                        response.begin()
+                        assert response.status == 200, response.status
+                        assert response.getheader('X-FM-Slot') == ('web' if index == 1 else 'green-web')
+                        assert response.read(), 'empty readiness response'
                 command('status', jobs)
                 assert browser.open(url, timeout=10).url == url
         finally:
