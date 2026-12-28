@@ -9,6 +9,7 @@ x-consumer: &consumer
       trap 'rmdir "$$ROLE.lock"; exit 0' TERM QUIT
       echo "$$ROLE" >> starts
       while :; do
+        if php -r 'require "/workspace/fmonitor-2/app/Jobs/JobDrain.php"; exit((new FMonitor2\Jobs\JobDrain())->paused() ? 0 : 1);'; then sleep 0.2; continue; fi
         if mv "$$ROLE.pending" "$$ROLE.taken" 2>/dev/null; then echo "$$ROLE" >> consumed; fi
         sleep 0.2
       done

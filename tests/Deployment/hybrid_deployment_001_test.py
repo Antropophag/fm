@@ -69,8 +69,44 @@ echo state=installed > "$1/installed"; installed_image(){ echo verified; }; resu
 ''') == ['verified']
 assert shell(fixture + '''
 dc(){ if [[ $1 == ps ]]; then if [[ ! -e $1.flag ]]; then printf '%s\\n' web php jobs-worker jobs-scheduler jobs-mail; fi; else echo "$2" >> trace; [[ $2 != php ]] || touch ps.flag; fi; }
+drain_jobs(){ :; }
 cd "$1"; recovery_stop_writers running; printf '%s\\n' "${running[@]}"
 ''') == ['jobs-scheduler','jobs-worker','jobs-mail','web','php']
+
+drain = r'''
+source deploy/production/hybrid.sh
+source deploy/production/recovery.sh
+cd "$1"
+hybrid_no_oneoffs(){ :; }
+note(){ :; }
+drain_inventory(){ printf '%s\n' scheduler worker mail; }
+drain_control(){
+    echo "$1 $2" >> trace
+    if [[ $2 == cancel ]]; then return 0; fi
+    if [[ $1 == worker && ! -f settled ]]; then echo waiting; else echo idle; fi
+}
+dc(){ echo "unexpected $*"; return 1; }
+'''
+assert shell(drain + '''
+sleep(){ touch settled; }
+drain_jobs
+cat trace
+''') == ['scheduler poll','worker poll','mail poll'] * 2
+assert shell(drain + '''
+sleep(){ SECONDS=$((SECONDS+301)); }
+if recovery_stop_writers running; then exit 1; fi
+grep cancel trace
+''') == ['scheduler cancel','worker cancel','mail cancel']
+assert shell(drain + '''
+drain_control(){ if [[ $2 == cancel ]]; then echo "$1" >> trace; else echo unknown; fi; }
+if hybrid_stop_jobs; then exit 1; fi
+cat trace
+''') == ['scheduler','worker','mail']
+assert shell(drain + '''
+hybrid_no_oneoffs(){ return 1; }
+if hybrid_stop_jobs; then exit 1; fi
+test ! -e trace
+''') == []
 
 public = fixture + '''
 source deploy/production/public-route.sh
