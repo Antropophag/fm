@@ -10,7 +10,6 @@ use FMonitor2\AddressRegister\PreferenceConflict;
 use FMonitor2\AddressRegister\RegisterExport;
 use FMonitor2\YiiRuntime\TableXlsx;
 use FMonitor2\YiiRuntime\InstallationProcessFactory;
-use FMonitor2\YiiRuntime\RskrView;
 use FMonitor2\YiiRuntime\SearchSuggestions;
 use Yii;
 use yii\filters\AccessControl;
@@ -41,9 +40,7 @@ final class AddressRegisterController extends PilotController
     public function actionIndex(): string|Response
     {
         $actor = $this->authorizedActor();
-        [$q, $status, $page, $excel, $rskrFilter] = $this->filters();
-        $rskr = RskrView::forActor($actor);
-        if ($rskrFilter !== '' && !$rskr) throw new ForbiddenHttpException();
+        [$q, $status, $page, $excel] = $this->filters();
         try {
             $preferences = $this->preferences()->read($actor);
             if ($excel !== null && $excel !== (string)$preferences['revision']) {
@@ -57,7 +54,7 @@ final class AddressRegisterController extends PilotController
                 Yii::$app->db,
                 (string) (getenv('FMONITOR_PROCESS_TABLE_PREFIX') ?: ''),
                 (string) (getenv('FMONITOR_LEGACY_TABLE_PREFIX') ?: ''),
-            )->read($actor, $q, $status, $page, $excel !== null, $rskrFilter === '' ? null : $rskr->matching($rskrFilter));
+            )->read($actor, $q, $status, $page, $excel !== null);
             if ($excel !== null) {
                 $visible = $preferences['visible'];
                 $bytes = TableXlsx::bytes('Адресный перечень', RegisterExport::headers($visible), RegisterExport::rows($visible, $register['objects']));
@@ -71,8 +68,6 @@ final class AddressRegisterController extends PilotController
             $response = $this->render('@app/app/YiiRuntime/Views/address-register', $register + [
                 'identity' => Yii::$app->user->identity,
                 'catalogue' => Columns::catalogue(),
-                'rskrRows' => $rskr?->read(array_column($register['objects'],'id')),
-                'rskrFilter' => $rskrFilter,
                 'defaults' => Columns::defaults(),
                 'preferences' => $preferences,
                 'q' => $q,
@@ -147,10 +142,10 @@ final class AddressRegisterController extends PilotController
             Yii::$app->canonicalAccess->checkAccess($actor, 'objects.read'));
     }
 
-    /** @return array{string,string,int,?string,string} */
+    /** @return array{string,string,int,?string} */
     private function filters(): array
     {
-        $values = ['q' => '', 'status' => '', 'page' => '1', 'excel' => null, 'rskr'=>''];
+        $values = ['q' => '', 'status' => '', 'page' => '1', 'excel' => null];
         $seen = [];
         $raw = (string) ($_SERVER['QUERY_STRING'] ?? '');
         foreach ($raw === '' ? [] : explode('&', $raw) as $part) {
@@ -170,8 +165,7 @@ final class AddressRegisterController extends PilotController
         if ($values['excel'] !== null && (isset($seen['page']) || !preg_match('/^(0|[1-9][0-9]{0,18})$/D', $values['excel']))) {
             throw new BadRequestHttpException();
         }
-        if (!isset(RskrView::FILTERS[$values['rskr']])) throw new BadRequestHttpException();
-        return [$values['q'], $values['status'], (int) $values['page'], $values['excel'], $values['rskr']];
+        return [$values['q'], $values['status'], (int) $values['page'], $values['excel']];
     }
 
     private function unavailable(): Response
