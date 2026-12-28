@@ -61,7 +61,11 @@ if a[0] in ('volume', 'network'):
 if a[0] == 'ps':
     done(value='')
 if a[0] == 'inspect':
+    if a[1:3] == ['--format', '{{.Id}}:{{.State.StartedAt}}']:
+        done(value='\n'.join(service + ':started' for service in a[3:] if service in s['running']))
     done(value='running:healthy')
+if a[0] == 'exec' and a[1] in s['running'] and 'JobDrain.php' in a[4]:
+    done(value={'poll': 'idle', 'cancel': 'cancelled'}[a[5]])
 if a[0] == 'run':
     if 'bin/fmonitor2-runtime-recovery.php' in a and 'backup' in a:
         if os.environ.get('HANDOFF_FAIL_BACKUP'):
@@ -91,6 +95,8 @@ if a[0] == 'compose':
         s['running'] = [x for x in s['running'] if x not in tail]
         done()
     if op == 'ps':
+        if '-q' in tail and '--status' in tail:
+            done(value='\n'.join(service for service in s['running'] if service in tail))
         done(value='\n'.join(s['running']) if '--services' in tail else 'fixture-container' if '-q' in tail else '')
     if op in ('run', 'exec'):
         if op == 'run' and 'migrate' in tail and os.environ.get('HANDOFF_FAIL_MIGRATION'):
