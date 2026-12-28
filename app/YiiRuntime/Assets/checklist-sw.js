@@ -70,11 +70,11 @@ self.addEventListener("message", (event) => {
     event.ports?.[0]?.postMessage({
       protocol: 3,
       generation: BUILD_GENERATION,
-      capabilities: ["managed-field-cache-v1"],
+      capabilities: ["managed-field-cache-v1", "field-registry-v1"],
     });
     return;
   }
-  if (["FIELD_SET_OWN_OBJECTS", "FIELD_CACHE_STATUS", "FIELD_CACHE_MAINTAIN", "FIELD_CLIENT_GENERATION"].includes(data.type)) {
+  if (["FIELD_REFRESH_REGISTRY", "FIELD_SET_OWN_OBJECTS", "FIELD_CACHE_STATUS", "FIELD_CACHE_MAINTAIN", "FIELD_CLIENT_GENERATION"].includes(data.type)) {
     event.waitUntil(managedCacheMessage(data, event.ports?.[0], event.source));
     return;
   }
@@ -340,6 +340,11 @@ async function managedCacheMessage(data, port, source) {
   const validationData=data.type==="FIELD_CLIENT_GENERATION"?{...data,generation:BUILD_GENERATION}:data;
   if (!(await validManagedMessage(validationData, source))) { port?.postMessage({ok:false}); return; }
   const userId=Number(data.userId);
+  if (data.type === 'FIELD_REFRESH_REGISTRY') {
+    const ok = await FMonitorFieldCache.refreshRegistry({userId, epoch: Number(data.epoch), generation: BUILD_GENERATION}).catch(() => false);
+    port?.postMessage({ok: ok && await validManagedMessage(validationData, source)});
+    return;
+  }
   if(data.type==="FIELD_SET_OWN_OBJECTS"){
     const items=Array.isArray(data.items)?data.items.filter(validCatalogueItem):[];
     if(items.length!==data.items?.length||typeof data.setVersion!=="string"){port?.postMessage({ok:false});return;}
@@ -351,7 +356,7 @@ async function managedCacheMessage(data, port, source) {
     liveClientGenerations.set(source.id,generation);await maintainManagedCache(userId,Number(data.epoch));if(!(await validManagedMessage(validationData,source))){port?.postMessage({ok:false});return;}port?.postMessage({ok:true});return;
   }
   if(data.type==="FIELD_CACHE_MAINTAIN")await maintainManagedCache(userId,Number(data.epoch));
-  const value=await FMonitorFieldCache.status(userId,{userId,epoch:Number(data.epoch),generation:BUILD_GENERATION});if(!(await validManagedMessage(validationData,source))){port?.postMessage({ok:false});return;}port?.postMessage({ok:true,...value});
+  const value=await FMonitorFieldCache.status(userId,{userId,epoch:Number(data.epoch),generation:BUILD_GENERATION},data.includeRegistry===true);if(!(await validManagedMessage(validationData,source))){port?.postMessage({ok:false});return;}port?.postMessage({ok:true,...value});
 }
 
 function validCatalogueItem(item){
@@ -676,6 +681,7 @@ async function tombstone() {
   });
   await (await caches.open(META_CACHE)).delete(LOGIN_KEY);
   await (await caches.open(META_CACHE)).delete(LOGIN_PENDING_KEY);
+  await globalThis.FMonitorFieldCache?.clearRegistry?.().catch(() => {});
 }
 
 async function logoutRequest(request) {

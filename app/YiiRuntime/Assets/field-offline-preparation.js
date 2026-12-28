@@ -270,6 +270,10 @@
         generation, setVersion: manifest.setVersion, items: manifest.items,
       });
       if (!ownAccepted?.ok) throw Error("Не удалось подтвердить набор своих объектов.");
+      // Search metadata must never expand the checklist warmup.
+      const registry = runtime.capabilities.includes('field-registry-v1')
+        ? workerCall(workerTarget, {type: 'FIELD_REFRESH_REGISTRY', userId, epoch: identity.state.epoch, generation}, 16000).catch(() => null)
+        : null;
       const previousItems = new Map(
         (previous?.items || []).map((item) => [Number(item.objectId), item]),
       );
@@ -392,7 +396,7 @@
           if (!isCurrent(runToken, descriptor)) return;
         }
       }
-      await Promise.all([worker(), worker()]);
+      await Promise.all([worker(), worker(), registry]);
       if (!isCurrent(runToken, descriptor)) return;
       const state = errors.length ? "partial" : "ready",
         updatedAt = new Date().toISOString();
@@ -477,15 +481,14 @@
     return parts.join(" · ");
   }
   async function renderShell() {
-    const state = document.querySelector("[data-offline-state]"),
-      list = document.querySelector("[data-offline-list]");
+    const state = document.querySelector("[data-offline-state]");
     try {
       const identity = await actor(),
         registration = await navigator.serviceWorker.ready,
         worker = registration.active || navigator.serviceWorker.controller,
         workerActor = worker ? await workerIdentity(worker) : null,
         runtime = worker ? await runtimeInfo(worker) : null,
-        managed = worker && runtime ? await workerCall(worker, {type:"FIELD_CACHE_STATUS",userId,epoch:identity.state.epoch,generation:runtime.generation}) : null,
+        managed = worker && runtime ? await workerCall(worker, {type:"FIELD_CACHE_STATUS",userId,epoch:identity.state.epoch,generation:runtime.generation,includeRegistry:true}) : null,
         items = managed?.ok ? managed.items : [];
       if (
         !workerActor ||
@@ -494,53 +497,13 @@
         Number(workerActor.epoch) !== Number(identity.state.epoch)
       )
         throw Error("Войдите снова, чтобы открыть сохранённые объекты.");
-      list.replaceChildren(
-        ...items.map((item) => {
-          const row = document.createElement("tr");
-          row.className = "fm2-control-row"; row.dataset.offlineObject=""; row.dataset.controlRow="";
-          row.dataset.objectId=String(item.objectId); row.dataset.completed=item.completed?"true":"false";
-          row.innerHTML = `<td class="fm2-object-cell"><a class="fm2-control-link" rel="nofollow"><span class="fm2-control-address"></span><span class="fm2-control-reg"></span></a><small data-offline-source></small></td><td data-offline-activity></td><td class="fm2-shipment-cell" aria-label="Данные о поставке доступны после подключения" title="Требуется подключение"><span>Нет сохранённых данных</span></td><td>Нет сохранённых данных</td><td class="fm2-row-action"><a class="fm2-control-checklist-rail" aria-label="Открыть чек-лист"><img src="/pilot/assets/shlz-icons/chevron-right-duo.svg" alt=""></a></td>`;
-          row.querySelector(".fm2-control-address").textContent =
-            item.address + (item.entrance ? `, подъезд ${item.entrance}` : "");
-          row.querySelector(".fm2-control-reg").textContent =
-            `Рег. № ${item.registrationNumber}`;
-          row.querySelector("[data-offline-activity]").textContent = item.completed
-            ? "Завершён · только просмотр"
-            : "Нет сохранённых данных";
-          const label=row.querySelector("[data-offline-source]");
-          label.textContent=sourceCopy(item);
-          for(const link of row.querySelectorAll("a"))link.href=item.checklistUrl;
-          row.dataset.search=[item.address,item.entrance,item.registrationNumber].join(" ");
-          return row;
-        }),
-      );
-      state.textContent = cacheStatusCopy(managed, items.length);
-      document.querySelector("[data-offline-login]").hidden = true;
-      const search = document.querySelector("[data-offline-search]");
-      const completed=document.querySelector("[data-show-completed]"), summary=document.querySelector("[data-list-summary]"), empty=document.querySelector("[data-control-empty]");
-      const params = new URLSearchParams(location.search);
-      search.value = params.get("query") || "";
-      if (completed) completed.checked = params.get("completed") === "1";
-      const apply=() => {
-        const ids = new Set(globalThis.FMonitorAddressSearch.ids(items.map((item) => ({
-          id: String(item.objectId),
-          address: String(item.address || ""),
-          entrance: item.entrance == null ? "" : String(item.entrance),
-          extra: [item.registrationNumber == null ? "" : String(item.registrationNumber)],
-        })), search.value));
-        let shown=0;for (const row of list.children){row.hidden=!ids.has(row.dataset.objectId)||(!completed?.checked&&row.dataset.completed==="true");if(!row.hidden)shown++;}
-        if(summary)summary.textContent=`Показано ${shown} из ${items.length}`;
-        if(empty){
-          empty.hidden=shown!==0;
-          const title=empty.querySelector("strong"),copy=empty.querySelector("span");
-          const hasQuery=search.value.trim()!=="";
-          const completedHidden=items.length>0&&!hasQuery&&!completed?.checked&&items.every((item)=>item.completed);
-          if(title)title.textContent=completedHidden?"Завершённые объекты скрыты":hasQuery?"Объекты не найдены":"Сохранённых объектов пока нет";
-          if(copy)copy.textContent=completedHidden?"Включите показ завершённых объектов или сбросьте фильтры.":hasQuery?"Измените запрос или сбросьте фильтры.":"Подключитесь к сети, чтобы подготовить объекты для работы без сети.";
-        }
-      };
-      search.addEventListener("input",apply);completed?.addEventListener("change",apply);
-      document.querySelector("[data-clear-filters]")?.addEventListener("click",()=>{search.value="";if(completed)completed.checked=false;apply();search.focus();});apply();
+      if (!managed?.ok || shell.hidden) throw Error('Войдите снова, чтобы открыть сохранённые объекты.');
+      globalThis.FMonitorOfflineQueue(shell, managed, sourceCopy, userId);
+      const snapshot = managed.registry
+        ? `Реестр на ${new Date(managed.registry.savedAt).toLocaleString('ru-RU', {dateStyle:'short', timeStyle:'short'})}.`
+        : 'Показаны только сохранённые чек-листы.';
+      state.textContent = `Без сети. ${snapshot} ${cacheStatusCopy(managed, items.length)}`;
+      document.querySelector('[data-offline-login]').hidden = true;
     } catch (error) {
       state.textContent = Store.publicMessage(error.message);
       document.querySelector("[data-offline-login]").hidden = error.code === "WORKER_UPDATE_REQUIRED";

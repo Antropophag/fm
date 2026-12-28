@@ -720,6 +720,7 @@
       "name": "construction-control-checklist-ui",
       "patterns": [
         "app/InspectionEvidence/MariaDbYiiChecklistRead.php",
+        "app/InspectionEvidence/MariaDbYiiChecklistPersistence.php",
         "app/InspectionEvidence/MariaDbYiiChecklistMutation.php",
         "app/YiiRuntime/Controllers/ChecklistController.php",
         "app/YiiRuntime/Assets/checklist.js",
@@ -732,6 +733,7 @@
       ],
       "verifiers": [
         "tests/Yii2/yii2_construction_control_active_queue_001_test.php",
+        "tests/Yii2/yii2_control_queue_assignment_batch_test.php",
         "tests/Yii2/yii2_construction_control_preopening_001_test.php",
         "tests/Yii2/yii2_inspection_browser_001_test.php",
         "tests/Yii2/yii2_inspection_journey_001_test.php",

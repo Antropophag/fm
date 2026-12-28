@@ -152,7 +152,16 @@ return$this->json($status,$result);
     public function actionOfflineManifest():Response
     {
         $raw=Yii::$app->request->get('page','1');if(!is_string($raw)||preg_match('/^[1-9][0-9]*$/D',$raw)!==1)return$this->json(404,['status'=>'not_found']);
-        try{$manifest=$this->owner()->offlineManifest($this->actor(),(int)$raw,50);$response=$this->json(200,$manifest);$response->headers->set('Cache-Control','private, no-store');return$response;}
+        try {
+            $owner = $this->owner();
+            $actor = $this->actor();
+            $manifest = Yii::$app->request->get('registry') === '1'
+                ? $owner->offlineRegistry($actor)
+                : $owner->offlineManifest($actor, (int)$raw, 50);
+            $response = $this->json(200, $manifest);
+            $response->headers->set('Cache-Control', 'private, no-store');
+            return $response;
+        }
         catch(\DomainException){return$this->json(403,['status'=>'rejected','reasonCode'=>'ACCESS_DENIED']);}
         catch(\OutOfBoundsException){return$this->json(404,['status'=>'not_found']);}
         catch(\Throwable$error){Yii::$app->response->headers->set('X-FMonitor-Error-ID',SafeRuntimeFailure::report($error,'offline_manifest'));return$this->json(503,['status'=>'retryable']);}
