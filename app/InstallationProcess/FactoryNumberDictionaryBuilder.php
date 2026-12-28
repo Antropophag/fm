@@ -17,10 +17,49 @@ final class FactoryNumberDictionaryBuilder
                 $value=array_values($values)[0];$primary=isset($sources['primary_erp_field']);$explicitFmAnchor=isset($sources['current_fm_exact_factory_anchor']);if(!$primary&&!$explicitFmAnchor&&$total<5){$report['unknown'][]=['kind'=>$kind,'ref'=>$ref,'reason'=>'insufficient_observations','observations'=>$total];continue;}
                 $modelObserved=$kind==='stops'||isset($known[$kind][$ref]);if(!$modelObserved)$report['notObserved'][]=['kind'=>$kind,'ref'=>$ref,'value'=>$value,'observations'=>$total];$out[$kind][$ref]=$value;$report['qualified'][]=['kind'=>$kind,'ref'=>$ref,'value'=>$value,'observations'=>$total,'primary'=>$primary,'explicitFmAnchor'=>$explicitFmAnchor,'modelObserved'=>$modelObserved,'excludedOwnerConfirmedFmErrors'=>$exceptions];
             }}
+        $staticStops = array_key_exists('staticStops', $evidence)
+            ? $this->staticStops($evidence['staticStops']) : [];
+        if ($staticStops !== []) {
+            // Report the effective decision once, even if the same ref had conflicting evidence.
+            foreach ($report as $category => $items) {
+                $report[$category] = array_values(array_filter($items, static fn(array $item): bool =>
+                    $item['kind'] !== 'stops' || !isset($staticStops[$item['ref']])
+                ));
+            }
+            foreach ($staticStops as $ref => $value) {
+                $out['stops'][$ref] = $value;
+                $report['qualified'][] = [
+                    'kind'=>'stops', 'ref'=>$ref, 'value'=>$value, 'source'=>'staticStops',
+                    'observations'=>0, 'primary'=>false, 'explicitFmAnchor'=>false,
+                    'modelObserved'=>false, 'excludedOwnerConfirmedFmErrors'=>0,
+                ];
+            }
+        }
         foreach($out as&$map)ksort($map,SORT_STRING);unset($map);foreach($report as&$rows)usort($rows,static fn($a,$b)=>[$a['kind'],$a['ref']]<=>[$b['kind'],$b['ref']]);unset($rows);
         $semantic=['schemaVersion'=>1,'ownerDecision'=>$evidence['ownerDecision'],'mappings'=>$evidence['mappings'],'models'=>array_map(static fn($m)=>[$m['id']??null,$m['capacity_ref']??null,$m['speed_ref']??null],$models)];
+        if ($staticStops !== []) $semantic['staticStops'] = $staticStops;
         return['revision'=>'self-built-v1-'.substr(hash('sha256',MariaDbFactoryNumberReconciliationStore::json($semantic)),0,24),'qualified'=>true,'capacity'=>$out['capacity'],'speed'=>$out['speed'],'stops'=>$out['stops'],'qualificationReport'=>$report,'provenance'=>['ownerDecision'=>$evidence['ownerDecision'],'evidenceVersion'=>$evidence['evidenceVersion']??null,'stopsFromFloors'=>false]];
     }
+    /** @return array<string, int> */
+    private function staticStops(mixed $entries): array
+    {
+        if (!is_array($entries) || !array_is_list($entries)) {
+            throw new \InvalidArgumentException('DICTIONARY_EVIDENCE_INVALID');
+        }
+        $map = [];
+        foreach ($entries as $entry) {
+            $ref = $entry['ref'] ?? null;
+            $value = $entry['value'] ?? null;
+            if (!is_string($ref) || !self::sourceId($ref) || !is_int($value) || $value < 1
+                || isset($map[strtolower($ref)]) || count($entry) !== 2) {
+                throw new \InvalidArgumentException('DICTIONARY_EVIDENCE_INVALID');
+            }
+            $map[strtolower($ref)] = $value;
+        }
+        ksort($map, SORT_STRING);
+        return $map;
+    }
+
     private function value(string$kind,mixed$v):int|string|null
     {if($kind==='capacity'||$kind==='stops')return(is_int($v)||is_string($v))&&ctype_digit((string)$v)&&(int)$v>0?(int)$v:null;if(!is_string($v)||preg_match('/^[0-9]+(?:\.[0-9]+)?$/D',$v)!==1||(float)$v<=0)return null;$normalized=str_contains($v,'.')?rtrim(rtrim($v,'0'),'.'):$v;return str_contains($normalized,'.')?$normalized:$normalized.'.0';}
     private static function sourceId(string$v):bool{return preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/Di',$v)===1&&str_replace(['0','-'],'',$v)!=='';}
