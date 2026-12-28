@@ -1,9 +1,11 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'deploy/production'))
 import rotate
@@ -38,7 +40,10 @@ class Rotation(unittest.TestCase):
     def test_separate_limits_and_unknown_history(self):
         manual = self.root / 'backup-manual'
         manual.mkdir()
-        for nightly, limit in [(False, 3), (True, 7)]:
+        for nightly, limit in [(False, 2), (True, 3)]:
+            records = self.state / 'rotation-v1'
+            records.mkdir(exist_ok=True)
+            (records / ('nightly.preview' if nightly else 'update.preview')).touch()
             failed = self.backup(0, nightly)
             paths = [self.backup(i, nightly) for i in range(1, limit + 2)]
             self.run_rotation(paths[-1], [p.name for p in paths])
@@ -49,13 +54,84 @@ class Rotation(unittest.TestCase):
             self.assertFalse(paths[0].exists())
             self.assertTrue(all(p.exists() for p in [manual, failed, *paths[1:]]))
 
+    def test_missing_registered_copy_stops_rotation(self):
+        for kind, limit in rotate.LIMITS.items():
+            paths = [self.backup(i, kind == 'nightly') for i in range(limit + 2)]
+            current, old = paths[-1], paths[1]
+            self.run_rotation(current, [p.name for p in paths], apply=False)
+            for stage, apply, occurrence in [('inventory', False, 1), ('inventory', True, 1),
+                                             ('receipt', False, 0), ('receipt', True, 0),
+                                             ('apply', True, 2)]:
+                with self.subTest(kind=kind, stage=stage, apply=apply):
+                    hidden = self.state / 'moved'
+                    calls = 0
+                    original = rotate.inspect
+
+                    def disappear(path, *args, **kwargs):
+                        nonlocal calls
+                        if path == old:
+                            calls += 1
+                            if calls == occurrence:
+                                old.rename(hidden)
+                        return original(path, *args, **kwargs)
+
+                    if not occurrence:
+                        old.rename(hidden)
+                    try:
+                        with patch.object(rotate, 'inspect', disappear), self.assertRaises(ValueError) as error:
+                            self.run_rotation(current, apply=apply)
+                        self.assertIn(f'{stage} {kind} {old.name}', str(error.exception))
+                        self.assertNotIn(str(self.root), str(error.exception))
+                        self.assertTrue(paths[0].exists())
+                        self.assertTrue((self.state / 'rotation-v1' / old.name).exists())
+                    finally:
+                        if hidden.exists():
+                            hidden.rename(old)
+
     def test_changed_retained_copy_blocks_deletion(self):
         paths = [self.backup(i) for i in range(4)]
         self.run_rotation(paths[-1], [p.name for p in paths])
-        data = paths[1] / 'runtime/database.sql'
+        data = paths[2] / 'runtime/database.sql'
         data.unlink()
         data.symlink_to(paths[0] / 'runtime/database.sql')
         with self.assertRaises(ValueError):
+            self.run_rotation(paths[-1])
+        self.assertTrue(paths[0].exists())
+
+    def test_read_only_retry_and_missing_current_cli(self):
+        paths = [self.backup(i) for i in range(5)]
+        current = paths[-1]
+        self.run_rotation(current, [p.name for p in paths[1:]], apply=False)
+        records = self.state / 'rotation-v1'
+        before = {p.name: p.stat().st_mtime_ns for p in records.iterdir()}
+        history = self.state / 'private-history'
+        history.write_text(paths[0].name)
+
+        def retry():
+            return subprocess.run([sys.executable, rotate.__file__, self.root, self.state,
+                                   'test', current.name, '--check-only'], text=True, capture_output=True,
+                                  env=dict(os.environ, FM2_BACKUP_ROTATION='apply',
+                                           FM2_BACKUP_SUCCESS_FILE=str(history)))
+
+        result = retry()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn('Would remove: ' + paths[1].name, result.stdout)
+        self.assertTrue(all(p.exists() for p in paths))
+        self.assertEqual(before, {p.name: p.stat().st_mtime_ns for p in records.iterdir()})
+        current.rename(self.state / 'missing')
+        result = retry()
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual(f'Rotation stopped: receipt update {current.name}\n', result.stderr)
+        self.assertNotIn(str(self.root), result.stdout)
+
+    def test_interrupted_removal_keeps_receipt_and_blocks_retry(self):
+        paths = [self.backup(i) for i in range(4)]
+        self.run_rotation(paths[-1], [p.name for p in paths], apply=False)
+        with patch.object(Path, 'rmdir', side_effect=OSError('private-path')):
+            with self.assertRaisesRegex(ValueError, 'apply update ' + paths[1].name):
+                self.run_rotation(paths[-1])
+        self.assertTrue((self.state / 'rotation-v1' / paths[1].name).exists())
+        with self.assertRaisesRegex(ValueError, 'inventory update ' + paths[1].name):
             self.run_rotation(paths[-1])
         self.assertTrue(paths[0].exists())
 
