@@ -73,10 +73,70 @@ def checking(stage, kind, name):
         raise RotationError(f'Rotation stopped: {stage} {kind} {name}') from None
 
 
-def rotate(root, state, project, current, apply=False, history=(), check_only=False):
+def validate_roots(root, state):
     for directory in (root, state):
         require(directory.is_absolute() and directory.resolve() == directory)
         private(directory, True)
+
+
+def require_absent(path):
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return
+    require(False)  # Includes dangling links.
+
+
+def reconcile_updates(root, state, project):
+    """Explicit operator action under the project lock. Never remove backups."""
+    validate_roots(root, state)
+    records = state / 'rotation-v1'
+    private(records, True)
+    archive = records / 'missing'
+    names = {p.name for p in records.iterdir() if UPDATE.fullmatch(p.name)}
+    present = {p.name for p in root.iterdir() if UPDATE.fullmatch(p.name)}
+    ordered = sorted(names, key=lambda name: UPDATE.fullmatch(name)[2], reverse=True)
+    limit = LIMITS['update']
+    require(len(ordered) >= limit)
+    cutoff = UPDATE.fullmatch(ordered[limit - 1])[2]
+    missing = []
+    for name in ordered:
+        with checking('reconcile', 'update', name):
+            record = records / name
+            private(record)
+            fp = json.loads(record.read_text())
+            if name in present:
+                require(inspect(root / name, project, verify=True) == fp)
+                continue
+            require(UPDATE.fullmatch(name)[2] < cutoff)
+            require_absent(root / name)
+            require(isinstance(fp, list) and len(fp) == len(FILES) and
+                    all(isinstance(row, list) and len(row) == 4 and
+                        all(type(n) is int and n >= 0 for n in row) for row in fp))
+            missing.append(name)
+    if missing:
+        archive.mkdir(mode=0o700, exist_ok=True)
+        private(archive, True)
+        for name in missing:
+            with checking('archive', 'update', name):
+                require_absent(archive / name)
+        for name in missing:
+            with checking('archive', 'update', name):
+                require_absent(root / name)
+                private(records / name)
+                (records / name).rename(archive / name)
+                print('Archived missing update receipt:', name)
+    # Only preview existing receipts. Never approve a backup from its name.
+    rotate(root, state, project, ordered[0], check_only=True)
+    preview = records / f'update.keep-{limit}.preview'
+    try:
+        preview.touch(mode=0o600, exist_ok=False)
+    except FileExistsError:
+        private(preview)
+
+
+def rotate(root, state, project, current, apply=False, history=(), check_only=False):
+    validate_roots(root, state)
     kind = current.split('-')[0]
     pattern = {'update': UPDATE, 'nightly': NIGHTLY}[kind]
     require(pattern.fullmatch(current))
@@ -108,6 +168,7 @@ def rotate(root, state, project, current, apply=False, history=(), check_only=Fa
         receipts.discard(path.name)
         inventory.append((match[match.lastindex], path, fingerprint))
     if receipts:
+        print('Receipts without directories:', len(receipts), 'free bytes:', shutil.disk_usage(root).free)
         raise RotationError(f'Rotation stopped: receipt {kind} {min(receipts)}')
     inventory.sort(reverse=True)
     keep = inventory[:LIMITS[kind]]
@@ -143,6 +204,13 @@ def rotate(root, state, project, current, apply=False, history=(), check_only=Fa
 
 if __name__ == '__main__':
     os.umask(0o077)
+    if len(sys.argv) == 5 and sys.argv[4] == '--reconcile-updates':
+        try:
+            with checking('reconcile', 'update', '-'):
+                reconcile_updates(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3])
+        except RotationError as error:
+            sys.exit(str(error))
+        sys.exit(0)
     check_only = sys.argv[5:] == ['--check-only']
     history = None if check_only else os.environ.get('FM2_BACKUP_SUCCESS_FILE')
     if len(sys.argv) not in (5, 6) or (len(sys.argv) == 6 and not check_only):
