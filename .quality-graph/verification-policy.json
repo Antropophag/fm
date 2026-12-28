@@ -133,6 +133,7 @@
         "app/YiiRuntime/OtizEvidenceHtml.php",
         "app/YiiRuntime/PreopeningResources.php",
         "app/YiiRuntime/ReliableSession.php",
+        "app/YiiRuntime/RskrView.php",
         "app/YiiRuntime/SafeErrorHandler.php",
         "app/YiiRuntime/ViewSupport.php",
         "app/YiiRuntime/WebResponse.php",
@@ -787,6 +788,19 @@
       "consumers": [
         "canonical-migration-frontier"
       ]
+    },
+    {
+      "name": "rskr-view",
+      "patterns": [
+        "app/InstallationProcess/MariaDbRskrProjection.php",
+        "app/YiiRuntime/RskrView.php",
+        "app/YiiRuntime/Views/rskr-facts.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/rskr_projection_001_test.php",
+        "tests/Yii2/yii2_rskr_view_001_test.php"
+      ],
+      "consumers": []
     },
     {
       "name": "rskr-binding",
@@ -1672,7 +1686,9 @@
         "app/RapidPilot/**",
         "app/Runtime/**",
         "app/Workforce/**",
-        "app/YiiRuntime/*Application.php"
+        "app/YiiRuntime/*Application.php",
+        "app/YiiRuntime/RskrView.php",
+        "app/YiiRuntime/Views/rskr-facts.php"
       ],
       "category": "integration",
       "reason": "domain application contracts affect downstream consumers"

@@ -16,7 +16,7 @@ final readonly class MariaDbAddressRegister
     }
 
     /** @return array{objects:list<array<string,mixed>>,filters:array{q:string,status:string,page:int,pages:int,total:int}} */
-    public function read(int $actor,string $q='',string $status='',int $page=1,bool $all=false):array
+    public function read(int $actor,string $q='',string $status='',int $page=1,bool $all=false,?array $onlyIds=null):array
     {
         $q=trim($q);
         if($actor<1||!mb_check_encoding($q,'UTF-8')||mb_strlen($q,'UTF-8')>120||$page<1||!in_array($status,self::STATUS_KEYS,true))throw new \InvalidArgumentException('Invalid address register query.');
@@ -27,6 +27,10 @@ final readonly class MariaDbAddressRegister
         $registration=$effective('regnumber','m.regnumber');$factory=$effective('zavnumber','m.zavnumber');
         $joins=" FROM `{$l}fm_maintable` m LEFT JOIN `{$p}fm2_object_detail_edits` e ON e.object_id=m.id LEFT JOIN `{$p}fm2_installation_cases` c ON c.legacy_installation_object_id=m.id LEFT JOIN `{$p}fm2_assignment_orders` o ON o.installation_case_id=c.id AND o.version_no=(SELECT MAX(ox.version_no) FROM `{$p}fm2_assignment_orders` ox WHERE ox.installation_case_id=c.id) LEFT JOIN `{$p}fm2_assignment_order_applications` a ON a.application_id=(SELECT ax.application_id FROM `{$p}fm2_assignment_order_applications` ax WHERE ax.installation_case_id=c.id ORDER BY ax.application_sequence DESC LIMIT 1) LEFT JOIN `{$p}fm2_assignment_order_selections` s ON s.installation_case_id=c.id AND s.selection_revision=(SELECT MAX(sx.selection_revision) FROM `{$p}fm2_assignment_order_selections` sx WHERE sx.installation_case_id=c.id) LEFT JOIN `{$p}fm2_assignment_order_original_roots` r ON r.installation_case_id=c.id AND r.assignment_order_id=s.assignment_order_id AND r.composition_identity=s.composition_identity AND r.composition_sha256=s.composition_sha256 LEFT JOIN `{$p}fm2_assignment_order_original_revisions` v ON v.root_original_id=r.root_original_id AND v.revision_id=r.current_revision_id";
         $where=[];$params=[];
+        if ($onlyIds !== null) {
+            [$marks,$params] = $this->parameters($onlyIds,'rskr');
+            $where[] = $marks === '' ? '0=1' : 'm.id IN('.$marks.')';
+        }
         if($q!==''){
             $candidates=$this->db->createCommand("SELECT m.id,{$address} address,{$entrance} entrance,{$registration} registration_number,{$factory} factory_number FROM `{$l}fm_maintable` m LEFT JOIN `{$p}fm2_object_detail_edits` e ON e.object_id=m.id ORDER BY m.id")->queryAll();
             $ids=\FMonitor2\AddressRegister\Search::ids(array_map(static fn(array$row):array=>['id'=>(int)$row['id'],'address'=>(string)$row['address'],'entrance'=>(string)$row['entrance'],'extra'=>[(string)$row['registration_number'],(string)$row['factory_number']]],$candidates),$q);
