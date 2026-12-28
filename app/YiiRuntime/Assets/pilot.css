@@ -1172,6 +1172,17 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 .fm2-registration strong { font-size: 22px; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 
 .fm2-object-data { container-type: inline-size; }
+.fm2-rskr-card { padding: 12px 18px; border-block-end: 1px solid var(--fm2-border); font-size: .875rem; }
+.fm2-rskr-facts { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fm2-rskr-facts summary { cursor: pointer; font-weight: 600; line-height: 1.5; }
+.fm2-rskr-facts summary:hover { text-decoration: underline; text-underline-offset: .2em; }
+.fm2-rskr-facts summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.fm2-rskr-facts dl { display: grid; grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr); gap: .375rem .75rem; margin-block: 1rem; }
+.fm2-rskr-facts dt { font-weight: 500; }
+.fm2-rskr-facts dd, .fm2-rskr-facts p { margin: 0; }
+.fm2-rskr-facts p { font-size: .8125rem; line-height: 1.5; }
+.fm2-rskr-facts p + p { margin-block-start: .25rem; }
+@media (max-width: 32rem) { .fm2-rskr-facts dl { grid-template-columns: 1fr; gap: .125rem; } .fm2-rskr-facts dt:not(:first-child) { margin-block-start: .5rem; } }
 .fm2-object-data :is(h1, h2, h3, p, a, strong, small, span, dt, dd, label) { overflow-wrap: anywhere; }
 .fm2-object-data :is(.fm2-card-header, .fm2-object-title, .fm2-next-action, .fm2-object-layout, .fm2-object-workspace, .fm2-static-passport, .fm2-detail-group, .fm2-team-content, .fm2-compact-values) { min-inline-size: 0; }
 .fm2-object-layout { display: grid; grid-template-columns: minmax(270px,320px) minmax(0,1fr); align-items: start; gap: 16px; padding-block-start: 16px; }

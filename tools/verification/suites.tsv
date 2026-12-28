@@ -175,6 +175,11 @@ db	php	tests/InstallationProcess/process_command_authorization_001_test.php	inte
 db	php	tests/InstallationProcess/process_user_directory_001_test.php	integration
 db	php	tests/InstallationProcess/production_composition_001_test.php	integration
 db	php	tests/InstallationProcess/production_migration_runner_001_test.php	integration
+db	php	tests/InstallationProcess/rskr_binding_001_test.php	integration
+db	php	tests/InstallationProcess/rskr_binding_schema_001_test.php	integration
+db	php	tests/InstallationProcess/rskr_history_001_test.php	integration
+db	php	tests/InstallationProcess/rskr_history_schema_001_test.php	integration
+db	php	tests/InstallationProcess/rskr_projection_001_test.php	integration
 db	php	tests/InstallationProcess/selection_canonical_registration_001_test.php	integration
 db	php	tests/InstallationProcess/workforce_canonical_runner_001_test.php	integration
 db	php	tests/InstallationProcess/workforce_catalog_001_test.php	integration
@@ -399,6 +404,7 @@ db	php	tests/Yii2/yii2_preopening_lineage_001_test.php	integration
 db	php	tests/Yii2/yii2_preopening_routes_001_test.php	integration
 db	php	tests/Yii2/yii2_preopening_uncertain_commit_001_test.php	integration
 db	php	tests/Yii2/yii2_queue_readiness_001_test.php	integration
+db	php	tests/Yii2/yii2_rskr_view_001_test.php	integration
 db	php	tests/Yii2/yii2_selection_input_001_test.php	integration
 db	php	tests/Yii2/yii2_session_failure_001_test.php	integration
 db	php	tests/Yii2/yii2_shared_pagination_001_test.php	integration

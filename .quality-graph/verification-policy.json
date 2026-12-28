@@ -775,21 +775,57 @@
       ]
     },
     {
+      "name": "rskr-history",
+      "patterns": [
+        "app/InstallationProcess/MariaDbRskrHistoryStore.php",
+        "app/InstallationProcess/RskrHistoryApplication.php",
+        "app/InstallationProcess/RskrHistoryInput.php",
+        "app/InstallationProcess/RskrDesignFacts.php",
+        "app/InstallationProcess/RskrHistorySchemaMigration.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV51.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/rskr_history_001_test.php",
+        "tests/InstallationProcess/rskr_history_schema_001_test.php"
+      ],
+      "consumers": [
+        "canonical-migration-frontier"
+      ]
+    },
+    {
+      "name": "rskr-view",
+      "patterns": [
+        "app/InstallationProcess/MariaDbRskrProjection.php",
+        "app/YiiRuntime/RskrView.php",
+        "app/YiiRuntime/Views/rskr-facts.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/rskr_projection_001_test.php",
+        "tests/Yii2/yii2_rskr_view_001_test.php"
+      ],
+      "consumers": []
+    },
+    {
+      "name": "rskr-binding",
+      "patterns": [
+        "app/InstallationProcess/MariaDbRskrBindingStore.php",
+        "app/InstallationProcess/RskrBindingApplication.php",
+        "app/InstallationProcess/RskrBindingSchemaMigration.php",
+        "app/InstallationProcess/RskrKey.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV52.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/rskr_binding_001_test.php",
+        "tests/InstallationProcess/rskr_binding_schema_001_test.php"
+      ],
+      "consumers": [
+        "rskr-history"
+      ]
+    },
+    {
       "name": "canonical-migration-frontier",
       "patterns": [
         "app/InstallationProcess/CanonicalMigrationApplication.php",
-        "app/InstallationProcess/MariaDbRskrBindingStore.php",
-        "app/InstallationProcess/MariaDbRskrHistoryStore.php",
-        "app/InstallationProcess/MariaDbRskrProjection.php",
-        "app/InstallationProcess/RskrBindingApplication.php",
-        "app/InstallationProcess/RskrBindingSchemaMigration.php",
-        "app/InstallationProcess/RskrDesignFacts.php",
-        "app/InstallationProcess/RskrHistoryApplication.php",
-        "app/InstallationProcess/RskrHistoryInput.php",
-        "app/InstallationProcess/RskrHistorySchemaMigration.php",
-        "app/InstallationProcess/RskrKey.php",
-        "app/RuntimeRestore/RuntimeRecoverySchemaV51.php",
-        "app/RuntimeRestore/RuntimeRecoverySchemaV52.php",
         "app/InstallationProcess/ProductionPilotMigrationCatalogue.php",
         "app/YiiRuntime/CanonicalMigrationConsole.php"
       ],
@@ -1653,7 +1689,9 @@
         "app/RapidPilot/**",
         "app/Runtime/**",
         "app/Workforce/**",
-        "app/YiiRuntime/*Application.php"
+        "app/YiiRuntime/*Application.php",
+        "app/YiiRuntime/RskrView.php",
+        "app/YiiRuntime/Views/rskr-facts.php"
       ],
       "category": "integration",
       "reason": "domain application contracts affect downstream consumers"

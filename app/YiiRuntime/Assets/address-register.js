@@ -14,12 +14,12 @@ if (root) {
   enhanceDrawers(root);
   const notice = root.querySelector('[data-register-notice]');
   const filter = root.querySelector('[data-register-filter-dialog]');
-  const filterSelect = enhanceSelects(filter)[0];
-  const appliedStage = filter.querySelector('input[name=status]').value;
+  const filterSelects = enhanceSelects(filter);
+  const appliedFilters = ['status', 'rskr'].map(name => filter.querySelector(`input[name=${name}]`)?.value);
   root.querySelector('[data-register-filter-open]').addEventListener('click', () => {
     filter.querySelector('input[name=q]').value = root.querySelector('input[type=search][name=q]').value;
   }, {capture: true});
-  filter.addEventListener('close', () => filterSelect.setValue(appliedStage));
+  filter.addEventListener('close', () => filterSelects.forEach((control, i) => control.setValue(appliedFilters[i])));
 
   const rows = () => [...list.querySelectorAll('[data-column-key]')];
   const control = (row, type) => row.querySelector(`input[type=${type}]`);
@@ -43,6 +43,9 @@ if (root) {
     if (!table) return;
     orderedKeys(state).forEach((key) => {
       table.querySelectorAll(`[data-column="${CSS.escape(key)}"]`).forEach((cell) => cell.parentElement.append(cell));
+    });
+    table.querySelectorAll('[data-rskr-column]').forEach(cell => {
+      cell.parentElement.querySelector('[data-column="registrationNumber"]')?.after(cell);
     });
     table.querySelectorAll('[data-column]').forEach((cell) => {
       const key = cell.dataset.column;
