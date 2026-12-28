@@ -169,9 +169,6 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
         </div>
         <?php if (($detailEditor['allowed'] ?? false) === true): ?><button class="shlz-button shlz-button--icon fm2-object-edit" type="button" data-object-details-edit aria-label="Редактировать данные объекта" title="Редактировать данные объекта"><svg data-shlz-icon="plus-alt-2" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button><?php endif ?>
     </header>
-    <?php if (isset($rskrRow)): ?>
-        <section class="fm2-rskr-card" aria-label="Проектирование по сведениям РСКР"><?= $this->render('rskr-facts', ['row'=>$rskrRow,'compact'=>false]) ?></section>
-    <?php endif ?>
     <?php if (($detailEditor['allowed'] ?? false) === true): $persistedEditorValues=[
         'address'=>$address,'entrance'=>$entrance,'regnumber'=>$registrationNumber,'zavnumber'=>$factoryNumber,
         'floors'=>$objectDetails['fields']['floors']['raw']??'','stops'=>$objectDetails['fields']['stops']['raw']??'','weight'=>$objectDetails['fields']['weight']['raw']??'','speed'=>$objectDetails['fields']['speed']['raw']??'',
