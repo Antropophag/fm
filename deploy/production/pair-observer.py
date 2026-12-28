@@ -101,9 +101,12 @@ if __name__ == '__main__':
         result = observe(*sys.argv[1:4], deadline=start + 160)
     except (TimeoutError, subprocess.TimeoutExpired):
         result = 'timeout'
-    except (OSError, ValueError, TypeError, IndexError, subprocess.CalledProcessError):
+    except subprocess.CalledProcessError as error:
+        result = 'report-filter-mismatch' if error.returncode == 22 else 'unverified'
+    except (OSError, ValueError, TypeError, IndexError):
         result = 'unverified'
     print(f'Pair contracts v2={result} elapsed={time.monotonic()-start:.1f}s', file=sys.stderr)
     if result != 'sample-passed':
         sys.exit(1)
+    print('Pair report-filter: 16 combinations, explicit and omitted flags, invalid input checked', file=sys.stderr)
     print('verified-v2', *sys.argv[1:4])

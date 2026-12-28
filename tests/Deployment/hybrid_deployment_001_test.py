@@ -44,7 +44,39 @@ foreach (['node.value = "Старое";', 'fetch("Старое");', 'node.innerH
           "node.textContent = 'Старое';\nif (node.textContent === 'retry') retry();",
           "const html = `\nnode.textContent = 'Старое';\n`;", "/*\nnode.textContent = 'Старое';\n*/"] as $wire) compareSurface($js, $wire, false);
 compareSurface('app/YiiRuntime/Assets/field-offline-store.js', 'node.textContent = "Старое";', false);
-''')
+$path = 'app/Otiz/OtizCalculationReportFilter.php';
+$original = file_get_contents($path);
+$old = <<<'PHP'
+if ($selected['excludeDismissed'] && ($recipient['employment'] ?? null) === 'dismissed') continue;
+            if ($selected['onlyReserved'] && $reserved <= 0) continue;
+PHP;
+$merged = <<<'PHP'
+if (($selected['onlyReserved'] && !($reserved > 0)) || ($selected['excludeDismissed'] && ($recipient['employment'] ?? null) === 'dismissed')) continue;
+PHP;
+$candidate = str_replace($old, $merged, $original, $count);
+if ($count !== 1 || pairSurface($path, $original) !== pairSurface($path, $candidate)) throw new RuntimeException('pure predicate');
+$wrong = str_replace('$reserved <= 0', '$reserved > 0', $original);
+if (pairSurface($path, $wrong) !== pairSurface($path, $original)) throw new RuntimeException('behavioral test fixture');
+$mix = str_replace('$amount < 0', '$amount < 1', $candidate);
+if (pairSurface($path, $mix) === pairSurface($path, $original)) throw new RuntimeException('uncovered change');
+foreach (['file_put_contents("out", "x")', '$reserved = 0', '$reserved++', '$reserved > 1',
+          '$selected["other"]', '$reserved()', '($reserved > 0)()', 'true /* extra */'] as $unsafe) {
+    $changed = str_replace('$reserved > 0', $unsafe, $candidate);
+    if (pairSurface($path, $original) === pairSurface($path, $changed)) throw new RuntimeException($unsafe);
+}
+''', cwd=ROOT)
+
+# A pure but wrong predicate passes the shape check; the behavioral check must veto it.
+probe, separator, _ = (ROOT / 'deploy/production/pair-probe.php').read_text().partition("require 'app/autoload.php';")
+assert separator
+source = (ROOT / 'app/Otiz/OtizCalculationReportFilter.php').read_text()
+with tempfile.TemporaryDirectory() as work:
+    candidate = Path(work) / 'filter.php'
+    for replacement, expected in [('$reserved <= 0', 0), ('!($reserved > 0)', 0), ('$reserved > 0', 22)]:
+        candidate.write_text(source.replace('$reserved <= 0', replacement))
+        check = subprocess.run(['php', '--', str(candidate)], text=True,
+                               input=probe + 'require $argv[1]; exit(reportFilterContract() ? 0 : 22);')
+        assert check.returncode == expected, replacement
 
 fixture = '''
 source deploy/production/recovery.sh
