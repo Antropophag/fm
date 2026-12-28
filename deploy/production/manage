@@ -796,6 +796,10 @@ main(){
   export_config
   public_route_config
   case $VERB in
+    rotation-check)
+      lock
+      python3 "$ROOT/deploy/production/rotate.py" "$FMONITOR_BACKUP_ROOT" \
+        "$FMONITOR_DEPLOY_STATE_DIR" "$COMPOSE_PROJECT_NAME" "${ARG_PATH:-}" --check-only;;
     public-check) public_check;;
     enable-otiz-display|enable-osticket|enable-mail-worker|disable-mail-worker) enable_integration;;
     hybrid-enable) hybrid_enable;; rollback) hybrid_rollback;; nightly-backup) nightly_backup;;

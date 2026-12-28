@@ -92,6 +92,11 @@ rotate_after_success(){ echo rotate; }
 '''
 assert shell(fixture + 'result=ok; update_cmd') == ['backup','updating','migrate','ready','installed','rotate']
 assert shell(fixture + '''
+rotate_after_success(){ echo rotation-failed; return 1; }
+note(){ :; }; public_check_locked(){ echo public-check; }
+result=ok; if update_cmd; then exit 1; fi
+''') == ['backup','updating','migrate','ready','installed','rotation-failed','public-check']
+assert shell(fixture + '''
 stop_all_writers(){ :; }; note(){ :; }; provision(){ return 1; }
 result=ok; if update_cmd; then exit 1; fi
 ''') == ['backup','updating','failed']

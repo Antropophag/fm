@@ -1,4 +1,5 @@
 """Run under manage's project lock, only after a successful update or verified nightly."""
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -9,7 +10,7 @@ import stat
 import sys
 
 
-LIMITS = {'update': 3, 'nightly': 7}
+LIMITS = {'update': 2, 'nightly': 3}
 UPDATE = re.compile(r'update-([a-f0-9]{40})-([0-9]{8}T[0-9]{6}Z)-[0-9]+')
 NIGHTLY = re.compile(r'nightly-([0-9]{10})-[0-9]+')
 FILES = ('restore.env', 'private-manifest.json', 'runtime/manifest.json',
@@ -57,7 +58,22 @@ def inspect(path, project, verify=False):
     return [[s.st_ino, s.st_ctime_ns, s.st_size, s.st_blocks * 512] for s in stats]
 
 
-def rotate(root, state, project, current, apply=False, history=()):
+class RotationError(ValueError):
+    pass
+
+
+@contextmanager
+def checking(stage, kind, name):
+    # Only pass names validated by the category pattern, never exception text.
+    try:
+        yield
+    except RotationError:
+        raise
+    except (OSError, ValueError, LookupError, TypeError, RecursionError):
+        raise RotationError(f'Rotation stopped: {stage} {kind} {name}') from None
+
+
+def rotate(root, state, project, current, apply=False, history=(), check_only=False):
     for directory in (root, state):
         require(directory.is_absolute() and directory.resolve() == directory)
         private(directory, True)
@@ -65,47 +81,59 @@ def rotate(root, state, project, current, apply=False, history=()):
     pattern = {'update': UPDATE, 'nightly': NIGHTLY}[kind]
     require(pattern.fullmatch(current))
     records = state / 'rotation-v1'
-    records.mkdir(mode=0o700, exist_ok=True)
+    if not check_only:
+        records.mkdir(mode=0o700, exist_ok=True)
     private(records, True)
     # Never infer success from a directory name: failed migrations use update-* too.
-    approved = set(history) | {current}
+    approved = set() if check_only else set(history) | {current}
+    receipts = {p.name for p in records.iterdir() if pattern.fullmatch(p.name)}
     inventory = []
     for path in root.iterdir():
         match = pattern.fullmatch(path.name)
         if not match:
             continue
         record = records / path.name
-        if not record.exists() and path.name not in approved:
+        registered = path.name in receipts
+        if not registered and path.name not in approved:
             print('Protected (no success receipt):', path.name)
             continue
-        if not record.exists():
-            fingerprint = inspect(path, project, verify=True)
-            with record.open('x') as out:
-                json.dump(fingerprint, out)
-        private(record)
-        fingerprint = json.loads(record.read_text())
-        require(fingerprint == inspect(path, project))
+        with checking('inventory', kind, path.name):
+            if not registered:
+                fingerprint = inspect(path, project, verify=True)
+                with record.open('x') as out:
+                    json.dump(fingerprint, out)
+            private(record)
+            fingerprint = json.loads(record.read_text())
+            require(fingerprint == inspect(path, project))
+        receipts.discard(path.name)
         inventory.append((match[match.lastindex], path, fingerprint))
+    if receipts:
+        raise RotationError(f'Rotation stopped: receipt {kind} {min(receipts)}')
     inventory.sort(reverse=True)
     keep = inventory[:LIMITS[kind]]
-    require(any(path.name == current for _, path, _ in keep))
+    with checking('current', kind, current):
+        retained = {path.name: fp for _, path, fp in keep}
+        require(current in retained)
+        require(inspect(root / current, project) == retained[current])
     expired = inventory[LIMITS[kind]:]
     planned = sum(s[3] for _, _, fp in expired for s in fp)
-    preview = records / (kind + '.preview')
-    execute = apply and preview.exists()
+    # A preview under the previous retention policy cannot authorize deletion.
+    preview = records / f'{kind}.keep-{LIMITS[kind]}.preview'
+    execute = not check_only and apply and preview.exists()
     print('Rotation', kind, 'apply' if execute else 'dry-run', 'eligible:', len(inventory),
           'allocated bytes:', sum(s[3] for _, _, fp in inventory for s in fp), 'expired bytes:', planned)
     before = shutil.disk_usage(root).free
     for _, path, fp in expired:
         print('Remove:' if execute else 'Would remove:', path.name, sum(s[3] for s in fp))
         if execute:
-            require(inspect(path, project) == fp)
-            for name in FILES:
-                (path / name).unlink()
-            (path / 'runtime').rmdir()
-            path.rmdir()
-            (records / path.name).unlink()
-    if not execute:
+            with checking('apply', kind, path.name):
+                require(inspect(path, project) == fp)
+                for name in FILES:
+                    (path / name).unlink()
+                (path / 'runtime').rmdir()
+                path.rmdir()
+                (records / path.name).unlink()
+    if not execute and not check_only:
         preview.touch(mode=0o600)
     free = shutil.disk_usage(root).free
     print('Free bytes:', free, 'change:', free - before)
@@ -115,7 +143,17 @@ def rotate(root, state, project, current, apply=False, history=()):
 
 if __name__ == '__main__':
     os.umask(0o077)
-    history = os.environ.get('FM2_BACKUP_SUCCESS_FILE')
-    rotate(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4],
-           os.environ.get('FM2_BACKUP_ROTATION') == 'apply',
-           Path(history).read_text().splitlines() if history else ())
+    check_only = sys.argv[5:] == ['--check-only']
+    history = None if check_only else os.environ.get('FM2_BACKUP_SUCCESS_FILE')
+    if len(sys.argv) not in (5, 6) or (len(sys.argv) == 6 and not check_only):
+        sys.exit('Rotation stopped: invalid arguments')
+    current = sys.argv[4]
+    if not (UPDATE.fullmatch(current) or NIGHTLY.fullmatch(current)):
+        sys.exit('Rotation stopped: invalid backup identifier')
+    try:
+        with checking('setup', current.split('-')[0], current):
+            approved = Path(history).read_text().splitlines() if history else ()
+            rotate(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], current,
+                   os.environ.get('FM2_BACKUP_ROTATION') == 'apply', approved, check_only)
+    except RotationError as error:
+        sys.exit(str(error))

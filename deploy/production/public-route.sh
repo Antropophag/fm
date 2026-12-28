@@ -113,7 +113,11 @@ public_confirm(){
 }
 
 public_check(){
-  lock; prereq; installed; installed_image
+  lock; prereq; public_check_locked
+}
+
+public_check_locked(){
+  installed; installed_image
   [[ -n $FMONITOR_ROUTER_IPV4 ]] || fail public-target
   local marker=$HD/public-route.attempt status HOLDER_ID='' HOLDER_SERVICE=''
   status=$(public_probe) || fail public-response
