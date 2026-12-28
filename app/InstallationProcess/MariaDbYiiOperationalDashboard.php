@@ -26,18 +26,25 @@ final readonly class MariaDbYiiOperationalDashboard implements YiiOperationalDas
 
     public function read(string $cutoff, string $windowEnd, array $weeks): array
     {
-        [$joins, $where, $active, $completed, $start, $finish, $stages] = $this->source();
+        [$joins, $where, $start, $finish, $stages] = $this->source();
+        $completed = $stages['completed'];
         $base = $joins['base'];
         $tables = $base . $joins['orders'] . $joins['deadlines'];
         $params = [':cutoff' => $cutoff, ':windowEnd' => $windowEnd];
+        $facts = ["{$start} planned_start", "{$finish} planned_finish"];
+        $stageRefs = [];
+        foreach ($stages as $key => $predicate) {
+            $facts[] = "({$predicate}) `{$key}`";
+            $stageRefs[$key] = "cases.`{$key}`";
+        }
         $columns = [
             'COUNT(*) total',
-            "COALESCE(SUM({$active}),0) active",
-            "COALESCE(SUM(NOT({$completed}) AND {$finish} IS NOT NULL AND {$finish}<:cutoff),0) overdue",
-            "COALESCE(SUM({$start} BETWEEN :cutoff AND :windowEnd),0) upcoming",
+            'COALESCE(SUM(cases.installation OR cases.document_closeout),0) active',
+            'COALESCE(SUM(NOT cases.completed AND planned_finish IS NOT NULL AND planned_finish<:cutoff),0) overdue',
+            'COALESCE(SUM(planned_start BETWEEN :cutoff AND :windowEnd),0) upcoming',
         ];
-        $risk = MariaDbYiiObjectQueue::startRiskPredicates($stages, $start);
-        foreach ($stages + $risk as $key => $predicate) {
+        $risk = MariaDbYiiObjectQueue::startRiskPredicates($stageRefs, 'planned_start');
+        foreach ($stageRefs + $risk as $key => $predicate) {
             $columns[] = "COALESCE(SUM({$predicate}),0) `{$key}`";
         }
 
@@ -52,8 +59,8 @@ final readonly class MariaDbYiiOperationalDashboard implements YiiOperationalDas
 
         // Weekly counts use the same cases as the stage and risk totals.
         foreach ($weeks as $index => [$weekStart, $weekEnd]) {
-            $columns[] = "COALESCE(SUM({$start} BETWEEN :ws{$index} AND :we{$index}),0) starts_{$index}";
-            $columns[] = "COALESCE(SUM({$finish} BETWEEN :ws{$index} AND :we{$index}),0) finishes_{$index}";
+            $columns[] = "COALESCE(SUM(planned_start BETWEEN :ws{$index} AND :we{$index}),0) starts_{$index}";
+            $columns[] = "COALESCE(SUM(planned_finish BETWEEN :ws{$index} AND :we{$index}),0) finishes_{$index}";
             $params[":ws{$index}"] = $weekStart;
             $params[":we{$index}"] = $weekEnd;
         }
@@ -61,7 +68,9 @@ final readonly class MariaDbYiiOperationalDashboard implements YiiOperationalDas
         // Rank once per item instead of probing the same case history for every stage and risk.
         $checklist = MariaDbYiiObjectQueue::checklistJoin($this->prefix);
         $metrics = $this->db->createCommand(
-            'SELECT ' . implode(',', $columns) . $tables . $joins['originals'] . $checklist . $where,
+            // MariaDB's unlimited LIMIT prevents derived-table merging: validate dates once per case.
+            'SELECT ' . implode(',', $columns) . ' FROM (SELECT ' . implode(',', $facts)
+            . $tables . $joins['originals'] . $checklist . $where . ' LIMIT 18446744073709551615) cases',
             $params + MariaDbYiiObjectQueue::startRiskParams($cutoff),
         )->queryOne();
         if ($metrics === false) throw new \RuntimeException('Dashboard aggregate unavailable.');
@@ -103,9 +112,8 @@ final readonly class MariaDbYiiOperationalDashboard implements YiiOperationalDas
         $start = MariaDbYiiObjectQueue::plannedStartDateExpression('l.workdatestart');
         $finish = "CASE WHEN dc.new_deadline REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN dc.new_deadline WHEN LEFT(NULLIF(l.workdateendadjusted,''),10) REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND LEFT(l.workdateendadjusted,4)<>'0000' THEN LEFT(l.workdateendadjusted,10) WHEN LEFT(l.plan_finish_date,10) REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND LEFT(l.plan_finish_date,4)<>'0000' THEN LEFT(l.plan_finish_date,10) ELSE NULL END";
         $stages = MariaDbYiiObjectQueue::stagePredicates($p);
-        $active = "({$stages['installation']}) OR ({$stages['document_closeout']})";
         $stages['completed'] = $completed;
-        return [compact('base', 'orders', 'originals', 'deadlines'), " WHERE {$source}", $active, $completed, $start, $finish, $stages];
+        return [compact('base', 'orders', 'originals', 'deadlines'), " WHERE {$source}", $start, $finish, $stages];
     }
 
     private static function rows(array $rows): array

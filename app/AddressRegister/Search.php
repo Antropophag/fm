@@ -25,13 +25,20 @@ final class Search
         if ($parsedQuery['conflict']) return [];
 
         $candidates = [];
+        $lastAddress = null;
         foreach ($rows as $index => $record) {
             $extra = array_map(static fn (mixed $value): string => self::normalize((string) $value), $record['extra'] ?? []);
             if (self::containsAny($extra, $normalizedQuery)) {
                 $candidates[$index] = ['record' => $record, 'street' => '', 'extraMatch' => true];
                 continue;
             }
-            $parsed = self::parse((string) ($record['address'] ?? ''), false);
+            // Adjacent lifts often share an address, but not the entrance override.
+            $address = (string) ($record['address'] ?? '');
+            if ($address !== $lastAddress) {
+                $lastAddress = $address;
+                $addressParts = self::parse($address, false);
+            }
+            $parsed = $addressParts;
             $entrance = self::entrance((string) ($record['entrance'] ?? ''));
             if ($entrance !== '') $parsed['entrance'] = $entrance;
             if (!self::componentsMatch($parsedQuery, $parsed)) continue;
@@ -41,20 +48,20 @@ final class Search
         if ($parsedQuery['words'] !== []) {
             foreach ($parsedQuery['words'] as $word) {
                 $exact = [];
-                $fuzzyDocs = [];
                 $fuzzyOwners = [];
+                $hasDigit = preg_match('/\d/u', $word) === 1;
                 foreach ($candidates as $index => $candidate) {
-                    $hasDigit = preg_match('/\d/u', $word) === 1;
                     $exactWord = $hasDigit ? in_array($word, explode(' ', $candidate['street']), true) : str_contains($candidate['street'], $word);
                     if ($candidate['extraMatch'] || $exactWord) $exact[$index] = $candidate;
                     elseif (mb_strlen($word) >= 5) foreach (explode(' ', $candidate['street']) as $candidateWord) {
                         if (mb_strlen($candidateWord) < 5) continue;
-                        $fuzzyDocs[] = $candidateWord;
-                        $fuzzyOwners[] = $index;
+                        $fuzzyOwners[$candidateWord][] = $index;
                     }
                 }
-                if ($fuzzyDocs !== []) {
-                    $fuse = new Fuse(array_values($fuzzyDocs), [
+                if ($fuzzyOwners !== []) {
+                    // Match each distinct word once; PHP converts numeric keys to integers.
+                    $fuzzyDocs = array_map('strval', array_keys($fuzzyOwners));
+                    $fuse = new Fuse($fuzzyDocs, [
                         'threshold' => mb_strlen($word) <= 5 ? 0.2 : 0.28,
                         'distance' => 1000,
                         'ignoreLocation' => true,
@@ -64,8 +71,9 @@ final class Search
                     foreach ($fuse->search($word) as $match) {
                         $position = (int) $match['refIndex'];
                         if (self::editDistance($word, $fuzzyDocs[$position]) > max(1, (int) floor(mb_strlen($word) * 0.28))) continue;
-                        $index = $fuzzyOwners[$position];
-                        $exact[$index] = $candidates[$index];
+                        foreach ($fuzzyOwners[$fuzzyDocs[$position]] as $index) {
+                            $exact[$index] = $candidates[$index];
+                        }
                     }
                 }
                 $candidates = $exact;
