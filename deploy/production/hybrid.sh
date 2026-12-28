@@ -337,9 +337,56 @@ hybrid_no_oneoffs(){
   ! grep -Eiv '^(false)?$' <<<"$oneoffs" >/dev/null
 }
 
+drain_control(){
+  # The host already needs Python for backup rotation; macOS lacks GNU timeout.
+  python3 -c 'import subprocess,sys; sys.exit(subprocess.run(sys.argv[1:], timeout=8).returncode)' docker exec "$1" php -r '
+    require "app/Jobs/JobDrain.php";
+    echo (new FMonitor2\Jobs\JobDrain())->control($argv[1], $argv[2]);' "$2" "$3"
+}
+
+# Pin the consumers, including the previous mail topology, before stopping anyone.
+drain_inventory(){
+  local ids
+  ids=$(dc ps --all --status running --status restarting --status paused -q jobs-scheduler jobs-worker jobs-mail) || return 1
+  if [[ -n $ids ]]; then
+    docker inspect --format '{{.Id}}:{{.State.StartedAt}}' $ids | LC_ALL=C sort || return 1
+  fi
+}
+
+drain_jobs() (
+  local owner ids current id status busy start=$SECONDS report=0 elapsed
+  hybrid_no_oneoffs || exit 1
+  ids=$(drain_inventory) || exit 1
+  [[ -n $ids ]] || exit 0
+  owner=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n') || exit 1
+  trap 'for id in $ids; do drain_control "${id%%:*}" cancel "$owner" >/dev/null || :; done' EXIT
+  trap 'exit 1' INT TERM HUP
+  while :; do
+    busy=0
+    for id in $ids; do
+      status=$(drain_control "${id%%:*}" poll "$owner") || exit 1
+      case $status in idle) ;; waiting) busy=$((busy+1));; *) exit 1;; esac
+    done
+    elapsed=$((SECONDS-start))
+    if (( elapsed >= 300 )); then note 'Drain timeout; services not stopped.' >&2; exit 1; fi
+    if (( busy == 0 )); then
+      hybrid_no_oneoffs || exit 1
+      current=$(drain_inventory) || exit 1
+      [[ $current == "$ids" ]] || exit 1
+      trap - EXIT
+      exit 0
+    fi
+    if (( elapsed >= report )); then
+      note "Waiting for background processes: $busy; ${elapsed}s/300s" >&2
+      report=$((elapsed+15))
+    fi
+    sleep 2 || exit 1
+  done
+)
+
 hybrid_stop_jobs(){
   local service id
-  hybrid_no_oneoffs || return 1
+  drain_jobs || return 1
   for service in jobs-scheduler jobs-worker jobs-mail; do
     id=$(dc ps -q "$service") || return 1
     [[ -n $id ]] || continue
