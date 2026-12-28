@@ -94,6 +94,12 @@ final class OtizDisplayScheduler
         stream_set_blocking($this->report, false);
     }
 
+    public function drained(int $monotonicSeconds): bool
+    {
+        if ($this->child !== null) $this->tick($monotonicSeconds);
+        return $this->child === null;
+    }
+
     public function stop(): void
     {
         if (is_resource($this->child)) {

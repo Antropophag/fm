@@ -56,13 +56,14 @@ try {
     $scheduler->tick(0);
     $wait(static fn(): bool => count($runs()) === 1);
     assertSameValue(0700, fileperms($dir) & 0777, 'private shared directory');
-    $scheduler->tick(63);
+    assertSameValue(false, $scheduler->drained(63), 'active preparation prevents shutdown');
     file_put_contents($dir.'/finish', '0');
     $wait(static function () use ($scheduler, $log): bool {
-        $scheduler->tick(70);
+        if (!$scheduler->drained(70)) return false;
         return is_file($log) && str_contains(file_get_contents($log), 'OTIZ_DISPLAY_PREPARE_OK');
     });
     assertSameValue(true, str_contains(file_get_contents($log), 'OTIZ_DISPLAY_PREPARE_OK processed=17 published=12 duration_ms=432'), 'only numeric build report reaches scheduler');
+    assertSameValue(true, $scheduler->drained(3670), 'drain cannot start another preparation');
     $scheduler->tick(3669);
     assertSameValue(1, count($runs()), 'delay starts at completion, not at launch');
     file_put_contents($dir.'/finish', '69');
