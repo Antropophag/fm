@@ -135,6 +135,53 @@ class Rotation(unittest.TestCase):
             self.run_rotation(paths[-1])
         self.assertTrue(paths[0].exists())
 
+    def test_reconcile_archives_only_expired_receipts_and_previews(self):
+        paths = [self.backup(i) for i in range(5)]
+        self.run_rotation(paths[-1], [p.name for p in paths], apply=False)
+        records = self.state / 'rotation-v1'
+        original = (records / paths[0].name).read_bytes()
+        paths[0].rename(self.state / 'gone')
+        paths[-1].rename(self.state / 'recent')
+        with self.assertRaises(ValueError):
+            rotate.reconcile_updates(self.root, self.state, 'test')
+        self.assertTrue((records / paths[0].name).exists())
+        (self.state / 'recent').rename(paths[-1])
+        rotate.reconcile_updates(self.root, self.state, 'test')
+        self.assertEqual(original, (records / 'missing' / paths[0].name).read_bytes())
+        self.assertTrue(all(p.exists() for p in paths[1:]))
+        self.run_rotation(paths[-1])
+        self.assertEqual([p.exists() for p in paths[1:]], [False, False, True, True])
+
+    def test_reconcile_rejects_tampering_and_missing_retained_copy(self):
+        paths = [self.backup(i) for i in range(4)]
+        self.run_rotation(paths[-1], [p.name for p in paths], apply=False)
+        paths[0].rename(self.state / 'gone')
+        paths[2].rename(self.state / 'recent')
+        with self.assertRaises(ValueError):
+            rotate.reconcile_updates(self.root, self.state, 'test')
+        (self.state / 'recent').rename(paths[2])
+        (paths[-1] / 'runtime/state.tar').write_bytes(b'changed')
+        with self.assertRaises(ValueError):
+            rotate.reconcile_updates(self.root, self.state, 'test')
+        self.assertTrue((self.state / 'rotation-v1' / paths[0].name).exists())
+
+    def test_reconcile_does_not_replace_archive_or_accept_dangling_link(self):
+        paths = [self.backup(i) for i in range(3)]
+        self.run_rotation(paths[-1], [p.name for p in paths], apply=False)
+        records = self.state / 'rotation-v1'
+        paths[0].rename(self.state / 'gone')
+        paths[0].symlink_to(self.state / 'missing')
+        with self.assertRaises(ValueError):
+            rotate.reconcile_updates(self.root, self.state, 'test')
+        paths[0].unlink()
+        (records / 'missing').mkdir()
+        conflict = records / 'missing' / paths[0].name
+        conflict.write_text('original')
+        with self.assertRaises(ValueError):
+            rotate.reconcile_updates(self.root, self.state, 'test')
+        self.assertEqual('original', conflict.read_text())
+        self.assertTrue((records / paths[0].name).exists())
+
     def test_bad_checksum_not_registered(self):
         path = self.backup(1)
         (path / 'runtime/state.tar').write_bytes(b'broken')

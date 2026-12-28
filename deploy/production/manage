@@ -796,6 +796,11 @@ main(){
   export_config
   public_route_config
   case $VERB in
+    reconcile-updates)
+      lock; prereq; installed; installed_image
+      [[ ${EXPECTED_SOURCE:-} =~ ^[0-9a-f]{40}$ && $EXPECTED_SOURCE == "$FMONITOR_SOURCE_REVISION" ]] || fail revision
+      python3 "$ROOT/deploy/production/rotate.py" "$FMONITOR_BACKUP_ROOT" \
+        "$FMONITOR_DEPLOY_STATE_DIR" "$COMPOSE_PROJECT_NAME" --reconcile-updates;;
     rotation-check)
       lock
       python3 "$ROOT/deploy/production/rotate.py" "$FMONITOR_BACKUP_ROOT" \

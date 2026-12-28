@@ -25,8 +25,16 @@ class ProductionRunner(unittest.TestCase):
         path = ROOT / '.gitlab-ci.yml'
         self.assertTrue(path.is_file(), 'INTENDED_RED: corporate GitLab deployment job is missing')
         value = yaml.safe_load(path.read_text())
-        self.assertEqual({'stages', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid', 'enable_fm2_otiz_display', 'enable_fm2_osticket', 'enable_fm2_mail_worker', 'disable_fm2_mail_worker', 'monitor_fm2_public', 'monitor_fm2_midpoint'}, set(value))
+        self.assertEqual({'stages', 'reconcile_fm2_updates', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid', 'enable_fm2_otiz_display', 'enable_fm2_osticket', 'enable_fm2_mail_worker', 'disable_fm2_mail_worker', 'monitor_fm2_public', 'monitor_fm2_midpoint'}, set(value))
         self.assertEqual(['deploy'], value['stages'])
+        recovery = value['reconcile_fm2_updates']
+        activation = value['enable_fm2_otiz_display']
+        for key in ('rules', 'environment', 'resource_group', 'tags', 'interruptible'):
+            self.assertEqual(activation[key], recovery[key])
+        self.assertEqual([], recovery['needs'])  # Available after failed rotation.
+        self.assertEqual(activation['script'][:7], recovery['script'][:7])
+        self.assertEqual(['EXPECTED_SOURCE="$CI_COMMIT_SHA" bash deploy/production/manage reconcile-updates --env-file .env',
+                          'make status'], recovery['script'][7:])
         job = value['deploy_fm2_production']
         self.assertEqual('deploy', job['stage'])
         self.assertEqual(['web-03'], job['tags'])

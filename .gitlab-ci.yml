@@ -89,6 +89,20 @@ disable_fm2_mail_worker:
     - make public-check
     - make status
 
+reconcile_fm2_updates:
+  <<: *protected_activation
+  needs: []
+  script:
+    - cd /opt/fm2
+    - test "${CI_DEBUG_TRACE:-false}" = false
+    - test "$(git branch --show-current)" = main
+    - test "$(git rev-parse HEAD)" = "$CI_COMMIT_SHA"
+    - test "$(git ls-remote "$(git config branch.main.remote)" refs/heads/main | cut -f1)" = "$CI_COMMIT_SHA"
+    - checkout_status=$(git status --porcelain --untracked-files=all)
+    - test -z "$checkout_status"
+    - EXPECTED_SOURCE="$CI_COMMIT_SHA" bash deploy/production/manage reconcile-updates --env-file .env
+    - make status
+
 enable_fm2_osticket:
   stage: deploy
   tags: [web-03]
