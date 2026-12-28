@@ -13,8 +13,9 @@ final class RskrHistoryInput
     public static function validate(array $input, string $received): array
     {
         self::keys($input, ['format','contract','year','snapshot','sources','rows']);
-        self::ensure($input['format'] === 'rskr-plan-08-05/v1' && is_array($input['sources']));
-        self::keys($input['sources'], ['plan','08','05']);
+        $withFacts = $input['format'] === 'rskr-plan-08-05-tmc/v2';
+        self::ensure(($withFacts || $input['format'] === 'rskr-plan-08-05/v1') && is_array($input['sources']));
+        self::keys($input['sources'], $withFacts ? ['plan','08','05','tmc'] : ['plan','08','05']);
         ksort($input['sources'], SORT_STRING);
         foreach ($input['sources'] as $digest) {
             self::ensure(is_string($digest) && preg_match('/^[a-f0-9]{64}$/D', $digest) === 1);
@@ -31,7 +32,9 @@ final class RskrHistoryInput
         foreach ($rows as $row) {
             self::ensure(is_array($row) && is_string($row['status'] ?? null));
             $exact = $row['status'] === 'exact';
-            self::keys($row, ['line','reg','unom','kind','status', ...($exact ? ['line08','line05','workId'] : ['reason'])]);
+            $fields = $exact ? ['line08','line05','workId'] : ['reason'];
+            if ($exact && $withFacts) $fields[] = 'facts';
+            self::keys($row, ['line','reg','unom','kind','status', ...$fields]);
             self::ensure(self::line($row['line']) && in_array($row['kind'], ['design','replacement'], true));
             foreach (['reg','unom'] as $key) {
                 self::ensure(is_string($row[$key]) && strlen($row[$key]) <= 128);
@@ -54,6 +57,7 @@ final class RskrHistoryInput
                 self::ensure(!isset($seen[$field][$row[$field]]));
                 $seen[$field][$row[$field]] = true;
             }
+            if ($withFacts) RskrDesignFacts::validate($row['kind'], $row['facts']);
             $exactRegs[$row['reg']] = true;
         }
         foreach ($exactRegs as $reg => $_) {

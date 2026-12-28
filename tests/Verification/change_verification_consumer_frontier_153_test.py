@@ -370,6 +370,7 @@ class ConsumerFrontier(unittest.TestCase):
             "app/InstallationProcess/MariaDbRskrHistoryStore.php",
             "app/InstallationProcess/RskrHistoryApplication.php",
             "app/InstallationProcess/RskrHistoryInput.php",
+            "app/InstallationProcess/RskrDesignFacts.php",
             "app/InstallationProcess/RskrHistorySchemaMigration.php",
             "app/RuntimeRestore/RuntimeRecoverySchemaV51.php",
         ]
