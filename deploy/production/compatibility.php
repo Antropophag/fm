@@ -76,6 +76,34 @@ JS;
     return $normalized === null ? 'raw:' . $source : 'script:' . $normalized;
 }
 
+// Only the guards between validated object membership and appending a recipient
+// may vary. Each operand has two possible outcomes, all exercised by the probe.
+// This is a closed grammar, not a blacklist of PHP effects. Never eval the source.
+function reportSelectionSurface(string $source): string
+{
+    $before = 'if (!isset($allowedObjects[$objectId])) continue;';
+    $after = '$filteredRecipients[] = $recipient;';
+    if (substr_count($source, $before) !== 1 || substr_count($source, $after) !== 1) return $source;
+    $start = strpos($source, $before) + strlen($before);
+    $end = strpos($source, $after);
+    if ($end <= $start || $end - $start > 1024) return $source;
+    $guards = substr($source, $start, $end - $start);
+    $grammar = <<<'PCRE'
+~\A\s*+(?:if\s*+\(\s*+(?&expr)\s*+\)\s*+continue;\s*+){1,2}\z
+(?(DEFINE)
+  (?<expr> (?&term) (?:\s*+(?:&&|\|\|)\s*+(?&term))* )
+  (?<term> (?:!\s*+)* (?:
+      \$selected\['(?:excludeDismissed|onlyReserved)'\]
+    | \(\$recipient\['employment'\]\s*+\?\?\s*+null\)\s*+===\s*+'dismissed'
+    | \$reserved\s*+(?:<=|===|>)\s*+0
+    | \(\s*+(?&expr)\s*+\)
+  ))
+)~xD
+PCRE;
+    if (preg_match($grammar, $guards) !== 1) return $source;
+    return substr_replace($source, "\0recipient-guards\0", $start, $end - $start);
+}
+
 // Additional comparison only. Never erase executable differences from the full digest.
 function pairSurface(string $name, string $source): string
 {
@@ -92,6 +120,9 @@ function pairSurface(string $name, string $source): string
     }
     $normalized = preg_replace($pattern, "\0pair-v2\0", $source, -1, $count);
     if ($normalized === null || $count !== 1 || str_contains($source, "\0")) return 'raw:' . $source;
+    if ($name === 'app/Otiz/OtizCalculationReportFilter.php') {
+        $normalized = reportSelectionSurface($normalized);
+    }
     return 'normalized:' . $normalized;
 }
 

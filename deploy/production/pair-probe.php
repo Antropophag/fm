@@ -8,9 +8,62 @@ use FMonitor2\InstallationProcess\JobsSchemaMigration;
 use FMonitor2\Jobs\MariaDbJobQueue;
 use FMonitor2\Otiz\OtizCalculationReportFilter;
 
+// Independent oracle: bits 0..3 mean frame, completed, dismissed, no reserve.
+// A row survives exactly when it shares no bits with the requested exclusions.
+// Exercise the real read model before opening any database connection.
+function reportFilterContract(): bool
+{
+    $keys = ['excludeFrame', 'excludeCompleted', 'excludeDismissed', 'onlyReserved'];
+    $objects = $rows = [];
+    for ($i = 0; $i < 4; ++$i) {
+        $objects[] = ['objectId' => $i + 1, 'shaftBp' => ($i & 1) ? 12500 : 10000,
+            'objectStatus' => ($i & 2) ? 'completed' : 'active'];
+        for ($bits = $i; $bits < 16; $bits += 4) {
+            $rows[$bits] = ['objectId' => $i + 1, 'employeeId' => 'E'.$bits,
+                'employment' => ($bits & 4) ? 'dismissed' : 'unknown',
+                'amountCents' => 100 + $bits, 'reservedCents' => ($bits & 8) ? 0 : $bits + 1];
+        }
+    }
+    $saved = ['objects' => $objects, 'recipients' => array_values($rows), 'revision' => 7];
+    for ($mask = 0; $mask < 16; ++$mask) {
+        $filters = [];
+        foreach ($keys as $bit => $key) $filters[$key] = (bool) ($mask & (1 << $bit));
+        $selected = $visible = [];
+        foreach ($objects as $object) {
+            $amount = $reserve = 0;
+            foreach ($rows as $bits => $row) {
+                if ($row['objectId'] !== $object['objectId'] || ($mask & $bits)) continue;
+                $selected[] = $row;
+                $amount += $row['amountCents'];
+                $reserve += $row['reservedCents'];
+            }
+            if ($amount) $visible[] = $object + ['payableCents' => $amount, 'reservedCents' => $reserve];
+        }
+        $totals = ['totalCents' => array_sum(array_column($visible, 'payableCents')),
+            'reservedCents' => array_sum(array_column($visible, 'reservedCents'))];
+        $expected = ['calculation' => ['objects' => $visible, 'recipients' => $selected, 'revision' => 7] + $totals,
+            'filters' => $filters] + $totals + ['excludedRecipients' => count($rows) - count($selected)];
+        $wire = array_map(static fn(bool $on): string => $on ? '1' : '0', $filters);
+        foreach ([$wire, array_filter($wire)] as $query) {
+            $input = $saved;
+            if (OtizCalculationReportFilter::apply($input, $query) !== $expected || $input !== $saved) return false;
+        }
+    }
+    foreach ([['onlyReserved' => 'yes'], ['unknown' => '1']] as $invalid) {
+        try {
+            OtizCalculationReportFilter::apply($saved, $invalid);
+            return false;
+        } catch (DomainException $error) {
+            if ($error->getMessage() !== 'INVALID_FILTER') return false;
+        }
+    }
+    return true;
+}
+
 require 'app/autoload.php';
 $phase = $argv[1] ?? '';
 if (!in_array($phase, ['seed', 'switch', 'return'], true)) exit(2);
+if (!reportFilterContract()) exit(22);
 $db = new mysqli('127.0.0.1', 'probe', 'synthetic', 'probe', 3306);
 if ($phase === 'seed') {
     JobsSchemaMigration::apply($db, 'probe_');
