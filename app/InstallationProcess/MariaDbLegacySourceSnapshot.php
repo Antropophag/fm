@@ -12,7 +12,9 @@ final class MariaDbLegacySourceSnapshot
         $this->source->query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
         $this->source->query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
         try {
-            $statement = $this->source->prepare("SELECT id,ordadr_address,entrance,regnumber,zavnumber,workdatestart,workdatestartadjusted,workdateendadjusted,plan_finish_date,CASE WHEN workdatefinish<=? THEN workdatefinish ELSE NULL END workdatefinish,CASE WHEN ptoactdate<=? THEN ptoactdate ELSE NULL END ptoactdate,responsstroicontrol,CASE WHEN factworkstartdate<=? THEN factworkstartdate ELSE NULL END factworkstartdate,object_status,fact_percent,workstarted,floors,weight,speed,pittype,pitmaterial,paired FROM fm_maintable ORDER BY id");
+            $columns = array_column(MariaDbSchemaInspector::columns($this->source, 'fm_maintable'), 'COLUMN_NAME');
+            $contract = in_array('contractNumber', $columns, true) ? 'contractNumber' : 'NULL AS contractNumber';
+            $statement = $this->source->prepare("SELECT id,ordadr_address,entrance,regnumber,zavnumber,workdatestart,workdatestartadjusted,workdateendadjusted,plan_finish_date,CASE WHEN workdatefinish<=? THEN workdatefinish ELSE NULL END workdatefinish,CASE WHEN ptoactdate<=? THEN ptoactdate ELSE NULL END ptoactdate,responsstroicontrol,CASE WHEN factworkstartdate<=? THEN factworkstartdate ELSE NULL END factworkstartdate,object_status,fact_percent,workstarted,floors,weight,speed,pittype,pitmaterial,paired,{$contract} FROM fm_maintable ORDER BY id");
             $statement->bind_param('sss', $cutoff, $cutoff, $cutoff);
             $statement->execute();
             $rows = $statement->get_result()->fetch_all(MYSQLI_ASSOC);
