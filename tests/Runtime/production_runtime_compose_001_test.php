@@ -178,7 +178,11 @@ try {
     assertSameValue(true, strlen($asset['body']) > 100, 'pilot stylesheet is nonempty');
     $gzipHeaders = ['Accept-Encoding: gzip', 'Via: 1.1 test-proxy'];
     assertSameValue(1, preg_match('~href="(/pilot/assets/pilot\.css\?v=[a-f0-9]+)"~', $login['body'], $version), 'versioned login stylesheet');
-    foreach ([$version[1], '/pilot/assets/shlz.css', '/pilot/assets/navigation.js', '/pilot/assets/shlz-icons/cloud-upload.svg'] as $path) {
+    foreach ([
+        $version[1], '/pilot/assets/shlz.css', '/pilot/assets/navigation.js', '/pilot/assets/shlz-icons/cloud-upload.svg',
+        '/pilot/assets/sidebar-bootstrap.js', '/pilot/assets/control-queue.js', '/pilot/assets/field-shell.json',
+        '/pilot/assets/manifest.webmanifest', '/pilot/assets/field-offline-queue.js',
+    ] as $path) {
         $plain = runtimeHttp($port, $path);
         $compressed = runtimeHttp($port, $path, extraHeaders: $gzipHeaders);
         $headers = strtolower(implode("\n", $compressed['headers']));
