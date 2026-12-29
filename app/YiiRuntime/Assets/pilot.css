@@ -2097,7 +2097,7 @@ a.fm2-control-address::after { content: ''; position: absolute; inset: 0; min-bl
 .fm2-completion-error { grid-column: 1 / -1; margin: 0; color: #a1261f; }
 .fm2-completion-form .shlz-field--error .shlz-input { border-color: #c43d35; }
 .fm2-completion-field-error { display: block; margin-block-start: 4px; color: #a1261f; font-size: 12px; }
-.fm2-completion-form > .shlz-button { grid-column: 1 / -1; justify-self: start; max-inline-size: 100%; overflow-wrap: normal; }
+.fm2-completion-form > .shlz-button { grid-column: 1 / -1; justify-self: start; max-inline-size: 100%; overflow-wrap: normal; scroll-margin-block: 8px; }
 .fm2-completion-form:not(:has(.fm2-completion-details)) { grid-template-columns: minmax(0, 320px); justify-content: start; }
 @container (max-width: 520px) { .fm2-completion-form { grid-template-columns: minmax(0, 1fr); } }
 @container (max-width: 720px) {

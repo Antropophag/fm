@@ -79,6 +79,7 @@ final readonly class MariaDbYiiObjectCard
                 'entrance' => trim((string) $row['entrance']),
                 'registrationNumber' => trim((string) $row['regnumber']),
                 'factoryNumber' => trim((string) ($row['zavnumber'] ?? '')),
+                'contractNumber' => $edits['contractNumber'] ?? ($detailValid ? ObjectContractNumber::fromSnapshot($detail) : null),
                 'plannedStartDate' => YiiObjectCardValues::date($row['workdatestart']),
                 'plannedFinishDate' => YiiObjectCardValues::date($row['plan_finish_date']),
                 'contractNorm' => ContractNormPersistenceFactory::reader($this->db->pdo,$this->prefix)->find($objectId),

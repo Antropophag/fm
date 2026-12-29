@@ -40,6 +40,16 @@ try{
     if(!$target->query("SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='fm2_fm_maintable' AND COLUMN_NAME='zavnumber'")->fetch_row())$target->query("ALTER TABLE fm2_fm_maintable ADD zavnumber VARCHAR(120) NULL COLLATE utf8mb4_bin");
     file_put_contents($config,"FMONITOR_SOURCE_HOST=$host\nFMONITOR_SOURCE_PORT=$port\nFMONITOR_SOURCE_NAME=$sourceName\nFMONITOR_SOURCE_USER=$reader\nFMONITOR_SOURCE_PASSWORD='$readerPassword'\nFMONITOR_MIGRATION_CUTOFF=2026-09-14 23:59:59\n");chmod($config,0600);
     $env=array_replace(getenv(),['FMONITOR_LEGACY_SOURCE_CONFIG'=>$config,'FMONITOR_DB_HOST'=>$host,'FMONITOR_DB_PORT'=>(string)$port,'FMONITOR_DB_NAME'=>$targetName,'FMONITOR_DB_USER'=>$adminUser,'FMONITOR_DB_PASSWORD'=>$adminPassword,'FMONITOR_PROCESS_TABLE_PREFIX'=>'fm2_','FMONITOR_LEGACY_TABLE_PREFIX'=>'fm2_']);
+    $missing = lidbRun($env);
+    assertSameValue(70, $missing[0], 'schema without contract number cannot create objects');
+    $source->query('ALTER TABLE fm_maintable ADD contractNumber VARCHAR(255) NULL');
+    $source->query("UPDATE fm_maintable SET contractNumber=CONCAT('  00',id,'/Л  ') WHERE id<>508");
+    $invalid = lidbRun($env);
+    assertSameValue(70, $invalid[0], 'one missing number rejects the batch');
+    foreach (['fm2_fm_maintable','fm2_fm2_installation_cases','fm2_fm2_pilot_object_details'] as $table) {
+        assertSameValue(0, (int)$target->query("SELECT COUNT(*) FROM `$table`")->fetch_column(), 'missing number rolls back '.$table);
+    }
+    $source->query("UPDATE fm_maintable SET contractNumber='00508/Л' WHERE id=508");
     $beforeSource=$source->query("SELECT TABLE_NAME,TABLE_ROWS FROM information_schema.TABLES WHERE TABLE_SCHEMA='".$source->real_escape_string($sourceName)."' ORDER BY TABLE_NAME")->fetch_all(MYSQLI_ASSOC);
     $target->query("CREATE TRIGGER lidb_fault BEFORE INSERT ON fm2_fm2_pilot_object_details FOR EACH ROW BEGIN IF NEW.object_id=508 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture failure'; END IF; END");
     $failed=lidbRun($env);assertSameValue(true,$failed[0]!==0,'mid-import fault rejected');foreach(['fm2_fm2_installation_cases','fm2_fm2_pilot_object_details','fm2_fm2_checklist_template_snapshots','fm2_fm2_checklist_template_associations','fm2_fm_maintable']as$table)assertSameValue(0,(int)$target->query("SELECT COUNT(*) FROM `$table`")->fetch_column(),'fault publishes no partial '.$table);$target->query('DROP TRIGGER lidb_fault');
@@ -50,9 +60,24 @@ try{
     assertSameValue([null],array_column($target->query('SELECT workdatefinish FROM fm2_fm_maintable WHERE id=512')->fetch_all(MYSQLI_ASSOC),'workdatefinish'),'future completion is absent from cutoff snapshot');
     assertSameValue([4,1,4],[(int)$target->query('SELECT COUNT(*) FROM fm2_fm2_pilot_object_details')->fetch_column(),(int)$target->query('SELECT COUNT(*) FROM fm2_fm2_checklist_template_snapshots')->fetch_column(),(int)$target->query('SELECT COUNT(*) FROM fm2_fm2_checklist_template_associations')->fetch_column()],'details template association');
     assertSameValue(['2026-09-14 23:59:59'],array_column($target->query("SELECT DISTINCT source_cutoff_at FROM fm2_fm2_migration_classification_provenance")->fetch_all(MYSQLI_ASSOC),'source_cutoff_at'),'one cutoff across imported provenance');
+    $detail = $target->query('SELECT payload_json,content_sha256 FROM fm2_fm2_pilot_object_details WHERE object_id=501')->fetch_assoc();
+    $payload = json_decode($detail['payload_json'], true, flags: JSON_THROW_ON_ERROR);
+    assertSameValue(['number' => '00501/Л'], $payload['contract'] ?? null, 'source contract captured and normalized');
+    assertSameValue(hash('sha256', $detail['payload_json']), $detail['content_sha256'], 'contract covered by snapshot hash');
     $replayTables=['fm2_fm_maintable','fm2_fm2_installation_cases','fm2_fm2_pilot_object_details','fm2_fm2_checklist_template_snapshots','fm2_fm2_checklist_template_associations','fm2_fm2_migration_classification_provenance','fm2_fm2_pilot_users','fm2_fm2_legacy_identity_links','fm2_fm2_control_engineer_assignments'];$replayBefore=[];foreach($replayTables as$table)$replayBefore[$table]=$target->query("SELECT * FROM `$table` ORDER BY 1")->fetch_all(MYSQLI_ASSOC);$two=lidbRun($env);assertSameValue(0,$two[0],'repeat succeeds');$repeat=json_decode(trim($two[1]),true,512,JSON_THROW_ON_ERROR);assertSameValue([0,4,0,0,0,1,4,0],[$repeat['imported']??null,$repeat['alreadyPresent']??null,$repeat['details']??null,$repeat['templateAssociations']??null,$repeat['engineersCreated']??null,$repeat['engineersAlreadyPresent']??null,$repeat['objectsLinked']??null,$repeat['objectsUnassigned']??null],'repeat exact counts');foreach($replayTables as$table)assertSameValue($replayBefore[$table],$target->query("SELECT * FROM `$table` ORDER BY 1")->fetch_all(MYSQLI_ASSOC),'repeat preserves exact '.$table.' facts');
-    $target->query("UPDATE fm2_fm_maintable SET ordadr_address='CONFLICT' WHERE id=501");$conflictBefore=$target->query('SELECT * FROM fm2_fm2_installation_cases ORDER BY id')->fetch_all(MYSQLI_ASSOC);$conflict=lidbRun($env);assertSameValue(true,$conflict[0]!==0,'conflicting immutable mirror rejected');assertSameValue($conflictBefore,$target->query('SELECT * FROM fm2_fm2_installation_cases ORDER BY id')->fetch_all(MYSQLI_ASSOC),'conflict adds no case facts');
     assertSameValue($beforeSource,$source->query("SELECT TABLE_NAME,TABLE_ROWS FROM information_schema.TABLES WHERE TABLE_SCHEMA='".$source->real_escape_string($sourceName)."' ORDER BY TABLE_NAME")->fetch_all(MYSQLI_ASSOC),'source unchanged');
+    // Existing legacy snapshots and sources can both predate contract numbers.
+    $source->query('ALTER TABLE fm_maintable DROP COLUMN contractNumber');
+    foreach ($replayBefore['fm2_fm2_pilot_object_details'] as $row) {
+        $original = json_decode($row['payload_json'], true, flags: JSON_THROW_ON_ERROR);
+        unset($original['contract']);
+        $json = json_encode($original, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $target->prepare('UPDATE fm2_fm2_pilot_object_details SET payload_json=?,content_sha256=? WHERE object_id=?')->execute([$json, hash('sha256', $json), $row['object_id']]);
+    }
+    $old = $target->query('SELECT * FROM fm2_fm2_pilot_object_details ORDER BY object_id')->fetch_all(MYSQLI_ASSOC);
+    assertSameValue(0, lidbRun($env)[0], 'source without contract column can replay old objects');
+    assertSameValue($old, $target->query('SELECT * FROM fm2_fm2_pilot_object_details ORDER BY object_id')->fetch_all(MYSQLI_ASSOC), 'old snapshot bytes unchanged');
+    $target->query("UPDATE fm2_fm_maintable SET ordadr_address='CONFLICT' WHERE id=501");$conflictBefore=$target->query('SELECT * FROM fm2_fm2_installation_cases ORDER BY id')->fetch_all(MYSQLI_ASSOC);$conflict=lidbRun($env);assertSameValue(true,$conflict[0]!==0,'conflicting immutable mirror rejected');assertSameValue($conflictBefore,$target->query('SELECT * FROM fm2_fm2_installation_cases ORDER BY id')->fetch_all(MYSQLI_ASSOC),'conflict adds no case facts');
     assertSameValue(false,str_contains($one[1].$one[2],$readerPassword),'source secret redacted');
     echo "PASS: YII2-LOCAL-DATA-BOOTSTRAP-001 native legacy import\n";
 }finally{

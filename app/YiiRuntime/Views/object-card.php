@@ -162,6 +162,7 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                 <span class="shlz-status <?= $statusClasses[$status] ?? 'shlz-status--neutral' ?>"><?= Html::encode($status) ?></span>
             </div>
             <p><?= trim((string) ($factoryNumber ?? '')) !== '' ? 'Заводской номер лифта ' . Html::encode($factoryNumber) : 'Заводской номер лифта не указан' ?></p>
+            <p>Договор: <?= Html::encode($contractNumber ?? 'не указан') ?></p>
         </div>
         <div class="fm2-registration">
             <span>Регистрационный номер</span>
@@ -170,14 +171,29 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
         <?php if (($detailEditor['allowed'] ?? false) === true): ?><button class="shlz-button shlz-button--icon fm2-object-edit" type="button" data-object-details-edit aria-label="Редактировать данные объекта" title="Редактировать данные объекта"><svg data-shlz-icon="plus-alt-2" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button><?php endif ?>
     </header>
     <?php if (($detailEditor['allowed'] ?? false) === true): $persistedEditorValues=[
-        'address'=>$address,'entrance'=>$entrance,'regnumber'=>$registrationNumber,'zavnumber'=>$factoryNumber,
+        'address'=>$address,'entrance'=>$entrance,'regnumber'=>$registrationNumber,'zavnumber'=>$factoryNumber,'contractNumber'=>$contractNumber??'',
         'floors'=>$objectDetails['fields']['floors']['raw']??'','stops'=>$objectDetails['fields']['stops']['raw']??'','weight'=>$objectDetails['fields']['weight']['raw']??'','speed'=>$objectDetails['fields']['speed']['raw']??'',
         'pittype'=>$objectDetails['fields']['pittype']['raw']??'','pitmaterial'=>$objectDetails['fields']['pitmaterial']['raw']??'','lift_type'=>$objectDetails['fields']['lift_type']['raw']??'','paired'=>$objectDetails['fields']['paired']['raw']??'',
     ];$persistedWireValues=array_map(static fn($value):string=>(string)($value??''),$persistedEditorValues);$editorValues=array_replace($persistedEditorValues,$detailEditor['values']??[]);$editorErrors=$detailEditor['errors']??[]; ?>
     <dialog class="shlz-modal fm2-object-details-modal" data-object-details-dialog <?= ($detailEditor['open']??false)?'data-object-details-invalid':'' ?> aria-labelledby="object-details-title"><form class="shlz-modal__surface" method="post" action="/pilot/objects/<?= (int)$id ?>/details" data-object-details-baseline="<?= Html::encode(json_encode($persistedWireValues,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)) ?>"><header class="shlz-modal__header"><h2 class="shlz-modal__title" id="object-details-title">Редактировать данные объекта</h2><button class="shlz-modal__close" type="button" data-object-details-close aria-label="Закрыть"><img src="/pilot/assets/shlz-icons/close.svg" width="20" height="20" alt=""></button></header><div class="shlz-modal__body">
         <?= Html::hiddenInput('_csrf',$csrf) ?><?= Html::hiddenInput('requestId',ViewSupport::uuid()) ?><?= Html::hiddenInput('expectedRevision',(int)$detailEditor['revision']) ?><?php foreach($reconciliationReturn??[]as$key=>$value)echo Html::hiddenInput($key,$value); ?>
         <?php if(isset($editorErrors['_form'])): ?><p class="fm2-problem" role="alert"><?= Html::encode($editorErrors['_form']) ?></p><?php endif ?>
-        <fieldset><legend>Идентификация и размещение</legend><?php foreach(['address'=>'Адрес','entrance'=>'Подъезд','regnumber'=>'Регистрационный номер','zavnumber'=>'Заводской номер']as$name=>$label): $error=$editorErrors[$name]??null; ?><label class="shlz-field"><span class="shlz-field__label"><?= $label ?></span><span class="shlz-field__control"><input class="shlz-input" name="<?= $name ?>" value="<?= Html::encode((string)($editorValues[$name]??'')) ?>" <?= in_array($name,['address','entrance'],true)?'required':'' ?> <?= $name==='zavnumber'?'maxlength="120"':'' ?> <?= $error!==null?'aria-invalid="true" aria-describedby="details-error-'.$name.'"':'' ?>></span><?php if($error!==null): ?><span id="details-error-<?= $name ?>" role="alert"><?= Html::encode($error) ?></span><?php endif ?></label><?php endforeach ?></fieldset>
+        <fieldset>
+            <legend>Идентификация и размещение</legend>
+            <?php foreach (['address'=>'Адрес', 'entrance'=>'Подъезд', 'regnumber'=>'Регистрационный номер', 'zavnumber'=>'Заводской номер', 'contractNumber'=>'Договор'] as $name=>$label): $error=$editorErrors[$name]??null; ?>
+                <label class="shlz-field">
+                    <span class="shlz-field__label"><?= $label ?></span>
+                    <span class="shlz-field__control">
+                        <input class="shlz-input" name="<?= $name ?>" value="<?= Html::encode((string)($editorValues[$name]??'')) ?>"
+                            <?= in_array($name,['address','entrance','contractNumber'],true)?'required':'' ?>
+                            <?= $name==='zavnumber'?'maxlength="120"':'' ?>
+                            <?= $name==='contractNumber'?'maxlength="255" placeholder="Номер договора ПЗЛД"':'' ?>
+                            <?= $error!==null?'aria-invalid="true" aria-describedby="details-error-'.$name.'"':'' ?>>
+                    </span>
+                    <?php if ($error!==null): ?><span id="details-error-<?= $name ?>" role="alert"><?= Html::encode($error) ?></span><?php endif ?>
+                </label>
+            <?php endforeach ?>
+        </fieldset>
         <fieldset><legend>Классификация оборудования</legend><?php foreach(['floors'=>'Этажность','stops'=>'Количество остановок','weight'=>'Грузоподъёмность','speed'=>'Скорость']as$name=>$label): $error=$editorErrors[$name]??null; ?><label class="shlz-field"><span class="shlz-field__label"><?= $label ?></span><span class="shlz-field__control"><input class="shlz-input" inputmode="decimal" name="<?= $name ?>" value="<?= Html::encode((string)($editorValues[$name]??'')) ?>" <?= $error!==null?'aria-invalid="true" aria-describedby="details-error-'.$name.'"':'' ?>></span><?php if($error!==null): ?><span id="details-error-<?= $name ?>" role="alert"><?= Html::encode($error) ?></span><?php endif ?></label><?php endforeach ?><?php foreach(['pittype'=>'Тип шахты','pitmaterial'=>'Материал шахты','lift_type'=>'Тип лифта']as$name=>$label): $error=$editorErrors[$name]??null;$selected=(string)($editorValues[$name]??'');$persistedSelected=(string)($persistedEditorValues[$name]??'');$options=[''=>'Не изменять']+ObjectDetailsReferenceCatalogue::options($name);foreach([$selected,$persistedSelected]as$available)if($available!==''&&!array_key_exists($available,$options))$options=[$available=>'Недопустимое значение: '.$available]+$options;$attributes=[];if($error!==null){$attributes['aria-invalid']='true';$attributes['aria-describedby']='details-error-'.$name;} ?><div class="fm2-details-field"><?= ViewSupport::choice($name,$selected,$options,$label,$attributes) ?><?php if($error!==null): ?><span id="details-error-<?= $name ?>" role="alert"><?= Html::encode($error) ?></span><?php endif ?></div><?php endforeach ?><div class="fm2-details-field"><?= ViewSupport::choice('paired',(string)($editorValues['paired']??''),[''=>'Не изменять','1'=>'Да','0'=>'Нет'],'Спаренность лифта') ?></div></fieldset>
     </div><footer class="shlz-modal__footer"><button class="shlz-button shlz-button--secondary" type="button" data-object-details-cancel>Отмена</button><button class="shlz-button shlz-button--primary" type="submit">Сохранить</button></footer></form></dialog>
     <?php endif ?>
@@ -285,7 +301,7 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                                 <?= Html::hiddenInput('expectedRevision',$normValues['expectedRevision']??($contractNorm['revision']??0)) ?>
                                 <?php if(isset($normValues['error'])): ?><p role="alert"><?= Html::encode($normValues['error']) ?></p><?php endif ?>
                                 <label class="shlz-field"><span class="shlz-field__label">Норматив, календарных дней</span><input class="shlz-input" type="number" name="days" min="1" max="36600" step="1" required value="<?= Html::encode((string)($normValues['days']??$contractNorm['days']??'')) ?>"></label>
-                                <label class="shlz-field"><span class="shlz-field__label">Номер договора</span><input class="shlz-input" name="contractNumber" maxlength="255" required value="<?= Html::encode($normValues['contractNumber']??$contractNorm['contractNumber']??'') ?>"></label>
+                                <label class="shlz-field"><span class="shlz-field__label">Номер договора</span><input class="shlz-input" name="contractNumber" maxlength="255" required value="<?= Html::encode($normValues['contractNumber']??$contractNumber??'') ?>"></label>
                                 <label class="shlz-field"><span class="shlz-field__label">Основание или причина изменения</span><input class="shlz-input" name="reason" maxlength="200" required value="<?= Html::encode($normValues['reason']??'') ?>"></label>
                                 <p>День начала входит в срок. Изменение применяется к новым документам и расчётам.</p>
                                 <button class="shlz-button shlz-button--primary" type="submit">Сохранить норматив</button>
