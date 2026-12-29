@@ -40,7 +40,8 @@ try {
   });
   const tabs = page.getByRole("tab"),
     count = await tabs.count();
-  check(count === 5, "five tabs with reclamation access");
+  const expectedTabs = 6;
+  check(count === expectedTabs, "six tabs including RSKR with reclamation access");
   check(await page.locator(".fm2-sidebar").isVisible(), "production sidebar");
   check(
     await page.evaluate(
@@ -119,7 +120,7 @@ try {
     }, width);
     check(!problems.length, `readiness ${width}px: ${problems.join(', ')}`);
   }
-  if (count === 5) {
+  if (count === expectedTabs) {
     const state = async (active, label) => {
       for (let i = 0; i < count; i++) {
         const control = await tabs.nth(i).getAttribute("aria-controls"),
@@ -199,6 +200,9 @@ try {
     await state(0, "Home");
     await page.keyboard.press("End");
     await state(count - 1, "End");
+    await page.getByRole('tab', {name:'РСКР', exact:true}).click();
+    await state(4, 'RSKR');
+    check((await page.locator('#object-panel-rskr').innerText()).trim() === 'Сведения из РСКР ещё не загружены.', 'RSKR empty state');
   }
   check(
     (await page.locator(".shlz-document-row").count()) > 0,
@@ -211,7 +215,7 @@ try {
     ),
     "mobile overflow",
   );
-  if (count === 5) {
+  if (count === expectedTabs) {
     await tabs.last().scrollIntoViewIfNeeded();
     check(await tabs.last().isVisible(), "mobile last tab");
   }
