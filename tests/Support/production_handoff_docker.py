@@ -107,7 +107,7 @@ if a[0] == 'compose':
             if command in tail:
                 if os.environ.get('HANDOFF_FAIL_INTEGRATION') == stage:
                     print('private-credential-do-not-print https://private.example/rest/1/secret/', file=sys.stderr)
-                    done(70, '{"status":"failed"}')
+                    done(70, json.dumps({'status': 'failed', 'reason': 'TRANSPORT_FAILED' if stage == 'documents' else 'private-credential-do-not-print'}))
                 done(value='{"status":"completed","count":0,"matched":0}')
         done()
     if op in (None, 'logs'):

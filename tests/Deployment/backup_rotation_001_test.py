@@ -157,11 +157,11 @@ class Rotation(unittest.TestCase):
         self.run_rotation(paths[-1], [p.name for p in paths], apply=False)
         paths[0].rename(self.state / 'gone')
         paths[2].rename(self.state / 'recent')
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(rotate.RotationError, 'missing-retained update ' + paths[2].name):
             rotate.reconcile_updates(self.root, self.state, 'test')
         (self.state / 'recent').rename(paths[2])
         (paths[-1] / 'runtime/state.tar').write_bytes(b'changed')
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(rotate.RotationError, 'verify-state update ' + paths[-1].name):
             rotate.reconcile_updates(self.root, self.state, 'test')
         self.assertTrue((self.state / 'rotation-v1' / paths[0].name).exists())
 

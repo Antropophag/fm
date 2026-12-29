@@ -500,7 +500,7 @@ stage_integrations(){
 }
 
 qualify_integrations(){
-  local stage command status=0
+  local stage command output reason status=0
   if [[ $FMONITOR_JOBS_ENABLED != true ]]; then
     for stage in erp workforce documents; do note "INTEGRATION_CHECK $stage SKIPPED"; done
     return 0
@@ -515,10 +515,22 @@ qualify_integrations(){
       workforce) command=workforce-sync/run;;
       documents) command=bitrix-order-document-links-sync/run;;
     esac
-    if dc --profile jobs run --rm --no-deps jobs-worker php bin/yii "$command" --interactive=0 >/dev/null 2>&1; then
+    if output=$(dc --profile jobs run --rm --no-deps jobs-worker php bin/yii "$command" --interactive=0 2>/dev/null); then
       note "INTEGRATION_CHECK $stage OK"
     else
-      note "INTEGRATION_CHECK $stage FAILED"
+      # Never print raw worker output, exception messages or webhook URLs.
+      reason=$(python3 -c '
+import json, sys
+allowed = {"CONFIGURATION_UNAVAILABLE", "TRANSPORT_FAILED", "API_FAILED",
+           "SCHEMA_INVALID", "PAGINATION_INVALID", "URL_INVALID", "LIMIT_EXCEEDED",
+           "AMBIGUOUS_FOLDER_NAME", "DELIVERY_FAILED", "SYNC_FAILED"}
+try:
+    result = json.load(sys.stdin)
+    code = result.get("reason") if isinstance(result, dict) else None
+    print(code if isinstance(code, str) and code in allowed else "UNKNOWN")
+except (ValueError, RecursionError):
+    print("UNKNOWN")' <<<"$output" 2>/dev/null) || reason=UNKNOWN
+      note "INTEGRATION_CHECK $stage FAILED reason=$reason"
       status=1
     fi
   done

@@ -132,7 +132,9 @@ class Handoff(unittest.TestCase):
                 self.env['HANDOFF_FAIL_INTEGRATION'] = stage
                 r = self.make('deploy', ok=False)
                 self.assertNotEqual(0, r.returncode, 'INTENDED_RED: integration failure accepted')
-                self.assertIn('INTEGRATION_CHECK ' + stage + ' FAILED', r.stdout + r.stderr)
+                reason = 'TRANSPORT_FAILED' if stage == 'documents' else 'UNKNOWN'
+                self.assertIn(f'INTEGRATION_CHECK {stage} FAILED reason={reason}', r.stdout + r.stderr)
+                self.assertNotIn('private-credential-do-not-print', r.stdout + r.stderr)
                 for other in ('erp', 'workforce', 'documents'):
                     self.assertIn('INTEGRATION_CHECK ' + other + (' FAILED' if other == stage else ' OK'), r.stdout + r.stderr)
                 self.assertNotEqual('installed', self.receipt()['state'])

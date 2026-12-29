@@ -200,13 +200,16 @@ update_locked(){
     note "Update failed; writers stopped. Recovery backup: $backup_path" >&2
     return 1
   fi
+  note 'UPDATE_INSTALL OK'
   # External source outages must not leave an otherwise healthy update stopped.
   qualify_integrations || note 'Integration verification failed; updated application remains running.' >&2
   if ! rotate_after_success "$backup_path"; then
+    note 'BACKUP_ROTATION FAILED' >&2
     note 'Update installed; backup rotation failed. Checking public readiness.' >&2
     public_check_locked
     return 1
   fi
+  note 'BACKUP_ROTATION OK'
 }
 
 resume_update_cmd(){

@@ -54,7 +54,8 @@ def inspect(path, project, verify=False):
             (not update or update[1] == runtime['sourceCommit']))
     if verify:
         for key, name in zip(('database', 'state'), FILES[3:]):
-            require(runtime[key]['sha256'] == digest(path / name))
+            with checking(f'verify-{key}', path.name.split('-')[0], path.name):
+                require(runtime[key]['sha256'] == digest(path / name))
     return [[s.st_ino, s.st_ctime_ns, s.st_size, s.st_blocks * 512] for s in stats]
 
 
@@ -106,9 +107,13 @@ def reconcile_updates(root, state, project):
             private(record)
             fp = json.loads(record.read_text())
             if name in present:
-                require(inspect(root / name, project, verify=True) == fp)
+                with checking('verify-inventory', 'update', name):
+                    actual = inspect(root / name, project, verify=True)
+                with checking('verify-fingerprint', 'update', name):
+                    require(actual == fp)
                 continue
-            require(UPDATE.fullmatch(name)[2] < cutoff)
+            with checking('missing-retained', 'update', name):
+                require(UPDATE.fullmatch(name)[2] < cutoff)
             require_absent(root / name)
             require(isinstance(fp, list) and len(fp) == len(FILES) and
                     all(isinstance(row, list) and len(row) == 4 and
