@@ -659,6 +659,8 @@
     {
       "name": "legacy-object-import",
       "patterns": [
+        "app/InstallationProcess/ImportedObjectSnapshot.php",
+        "app/InstallationProcess/MariaDbPilotSnapshotImporter.php",
         "app/InstallationProcess/MariaDbLegacyImportApplication.php",
         "app/InstallationProcess/MariaDbLegacySourceSnapshot.php",
         "app/InstallationProcess/PilotCaseImporter.php"
@@ -1061,6 +1063,7 @@
         "app/InstallationProcess/ObjectDetailsEditPermissionProvisioning.php",
         "app/InstallationProcess/ObjectDetailsEditingMigration.php",
         "app/InstallationProcess/ObjectDetailsEditingSchemaMigration.php",
+        "app/InstallationProcess/ObjectContractNumber.php",
         "app/InstallationProcess/ObjectDetailsFieldRegistry.php",
         "app/InstallationProcess/ObjectDetailsReferenceCatalogue.php",
         "app/InstallationProcess/MariaDbEffectiveObjectDetails.php",

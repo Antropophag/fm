@@ -11,6 +11,13 @@ $f=null;try{
  assertSameValue(true,class_exists(ProductionObjectDetailsEditFactory::class),'INTENDED_RED OBJECT-DETAILS-EDITING-001 production owner factory exists');
  $owner=ProductionObjectDetailsEditFactory::create($f->db,$p,static fn():string=>'2026-09-21T15:42:00Z');
  $edit=static fn(string$id,int$actor,int$revision,array$patch)=>new ObjectDetailsEditCommand($id,4512,$actor,$revision,$patch);
+ $details=FMonitor2\InstallationProcess\MariaDbEffectiveObjectDetails::create($f->db,$p,$p);
+ $snapshot=json_decode($f->db->query("SELECT payload_json FROM {$p}fm2_pilot_object_details WHERE object_id=4512")->fetch_column(),true,flags:JSON_THROW_ON_ERROR);
+ $snapshot['contract']=['number'=>'ПЗЛД-000013-25'];
+ $bytes=json_encode($snapshot,JSON_THROW_ON_ERROR);
+ $seed=$f->db->prepare("UPDATE {$p}fm2_pilot_object_details SET payload_json=?,content_sha256=? WHERE object_id=4512");
+ $seed->execute([$bytes,hash('sha256',$bytes)]);
+ assertSameValue('ПЗЛД-000013-25',$details->read(4512)['contractNumber']['value'],'contract independent of norm');
  $first=$owner->edit($edit('22222222-2222-4222-8222-222222222221',18,0,['zavnumber'=>'00123-А','floors'=>'12','pitmaterial'=>'9']));
  assertSameValue(['applied',1],[$first['status'],$first['revision']],'A7 atomic multi-field winner');
  assertSameValue(1,(int)$f->db->query("SELECT COUNT(*) FROM {$p}fm2_object_detail_edit_events")->fetch_column(),'one grouped event');
@@ -21,7 +28,13 @@ $f=null;try{
  assertSameValue('conflict',$owner->edit($edit('22222222-2222-4222-8222-222222222222',18,0,['floors'=>'13']))['status'],'stale revision');
  assertSameValue('noop',$owner->edit($edit('22222222-2222-4222-8222-222222222223',18,1,['floors'=>'12']))['status'],'normalized no-op');
  $firstEventBytes=(string)$f->db->query("SELECT changes_json FROM {$p}fm2_object_detail_edit_events WHERE revision=1")->fetch_column();
- $second=$owner->edit($edit('22222222-2222-4222-8222-222222222224',18,1,['floors'=>'13']));assertSameValue(['applied',2],[$second['status'],$second['revision']],'second correction');
+ $second=$owner->edit($edit('22222222-2222-4222-8222-222222222224',18,1,['floors'=>'13','contractNumber'=>'ПЗЛД-000016-25']));assertSameValue(['applied',2],[$second['status'],$second['revision']],'second correction');
+ $edited=$details->read(4512)['contractNumber'];
+ assertSameValue(['ПЗЛД-000016-25','manual'],[$edited['value'],$edited['source']],'contract correction takes precedence');
+ $changes=json_decode($f->db->query("SELECT changes_json FROM {$p}fm2_object_detail_edit_events WHERE object_id=4512 AND revision=2")->fetch_column(),true,flags:JSON_THROW_ON_ERROR);
+ $contract=array_column($changes,null,'field')['contractNumber'];
+ assertSameValue(['ПЗЛД-000013-25','ПЗЛД-000016-25'],[$contract['old']['value'],$contract['new']['value']],'contract change history');
+ assertSameValue($bytes,$f->db->query("SELECT payload_json FROM {$p}fm2_pilot_object_details WHERE object_id=4512")->fetch_column(),'original contract snapshot untouched');
  assertSameValue($firstEventBytes,(string)$f->db->query("SELECT changes_json FROM {$p}fm2_object_detail_edit_events WHERE revision=1")->fetch_column(),'first event immutable after second edit');
  assertSameValue([2,2],[(int)$f->db->query("SELECT COUNT(*) FROM {$p}fm2_object_detail_edit_events")->fetch_column(),(int)$f->db->query("SELECT COUNT(*) FROM {$p}fm2_object_detail_edit_requests")->fetch_column()],'accepted request and event counts');
  $f->db->query("DELETE rp FROM {$p}fm2_pilot_role_permissions rp JOIN {$p}fm2_pilot_roles r ON r.role_id=rp.role_id WHERE BINARY r.code='fkr_operator' AND BINARY rp.permission='objects.details.edit'");$replayDenied=$owner->edit($edit('22222222-2222-4222-8222-222222222221',18,0,['zavnumber'=>'00123-А','floors'=>'12','pitmaterial'=>'9']));assertSameValue(['rejected','authorization_denied'],[$replayDenied['status'],$replayDenied['reasonCode']],'revoked permission denies replay');FMonitor2\InstallationProcess\ObjectDetailsEditPermissionProvisioning::apply($f->db,$p);

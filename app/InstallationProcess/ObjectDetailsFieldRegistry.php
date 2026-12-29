@@ -6,6 +6,7 @@ final class ObjectDetailsFieldRegistry
 {
     private const DEFINITIONS=[
         'address'=>['label'=>'Адрес','type'=>'required_string'],'entrance'=>['label'=>'Подъезд','type'=>'required_string'],
+        'contractNumber'=>['label'=>'Договор','type'=>'required_string'],
         'regnumber'=>['label'=>'Регистрационный номер','type'=>'nullable_string'],'zavnumber'=>['label'=>'Заводской номер','type'=>'nullable_string'],
         'floors'=>['label'=>'Этажность','type'=>'integer'],'stops'=>['label'=>'Количество остановок','type'=>'integer'],'weight'=>['label'=>'Грузоподъёмность','type'=>'integer'],
         'speed'=>['label'=>'Скорость','type'=>'decimal','unit'=>'м/с'],'pittype'=>['label'=>'Тип шахты','type'=>'reference'],
@@ -19,6 +20,10 @@ final class ObjectDetailsFieldRegistry
         if($patch===[])throw new \InvalidArgumentException('Empty patch.');$out=[];
         foreach($patch as$key=>$value){
             if(!is_string($key)||!isset(self::DEFINITIONS[$key])||(!is_string($value)&&!is_int($value)))throw new \InvalidArgumentException('Invalid field.');
+            if ($key === 'contractNumber') {
+                $out[$key] = ObjectContractNumber::normalize($value);
+                continue;
+            }
             $s=is_string($value)?$value:(string)$value;$type=self::DEFINITIONS[$key]['type'];
             if($type==='comment'){$s=$this->comment($s);}else{$s=trim($s);if(str_contains($s,"\0"))throw new \InvalidArgumentException('Unsafe value.');}
             $out[$key]=match($type){
