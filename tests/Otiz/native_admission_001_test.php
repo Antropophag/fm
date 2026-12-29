@@ -9,6 +9,7 @@ final class AdmissionDisplayCommand extends yii\db\Command
     public static ?Closure $beforeHistory = null;
     public static int $snapshotRows = 0, $fullReads = 0;
     public static bool $truncateDigest = false;
+    public static array $lockedOperationColumns = [];
     protected function queryInternal($method, $fetchMode = null)
     {
         ++self::$reads;
@@ -24,6 +25,9 @@ final class AdmissionDisplayCommand extends yii\db\Command
             if ($hook) $hook();
         }
         $result = parent::queryInternal($method, $fetchMode);
+        if (str_contains($this->getSql(), 'fm2_checklist_operations`') && str_contains($this->getSql(), 'FOR UPDATE') && isset($result[0])) {
+            self::$lockedOperationColumns = array_keys($result[0]);
+        }
         if (str_contains($this->getSql(), 'fm2_checklist_template_snapshots`') && is_array($result)) {
             self::$snapshotRows += count($result);
         }
@@ -50,6 +54,10 @@ try {
     $denied=static function(string$reason,callable$f):void{try{$f();throw new TestFailure('Expected '.$reason);}catch(DomainException$e){assertSameValue($reason,$e->getMessage(),'exact rejection');}};
     assertSameValue(0,(int)$db->query("SELECT COUNT(*) FROM {$p}fm2_otiz_admission_events")->fetch_column(),'fixture has no seeded external allow');
     $native=$access->admission(4512);
+    assertSameValue([
+        'installation_case_id', 'accepted_revision', 'client_operation_id', 'item_id', 'operation_type',
+        'payload_json', 'server_received_at', 'template_snapshot_id', 'template_snapshot_version', 'template_content_sha256',
+    ], AdmissionDisplayCommand::$lockedOperationColumns, 'locked read returns only the evidence used by the evaluator');
     $compareDisplay=static function()use($access):void{
         $display=$access->displayAdmissions([4512,999999,4512]);
         assertSameValue(2,count($display),'deduplicate page objects');
@@ -248,11 +256,27 @@ try {
     $db->prepare("UPDATE {$p}fm2_otiz_entitlement_claims SET source_revision=? WHERE active=1 AND source_id=?")->execute([$hash,$source]);
     assertSameValue('allow',$proof->read(4512)['decision'],'paid reconstructed item does not block the rest of the object');
     assertSameValue($proof->read(4512),$proof->display([4512])[4512],'batch proof preserves exact installer hash and paid rights');
-    $db->prepare("UPDATE {$p}fm2_otiz_entitlement_claims SET active=0 WHERE source_id=?")->execute([$source]);
+    // A concurrent claim change must not split the history and payment proof across snapshots.
+    $beforeDeactivation = $proof->read(4512);
+    AdmissionDisplayCommand::$beforeHistory = static function () use ($db, $p, $source): void {
+        $db->prepare("UPDATE {$p}fm2_otiz_entitlement_claims SET active=0 WHERE source_id=?")->execute([$source]);
+    };
+    $captured = FMonitor2\Otiz\MariaDbOtizReadCapture::run($yii, static fn(yii\db\Connection $connection) =>
+        (new FMonitor2\Otiz\MariaDbNativeOtizAdmission($connection, $p))->display([4512]));
+    assertSameValue(null, AdmissionDisplayCommand::$beforeHistory, 'claim deactivation committed during the read');
+    assertSameValue($beforeDeactivation, $captured[4512], 'open snapshot retains the previously paid claim');
     assertSameValue('unknown', $proof->display([4512])[4512]['decision'], 'inactive claim no longer proves reconstruction');
     assertSameValue($proof->read(4512), $proof->display([4512])[4512], 'inactive claim is checked on both paths');
     $db->prepare("UPDATE {$p}fm2_otiz_entitlement_claims SET active=1 WHERE source_id=? AND source_revision=?")->execute([$source,$hash]);
     assertSameValue('allow', $proof->display([4512])[4512]['decision'], 'restored claim is visible');
+    $db->begin_transaction();
+    try {
+        $db->query("UPDATE {$p}fm2_otiz_payment_allocations SET amount_cents=amount_cents-1");
+        assertSameValue($beforeDeactivation, $proof->display([4512])[4512], 'uncommitted allocation is invisible');
+    } finally {
+        $db->rollback();
+    }
+    assertSameValue($beforeDeactivation, $proof->display([4512])[4512], 'rolled-back allocation leaves payment proof intact');
     $db->query("UPDATE {$p}fm2_otiz_payment_allocations SET amount_cents=amount_cents-1");
     assertSameValue($proof->read(4512),$proof->display([4512])[4512],'batch proof sees incomplete payment');
     assertSameValue('unknown',$proof->read(4512)['decision'],'incomplete payment cannot prove the reconstructed attribution');

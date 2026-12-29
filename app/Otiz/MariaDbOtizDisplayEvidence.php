@@ -57,6 +57,16 @@ final class MariaDbOtizDisplayEvidence
         }
     }
 
+    /** The command caller adds FOR UPDATE; the display caller owns a consistent read. */
+    public static function operationQuery(string $prefix, array $caseIds): string
+    {
+        $where = self::operationFilter($caseIds);
+        return "SELECT o.installation_case_id,o.accepted_revision,o.client_operation_id,
+            o.item_id,o.operation_type,o.payload_json,o.server_received_at,o.template_snapshot_id,
+            o.template_snapshot_version,o.template_content_sha256 FROM `{$prefix}fm2_checklist_operations` o WHERE $where
+            ORDER BY o.installation_case_id,o.accepted_revision,o.id";
+    }
+
     /** Both the evaluator and the live digest must include exactly the same operations. */
     public static function operationFilter(array $caseIds): string
     {
@@ -73,10 +83,7 @@ final class MariaDbOtizDisplayEvidence
         $prefix = $this->prefix;
         $where = self::operationFilter($caseIds);
         $params = [':device'=>MariaDbLegacyChecklistSync::DEVICE_ID];
-        foreach ($db->createCommand("SELECT o.installation_case_id,o.accepted_revision,o.client_operation_id,
-            o.item_id,o.operation_type,o.payload_json,o.server_received_at,o.template_snapshot_id,
-            o.template_snapshot_version,o.template_content_sha256 FROM `{$prefix}fm2_checklist_operations` o WHERE $where
-            ORDER BY o.installation_case_id,o.accepted_revision,o.id", $params)->queryAll() as $row) {
+        foreach ($db->createCommand(self::operationQuery($prefix, $caseIds), $params)->queryAll() as $row) {
             $this->operations[$row['installation_case_id']][] = $row;
         }
         $historical = [];

@@ -7,6 +7,12 @@ use FMonitor2\AddressRegister\Search;
 assertSameValue(true,class_exists(Search::class),'INTENDED_RED common address search absent');
 $corpus=json_decode(file_get_contents(__DIR__.'/corpus.json'),true,flags:JSON_THROW_ON_ERROR);
 foreach($corpus['cases']as$case)assertSameValue($case['ids'],Search::ids($corpus['records'],$case['query']),'INTENDED_RED address corpus '.$case['query']);
+$houses = [];
+foreach (['2', '', '2'] as $index => $entrance) {
+    $houses[] = ['id' => $index, 'address' => 'ул. Берёзовая, д. 5, п. 1', 'entrance' => $entrance, 'extra' => []];
+}
+assertSameValue([0, 2], Search::ids($houses, 'березовя п2'), 'shared fuzzy word retains all matching entrances in order');
+assertSameValue([1], Search::ids($houses, 'березовя п1'), 'empty override preserves entrance from the original address');
 $before=$corpus['records'];Search::ids($corpus['records'],'д12 к2 п3');assertSameValue($before,$corpus['records'],'search does not mutate caller data');
 $many=[];for($i=1;$i<=10000;$i++)$many[]=['id'=>$i,'address'=>'ул. Берёзовая, д. '.$i.', корп. 2','entrance'=>'3','extra'=>['REG-'.$i]];
 $started=microtime(true);$ids=Search::ids($many,'березовя д9999 к2 п3');$elapsed=microtime(true)-$started;

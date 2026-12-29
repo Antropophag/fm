@@ -150,7 +150,10 @@ final class MariaDbNativeOtizAdmission
     private function evaluate(int $objectId, array $proof, ?MariaDbOtizDisplayEvidence $batch = null, array $paid = []): array
     {
         $caseId = $proof['caseId'];
-        $operations = $batch ? ($batch->operations[$caseId] ?? []) : $this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_checklist_operations` WHERE installation_case_id=:c AND NOT (actor_user_id=0 AND device_installation_id=:importDevice) AND operation_type IN('item_completed','item_installers_changed','completion_retracted') ORDER BY accepted_revision,id FOR UPDATE", [':c'=>$caseId, ':importDevice'=>\FMonitor2\InspectionEvidence\MariaDbLegacyChecklistSync::DEVICE_ID])->queryAll();
+        $operations = $batch ? ($batch->operations[$caseId] ?? []) : $this->db->createCommand(
+            MariaDbOtizDisplayEvidence::operationQuery($this->prefix, [$caseId]) . ' FOR UPDATE',
+            [':device'=>\FMonitor2\InspectionEvidence\MariaDbLegacyChecklistSync::DEVICE_ID],
+        )->queryAll();
         if ($operations === []) return $this->unknown('NATIVE_WORK_UNPROVEN');
         if ($batch) {
             $installers = $batch->installers[$caseId] ?? [];

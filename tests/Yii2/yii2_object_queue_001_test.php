@@ -49,6 +49,20 @@ try {
         str_starts_with($entry['info'], "SELECT COUNT(*) FROM `{$p}fm2_installation_cases`")));
     assertSameValue(1, count($counts), 'one unfiltered queue count');
     assertSameValue(false, str_contains($counts[0]['info'], 'fm2_assignment_orders'), 'count does not hydrate orders');
+    $logger->flush();
+    $owner->read(9101, '', 'installation', 1);
+    $filtered = array_filter($logger->getProfiling(), static fn(array $entry): bool =>
+        str_contains($entry['info'], "`{$p}fm2_checklist_operations`")
+        && str_contains($entry['info'], "`{$p}fm2_installation_cases` c"));
+    assertSameValue(1, count($filtered), 'filtered total and page share one checklist ranking');
+    $empty = $owner->read(9101, 'no-matching-object', 'installation', 1);
+    assertSameValue([[], 0, 1], [$empty['objects'], $empty['filters']['total'], $empty['filters']['pages']], 'empty filtered first page');
+    try {
+        $owner->read(9101, 'no-matching-object', 'installation', 2);
+        throw new LogicException('missing filtered page accepted');
+    } catch (RuntimeException $error) {
+        assertSameValue('Page unavailable.', $error->getMessage(), 'empty filtered later page');
+    }
     $f->db->query("ALTER TABLE {$p}fm2_pilot_inspection_schedules ADD unexpected_column INT NULL");
     try {
         $owner->read(9101, '', '', 1);
