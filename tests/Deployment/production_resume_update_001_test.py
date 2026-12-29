@@ -34,7 +34,9 @@ start_services(){ echo start >>"$TRACE"; [[ $MODE != start ]]; }
 receipt(){ echo "receipt:$1" >>"$TRACE"; }
 qualify_integrations(){ echo integration-failed >>"$TRACE"; return 1; }
 installed_database_image(){ :; }
+COMPOSE_PROJECT_NAME=fixture
 backup_core(){ echo backup >>"$TRACE"; }
+recovery_verify_bundle(){ echo verified >>"$TRACE"; }
 rotate_after_success(){ :; }
 docker(){ printf aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; }
 if [[ $MODE == integration ]]; then update_cmd; else resume_update_cmd; fi
@@ -66,6 +68,8 @@ if [[ $MODE == integration ]]; then update_cmd; else resume_update_cmd; fi
     def test_external_integration_failure_keeps_healthy_updated_app_running(self):
         code, events = self.run_case('integration')
         self.assertEqual(0,code)
+        self.assertLess(events.index('backup'),events.index('verified'))
+        self.assertLess(events.index('verified'),events.index('provision'))
         self.assertLess(events.index('start'),events.index('integration-failed'))
         self.assertLess(events.index('receipt:installed'),events.index('integration-failed'))
         self.assertNotIn('stop',events)

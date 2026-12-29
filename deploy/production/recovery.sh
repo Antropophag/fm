@@ -190,6 +190,11 @@ update_locked(){
   fi
   if ! backup_core "$backup_path" true "$old_image_id" "$old_source" "$old_image_id" "$old_image"; then return 1; fi
   [[ $(docker image inspect "$old_image_id" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == "$old_source" ]] || { note 'Old installed image identity changed during backup.' >&2; return 1; }
+  if ! recovery_verify_bundle "$backup_path/runtime" "$backup_path/restore.env" "$old_source" \
+      "$old_image" "$old_image_id" "$COMPOSE_PROJECT_NAME" "$old_image_id"; then
+    note 'Backup verification failed before migration; writers stopped.' >&2
+    return 1
+  fi
   # A migration may make even a recent snapshot unsuitable for the next pair.
   if [[ ${HYBRID:-false} == true ]]; then rm -f "$HD/nightly"; fi
   IMAGE_ID=$new_image_id; receipt updating

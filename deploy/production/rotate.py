@@ -10,7 +10,7 @@ import stat
 import sys
 
 
-LIMITS = {'update': 2, 'nightly': 3}
+LIMITS = {'update': 1, 'nightly': 1}
 UPDATE = re.compile(r'update-([a-f0-9]{40})-([0-9]{8}T[0-9]{6}Z)-[0-9]+')
 NIGHTLY = re.compile(r'nightly-([0-9]{10})-[0-9]+')
 FILES = ('restore.env', 'private-manifest.json', 'runtime/manifest.json',
@@ -88,12 +88,39 @@ def require_absent(path):
     require(False)  # Includes dangling links.
 
 
+def archive_missing(root, records, kind, pattern, missing, cutoff, apply):
+    archive = records / 'missing'
+    for name in missing:
+        with checking('missing-retained', kind, name):
+            match = pattern.fullmatch(name)
+            require(match[match.lastindex] < cutoff)
+        with checking('archive', kind, name):
+            require_absent(root / name)
+            private(records / name)
+            fp = json.loads((records / name).read_text())
+            require(isinstance(fp, list) and len(fp) == len(FILES) and
+                    all(isinstance(row, list) and len(row) == 4 and
+                        all(type(n) is int and n >= 0 for n in row) for row in fp))
+    if not apply:
+        return
+    archive.mkdir(mode=0o700, exist_ok=True)
+    private(archive, True)
+    for name in missing:
+        with checking('archive', kind, name):
+            require_absent(archive / name)
+    for name in missing:
+        with checking('archive', kind, name):
+            require_absent(root / name)
+            private(records / name)
+            (records / name).rename(archive / name)
+            print('Archived missing', kind, 'receipt:', name)
+
+
 def reconcile_updates(root, state, project):
     """Explicit operator action under the project lock. Never remove backups."""
     validate_roots(root, state)
     records = state / 'rotation-v1'
     private(records, True)
-    archive = records / 'missing'
     names = {p.name for p in records.iterdir() if UPDATE.fullmatch(p.name)}
     present = {p.name for p in root.iterdir() if UPDATE.fullmatch(p.name)}
     ordered = sorted(names, key=lambda name: UPDATE.fullmatch(name)[2], reverse=True)
@@ -112,25 +139,9 @@ def reconcile_updates(root, state, project):
                 with checking('verify-fingerprint', 'update', name):
                     require(actual == fp)
                 continue
-            with checking('missing-retained', 'update', name):
-                require(UPDATE.fullmatch(name)[2] < cutoff)
-            require_absent(root / name)
-            require(isinstance(fp, list) and len(fp) == len(FILES) and
-                    all(isinstance(row, list) and len(row) == 4 and
-                        all(type(n) is int and n >= 0 for n in row) for row in fp))
             missing.append(name)
     if missing:
-        archive.mkdir(mode=0o700, exist_ok=True)
-        private(archive, True)
-        for name in missing:
-            with checking('archive', 'update', name):
-                require_absent(archive / name)
-        for name in missing:
-            with checking('archive', 'update', name):
-                require_absent(root / name)
-                private(records / name)
-                (records / name).rename(archive / name)
-                print('Archived missing update receipt:', name)
+        archive_missing(root, records, 'update', UPDATE, missing, cutoff, True)
     # Only preview existing receipts. Never approve a backup from its name.
     rotate(root, state, project, ordered[0], check_only=True)
     preview = records / f'update.keep-{limit}.preview'
@@ -149,6 +160,11 @@ def rotate(root, state, project, current, apply=False, history=(), check_only=Fa
     if not check_only:
         records.mkdir(mode=0o700, exist_ok=True)
     private(records, True)
+    if kind == 'update' and not check_only:
+        nightly = max((p.name for p in records.iterdir() if NIGHTLY.fullmatch(p.name)),
+                      key=lambda name: NIGHTLY.fullmatch(name)[1], default=None)
+        if not nightly or not (root / nightly).is_dir() or (root / nightly).is_symlink():
+            print('WARNING: latest registered nightly backup unavailable', file=sys.stderr)
     # Never infer success from a directory name: failed migrations use update-* too.
     approved = set() if check_only else set(history) | {current}
     receipts = {p.name for p in records.iterdir() if pattern.fullmatch(p.name)}
@@ -169,12 +185,12 @@ def rotate(root, state, project, current, apply=False, history=(), check_only=Fa
                     json.dump(fingerprint, out)
             private(record)
             fingerprint = json.loads(record.read_text())
-            require(fingerprint == inspect(path, project))
+            require(fingerprint == inspect(path, project, verify=registered and path.name == current))
         receipts.discard(path.name)
         inventory.append((match[match.lastindex], path, fingerprint))
-    if receipts:
-        print('Receipts without directories:', len(receipts), 'free bytes:', shutil.disk_usage(root).free)
-        raise RotationError(f'Rotation stopped: receipt {kind} {min(receipts)}')
+    if current in receipts or (check_only and receipts):
+        name = current if current in receipts else min(receipts)
+        raise RotationError(f'Rotation stopped: receipt {kind} {name}')
     inventory.sort(reverse=True)
     keep = inventory[:LIMITS[kind]]
     with checking('current', kind, current):
@@ -186,6 +202,9 @@ def rotate(root, state, project, current, apply=False, history=(), check_only=Fa
     # A preview under the previous retention policy cannot authorize deletion.
     preview = records / f'{kind}.keep-{LIMITS[kind]}.preview'
     execute = not check_only and apply and preview.exists()
+    if receipts:
+        archive_missing(root, records, kind, pattern, sorted(receipts), keep[-1][0], execute)
+        print('WARNING: missing expired', kind, 'backups:', len(receipts), file=sys.stderr)
     print('Rotation', kind, 'apply' if execute else 'dry-run', 'eligible:', len(inventory),
           'allocated bytes:', sum(s[3] for _, _, fp in inventory for s in fp), 'expired bytes:', planned)
     before = shutil.disk_usage(root).free
@@ -193,6 +212,7 @@ def rotate(root, state, project, current, apply=False, history=(), check_only=Fa
         print('Remove:' if execute else 'Would remove:', path.name, sum(s[3] for s in fp))
         if execute:
             with checking('apply', kind, path.name):
+                require(inspect(root / current, project) == retained[current])
                 require(inspect(path, project) == fp)
                 for name in FILES:
                     (path / name).unlink()
