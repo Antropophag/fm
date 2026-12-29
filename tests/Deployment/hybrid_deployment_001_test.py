@@ -85,22 +85,25 @@ touch "$ENV_FILE"; echo source=old > "$1/installed"
 FMONITOR_SOURCE_REVISION=new; FMONITOR_RUNTIME_IMAGE=new
 lock(){ :; }; prereq(){ :; }; installed(){ :; }; installed_database_image(){ :; }
 image(){ IMAGE_ID=new; }; docker(){ echo old; }
+COMPOSE_PROJECT_NAME=fixture
 backup_core(){ echo backup; [[ $result == ok ]]; }
+recovery_verify_bundle(){ echo verify; [[ ${corrupt:-no} == no ]]; }
 receipt(){ echo "$1"; }; provision(){ echo migrate; }; start_services(){ echo ready; }
 qualify_integrations(){ :; }
 rotate_after_success(){ echo rotate; }
 note(){ echo "$1"; }
 '''
-assert shell(fixture + 'result=ok; update_cmd') == ['backup','updating','migrate','ready','installed','UPDATE_INSTALL OK','rotate','BACKUP_ROTATION OK']
+assert shell(fixture + 'result=ok; update_cmd') == ['backup','verify','updating','migrate','ready','installed','UPDATE_INSTALL OK','rotate','BACKUP_ROTATION OK']
 assert shell(fixture + '''
 rotate_after_success(){ echo rotation-failed; return 1; }
 note(){ :; }; public_check_locked(){ echo public-check; }
 result=ok; if update_cmd; then exit 1; fi
-''') == ['backup','updating','migrate','ready','installed','rotation-failed','public-check']
+''') == ['backup','verify','updating','migrate','ready','installed','rotation-failed','public-check']
 assert shell(fixture + '''
 stop_all_writers(){ :; }; note(){ :; }; provision(){ return 1; }
 result=ok; if update_cmd; then exit 1; fi
-''') == ['backup','updating','failed']
+''') == ['backup','verify','updating','failed']
+assert shell(fixture + 'result=ok; corrupt=yes; if update_cmd; then exit 1; fi') == ['backup','verify']
 assert shell(fixture + 'result=error; if update_cmd; then exit 1; fi') == ['backup']
 assert shell(fixture + '''
 echo state=installed > "$1/installed"; installed_image(){ echo verified; }; resume_update_cmd

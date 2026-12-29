@@ -40,10 +40,10 @@ class Rotation(unittest.TestCase):
     def test_separate_limits_and_unknown_history(self):
         manual = self.root / 'backup-manual'
         manual.mkdir()
-        for nightly, limit in [(False, 2), (True, 3)]:
+        for nightly, limit in [(False, 1), (True, 1)]:
             records = self.state / 'rotation-v1'
             records.mkdir(exist_ok=True)
-            (records / ('nightly.preview' if nightly else 'update.preview')).touch()
+            (records / ('nightly.keep-3.preview' if nightly else 'update.keep-2.preview')).touch()
             failed = self.backup(0, nightly)
             paths = [self.backup(i, nightly) for i in range(1, limit + 2)]
             self.run_rotation(paths[-1], [p.name for p in paths])
@@ -54,13 +54,61 @@ class Rotation(unittest.TestCase):
             self.assertFalse(paths[0].exists())
             self.assertTrue(all(p.exists() for p in [manual, failed, *paths[1:]]))
 
-    def test_missing_registered_copy_stops_rotation(self):
+    def test_missing_expired_copy_archived_only_after_verified_replacement(self):
+        for nightly in (False, True):
+            old, current = [self.backup(i, nightly) for i in range(2)]
+            records = self.state / 'rotation-v1'
+            self.run_rotation(old, apply=False)
+            original = (records / old.name).read_bytes()
+            old.rename(self.state / old.name)
+            self.run_rotation(current, apply=False)
+            self.assertTrue((records / old.name).exists())
+            with patch('sys.stderr') as err:
+                self.run_rotation(current)
+                self.assertIn('WARNING', str(err.write.call_args_list))
+            self.assertEqual(original, (records / 'missing' / old.name).read_bytes())
+            self.assertTrue(current.exists())
+            current.rename(self.state / current.name)
+            with self.assertRaises(ValueError):
+                self.run_rotation(current)
+            self.assertTrue((records / current.name).exists())
+
+    def test_nightly_warning_does_not_change_other_category(self):
+        nightly = self.backup(1, True)
+        self.run_rotation(nightly)
+        update = self.backup(2)
+        with patch('sys.stderr') as err:
+            self.run_rotation(update)
+            self.assertNotIn('latest registered nightly', str(err.write.call_args_list))
+        nightly.rename(self.state / 'gone')
+        with patch('sys.stderr') as err:
+            self.run_rotation(update)
+            self.assertIn('latest registered nightly', str(err.write.call_args_list))
+        self.assertTrue((self.state / 'rotation-v1' / nightly.name).exists())
+
+    def test_corrupt_new_backup_cannot_archive_missing_receipt(self):
+        old, current = self.backup(1), self.backup(2)
+        self.run_rotation(old, apply=False)
+        old.rename(self.state / 'gone')
+        (current / 'runtime/database.sql').write_bytes(b'broken')
+        with self.assertRaisesRegex(rotate.RotationError, 'verify-database'):
+            self.run_rotation(current)
+        self.assertTrue((self.state / 'rotation-v1' / old.name).exists())
+
+    def test_missing_newer_receipt_blocks_older_candidate(self):
+        old, newer = self.backup(1), self.backup(2)
+        self.run_rotation(newer, [old.name], apply=False)
+        newer.rename(self.state / 'gone')
+        with self.assertRaises(ValueError):
+            self.run_rotation(old)
+        self.assertTrue(old.exists())
+
+    def test_missing_registered_copy_during_rotation_stops_rotation(self):
         for kind, limit in rotate.LIMITS.items():
             paths = [self.backup(i, kind == 'nightly') for i in range(limit + 2)]
             current, old = paths[-1], paths[1]
             self.run_rotation(current, [p.name for p in paths], apply=False)
             for stage, apply, occurrence in [('inventory', False, 1), ('inventory', True, 1),
-                                             ('receipt', False, 0), ('receipt', True, 0),
                                              ('apply', True, 2)]:
                 with self.subTest(kind=kind, stage=stage, apply=apply):
                     hidden = self.state / 'moved'
@@ -75,8 +123,6 @@ class Rotation(unittest.TestCase):
                                 old.rename(hidden)
                         return original(path, *args, **kwargs)
 
-                    if not occurrence:
-                        old.rename(hidden)
                     try:
                         with patch.object(rotate, 'inspect', disappear), self.assertRaises(ValueError) as error:
                             self.run_rotation(current, apply=apply)
@@ -91,7 +137,7 @@ class Rotation(unittest.TestCase):
     def test_changed_retained_copy_blocks_deletion(self):
         paths = [self.backup(i) for i in range(4)]
         self.run_rotation(paths[-1], [p.name for p in paths])
-        data = paths[2] / 'runtime/database.sql'
+        data = paths[-1] / 'runtime/database.sql'
         data.unlink()
         data.symlink_to(paths[0] / 'runtime/database.sql')
         with self.assertRaises(ValueError):
@@ -128,10 +174,10 @@ class Rotation(unittest.TestCase):
         paths = [self.backup(i) for i in range(4)]
         self.run_rotation(paths[-1], [p.name for p in paths], apply=False)
         with patch.object(Path, 'rmdir', side_effect=OSError('private-path')):
-            with self.assertRaisesRegex(ValueError, 'apply update ' + paths[1].name):
+            with self.assertRaisesRegex(ValueError, 'apply update ' + paths[2].name):
                 self.run_rotation(paths[-1])
-        self.assertTrue((self.state / 'rotation-v1' / paths[1].name).exists())
-        with self.assertRaisesRegex(ValueError, 'inventory update ' + paths[1].name):
+        self.assertTrue((self.state / 'rotation-v1' / paths[2].name).exists())
+        with self.assertRaisesRegex(ValueError, 'inventory update ' + paths[2].name):
             self.run_rotation(paths[-1])
         self.assertTrue(paths[0].exists())
 
@@ -150,16 +196,16 @@ class Rotation(unittest.TestCase):
         self.assertEqual(original, (records / 'missing' / paths[0].name).read_bytes())
         self.assertTrue(all(p.exists() for p in paths[1:]))
         self.run_rotation(paths[-1])
-        self.assertEqual([p.exists() for p in paths[1:]], [False, False, True, True])
+        self.assertEqual([p.exists() for p in paths[1:]], [False, False, False, True])
 
     def test_reconcile_rejects_tampering_and_missing_retained_copy(self):
         paths = [self.backup(i) for i in range(4)]
         self.run_rotation(paths[-1], [p.name for p in paths], apply=False)
         paths[0].rename(self.state / 'gone')
-        paths[2].rename(self.state / 'recent')
-        with self.assertRaisesRegex(rotate.RotationError, 'missing-retained update ' + paths[2].name):
+        paths[-1].rename(self.state / 'recent')
+        with self.assertRaisesRegex(rotate.RotationError, 'missing-retained update ' + paths[-1].name):
             rotate.reconcile_updates(self.root, self.state, 'test')
-        (self.state / 'recent').rename(paths[2])
+        (self.state / 'recent').rename(paths[-1])
         (paths[-1] / 'runtime/state.tar').write_bytes(b'changed')
         with self.assertRaisesRegex(rotate.RotationError, 'verify-state update ' + paths[-1].name):
             rotate.reconcile_updates(self.root, self.state, 'test')
