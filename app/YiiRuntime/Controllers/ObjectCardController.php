@@ -154,7 +154,9 @@ final class ObjectCardController extends PreopeningController
             $resources=new PreopeningResources(Yii::$app->db);try{$assignment=$resources->assignmentReader()->read($id);}finally{$resources->close();}
             if($assignment['status']==='unavailable')return $this->status(503,true);
 
+            $external = \FMonitor2\YiiRuntime\RskrView::forActor($actor)?->card($id);
             return $this->render('@app/app/YiiRuntime/Views/object-card', $card + [
+                'rskrRow' => $external,
                 'identity' => $identity,
                 'canSelect' => $canSelect,
                 'normForm' => $this->normForm,

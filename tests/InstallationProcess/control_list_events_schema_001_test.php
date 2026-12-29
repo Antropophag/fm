@@ -16,7 +16,7 @@ try {
     $db = $f->connection;
     $p = $f->prefix;
     $table = $p.'fm2_control_list_events';
-    $catalogue = Catalogue::migrations();
+    $catalogue = array_slice(Catalogue::migrations(), 0, 50, true);
     $previous = Runner::run($db, $p, array_slice($catalogue, 0, 49, true));
     assertSameValue(49, $previous['result']['schemaVersion'] ?? null, 'v49 predecessor');
     $db->query("INSERT INTO {$p}fm2_pilot_inspection_schedules VALUES (91,6101,451201,7301,'2026-06-18',18,'2026-06-10T09:00:00+03:00')");
