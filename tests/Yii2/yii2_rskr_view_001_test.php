@@ -70,7 +70,10 @@ try {
         assertSameValue(200,$limited['status'],'other user still has normal FM access');
         assertSameValue(false,str_contains($limited['body'],'Замечания &lt;abc&gt;'),'object scope');
         assertSameValue(false,str_contains($limited['body'],'Нет привязки'),'diagnostics restricted');
-        foreach (['object-tab-rskr','Д-001','Доступ &lt;закрыт&gt;'] as $label) {
+        foreach (['id="object-tab-rskr"','id="object-panel-rskr"','Сведения из РСКР ещё не загружены'] as $label) {
+            assertSameValue($card,str_contains($limited['body'],$label),'empty state only in card');
+        }
+        foreach (['Договор DEMO','Д-001','Доступ &lt;закрыт&gt;'] as $label) {
             assertSameValue(false,str_contains($limited['body'],$label),'operations scope');
         }
     }
@@ -85,7 +88,12 @@ try {
     assertSameValue(400,$h->request('GET','/pilot/address-register?rskr=all',[],$owner)['status'],'no arbitrary scope');
     unlink($file);
     assertSameValue(403,$h->request('GET','/pilot/address-register?rskr=remarks',[],$owner)['status'],'no filter after disabling');
-    assertSameValue(false,str_contains($h->request('GET','/pilot/objects/4512',[],$owner)['body'],'Замечания &lt;abc&gt;'),'disabled');
+    $disabled = $h->request('GET','/pilot/objects/4512',[],$owner);
+    assertSameValue(200,$disabled['status'],'disabled card');
+    foreach (['id="object-tab-rskr"','aria-controls="object-panel-rskr"','Сведения из РСКР ещё не загружены'] as $label) {
+        assertSameValue(true,str_contains($disabled['body'],$label),'tab remains when disabled');
+    }
+    assertSameValue(false,str_contains($disabled['body'],'Замечания &lt;abc&gt;'),'disabled');
     assertSameValue($before,$f->facts(),'read-only');
 } finally {
     $f->close();

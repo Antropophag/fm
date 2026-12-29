@@ -261,9 +261,7 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                 <?php endif ?>
                 <button class="shlz-tabs__tab" id="object-tab-team" type="button" role="tab" aria-selected="<?= $initialTab === 'team' ? 'true' : 'false' ?>" aria-controls="object-panel-team"<?= $initialTab === 'team' ? '' : ' tabindex="-1"' ?>>Команда</button>
                 <button class="shlz-tabs__tab" id="object-tab-documents" type="button" role="tab" aria-selected="false" aria-controls="object-panel-documents" tabindex="-1">Документы</button>
-                <?php if (isset($rskrRow)): ?>
                 <button class="shlz-tabs__tab" id="object-tab-rskr" type="button" role="tab" aria-selected="false" aria-controls="object-panel-rskr" tabindex="-1">РСКР</button>
-                <?php endif ?>
                 <button class="shlz-tabs__tab" id="object-tab-history" type="button" role="tab" aria-selected="false" aria-controls="object-panel-history" tabindex="-1">История</button>
             </div>
             <section class="shlz-tabs__panel fm2-object-tab-panel" id="object-panel-readiness" role="tabpanel" aria-labelledby="object-tab-readiness"<?= $initialTab === 'readiness' ? '' : ' hidden' ?>>
@@ -413,11 +411,13 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                     <?php endif ?>
                 </div>
             </section>
-            <?php if (isset($rskrRow)): ?>
             <section class="shlz-tabs__panel fm2-object-tab-panel fm2-rskr-facts" id="object-panel-rskr" role="tabpanel" aria-labelledby="object-tab-rskr" hidden>
-                <?= $this->render('rskr-facts', ['row'=>$rskrRow,'compact'=>false]) ?>
+                <?php if (empty($rskrRow['design']) && empty($rskrRow['replacement']) && empty($rskrRow['reason']) && empty($rskrRow['unavailable'])): ?>
+                    <div class="fm2-tab-section">Сведения из РСКР ещё не загружены.</div>
+                <?php else: ?>
+                    <?= $this->render('rskr-facts', ['row'=>$rskrRow,'compact'=>false]) ?>
+                <?php endif ?>
             </section>
-            <?php endif ?>
             <section class="shlz-tabs__panel fm2-object-tab-panel" id="object-panel-history" role="tabpanel" aria-labelledby="object-tab-history" hidden>
                 <div class="fm2-tab-section">
                     <h2>История монтажного дела</h2>
