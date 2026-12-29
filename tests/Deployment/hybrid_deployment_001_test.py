@@ -89,8 +89,9 @@ backup_core(){ echo backup; [[ $result == ok ]]; }
 receipt(){ echo "$1"; }; provision(){ echo migrate; }; start_services(){ echo ready; }
 qualify_integrations(){ :; }
 rotate_after_success(){ echo rotate; }
+note(){ echo "$1"; }
 '''
-assert shell(fixture + 'result=ok; update_cmd') == ['backup','updating','migrate','ready','installed','rotate']
+assert shell(fixture + 'result=ok; update_cmd') == ['backup','updating','migrate','ready','installed','UPDATE_INSTALL OK','rotate','BACKUP_ROTATION OK']
 assert shell(fixture + '''
 rotate_after_success(){ echo rotation-failed; return 1; }
 note(){ :; }; public_check_locked(){ echo public-check; }
