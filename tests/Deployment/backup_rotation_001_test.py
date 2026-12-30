@@ -109,7 +109,7 @@ class Rotation(unittest.TestCase):
             current, old = paths[-1], paths[1]
             self.run_rotation(current, [p.name for p in paths], apply=False)
             for stage, apply, occurrence in [('inventory', False, 1), ('inventory', True, 1),
-                                             ('apply', True, 2)]:
+                                             ('compress', True, 2), ('apply', True, 4)]:
                 with self.subTest(kind=kind, stage=stage, apply=apply):
                     hidden = self.state / 'moved'
                     calls = 0
@@ -227,6 +227,64 @@ class Rotation(unittest.TestCase):
             rotate.reconcile_updates(self.root, self.state, 'test')
         self.assertEqual('original', conflict.read_text())
         self.assertTrue((records / paths[0].name).exists())
+
+    def test_compressed_history_round_trip_and_separate_limits(self):
+        for nightly, limit in [(False, 1), (True, 2)]:
+            paths = [self.backup(i, nightly) for i in range(5)]
+            self.run_rotation(paths[1], [paths[0].name])
+            self.assertFalse((self.root / 'compressed').exists() and
+                             (self.root / 'compressed' / (paths[0].name + '.zip')).exists())
+            for path in paths[2:]:
+                self.run_rotation(path)
+            archives = sorted((self.root / 'compressed').glob(paths[0].name.split('-')[0] + '-*.zip'))
+            self.assertEqual([a.stem for a in archives], [p.name for p in paths[-1-limit:-1]])
+            self.assertTrue(paths[-1].exists())
+            for archive in archives:
+                target = self.state / archive.stem
+                rotate.unpack(archive, target, 'test')
+                rotate.inspect(target, 'test', verify=True)
+                self.assertEqual((target / 'runtime/database.sql').read_bytes(), b'content')
+                with self.assertRaises(ValueError):
+                    rotate.unpack(archive, target, 'test')
+
+    def test_failed_compression_preserves_both_originals(self):
+        old, current = self.backup(1), self.backup(2)
+        self.run_rotation(old, apply=False)
+        with patch.object(rotate, 'verify_zip', side_effect=ValueError('bad archive')):
+            with self.assertRaises(rotate.RotationError):
+                self.run_rotation(current)
+        for path in (old, current):
+            rotate.inspect(path, 'test', verify=True)
+            self.assertTrue((self.state / 'rotation-v1' / path.name).exists())
+        self.assertFalse(list((self.root / 'compressed').glob('*.zip')))
+
+    def test_missing_compressed_history_does_not_block_next_backup(self):
+        first, second, current = [self.backup(i) for i in range(3)]
+        self.run_rotation(first)
+        self.run_rotation(second)
+        folder = self.root / 'compressed'
+        (folder / (first.name + '.zip')).unlink()
+        manual = folder / 'manual.zip'
+        manual.write_bytes(b'protected')
+        self.run_rotation(current)
+        self.assertTrue((folder / (second.name + '.zip')).exists())
+        self.assertEqual(manual.read_bytes(), b'protected')
+        self.assertTrue((self.state / 'rotation-v1/compressed/missing' / first.name).exists())
+
+    def test_changed_zip_blocks_pruning_and_cannot_be_unpacked(self):
+        first, second, current = [self.backup(i) for i in range(3)]
+        self.run_rotation(first)
+        self.run_rotation(second)
+        archive = self.root / 'compressed' / (first.name + '.zip')
+        archive.write_bytes(b'broken')
+        with self.assertRaisesRegex(rotate.RotationError, 'compressed update'):
+            self.run_rotation(current)
+        self.assertTrue(second.exists() and current.exists())
+        result = subprocess.run([sys.executable, rotate.__file__, '--unpack', archive, self.state,
+                                 'test'], text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn(str(self.root), result.stderr)
+        self.assertFalse((self.state / first.name).exists())
 
     def test_bad_checksum_not_registered(self):
         path = self.backup(1)

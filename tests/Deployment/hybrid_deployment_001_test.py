@@ -168,10 +168,24 @@ curl(){ printf 'HTTP/1.1 200 OK\\r\\nX-FM-Slot: %s\\r\\n\\r\\n%s\\n200' "$slot" 
 slot=web; payload='{"ok":true}'; public_check
 slot=green-web; (public_check) || test $? = 64
 slot=web; payload='{"ok":false}'; (public_check) || test $? = 64
-curl(){ return 60; }; (public_check) || test $? = 64
+sleep(){ :; }
+curl(){
+  echo try >>"$HD/attempts"
+  case $(wc -l <"$HD/attempts") in
+    *1) return 6;;
+    *2) return 28;;
+  esac
+  printf 'HTTP/1.1 200 OK\\r\\nX-FM-Slot: web\\r\\n\\r\\n{"ok":true}\\n200'
+}
+public_check
+test "$(wc -l <"$HD/attempts")" -eq 3
+curl(){ echo try >>"$HD/attempts"; return 60; }; (public_check) || test $? = 64
+test "$(wc -l <"$HD/attempts")" -eq 4
+curl(){ echo try >>"$HD/attempts"; return 28; }; (public_check) || test $? = 64
+test "$(wc -l <"$HD/attempts")" -eq 7
 curl(){ printf 'gateway\\n503'; }; (public_check) || test $? = 64
 COMPOSE_PROJECT_NAME=other; public_route_config; (public_check) || test $? = 64
-''') == ['public-response'] * 4 + ['public-target']
+''') == ['public-response'] * 5 + ['public-target']
 assert shell(public + '''
 public_probe(){ echo 502; }
 for owner in db php web green-web foreign router ''; do (public_check) || test $? = 64; done
