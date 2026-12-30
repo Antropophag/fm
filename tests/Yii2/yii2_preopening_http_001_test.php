@@ -9,7 +9,13 @@ try {
  $page=$f->request('GET','/pilot/objects/4512/assignment-order/selection',[],$cookies);assertSameValue(200,$page['status'],'INTENDED_RED Yii selection portal');$f->noLegacy();
  foreach(['data-main-selection','requestId','expectedSelectionRevision','controlEngineerUserId','_csrf']as$name)assertSameValue(true,str_contains($page['body'],$name),'complete selection form '.$name);
  foreach(['expectedControlEngineerAssignmentRevision','controlEngineerConfirmed']as$name)assertSameValue(false,str_contains($page['body'],$name),'removed manual engineer input '.$name);
+ $editDetails = static function () use ($f): void {
+     $values = json_encode(['address'=>'Москва, проспект Мира, д. 27','entrance'=>'7','regnumber'=>'000003721'], JSON_THROW_ON_ERROR);
+     $f->db->prepare("INSERT INTO {$f->p}fm2_object_detail_edits(object_id,revision,values_json,updated_at_utc,updated_by_user_id) VALUES(4512,1,?,UTC_TIMESTAMP(),18)")->execute([$values]);
+ };
+ if ($actorId === 18) $editDetails();
  $before=$f->facts();$pdfBefore=$f->base->privateFiles();$saved=$f->selection($cookies);assertSameValue([303,'/pilot/objects/4512/assignment-order/selection'],[$saved['status'],$saved['headers']['location'][0]??null],'selection return');$f->noLegacy();
+ if ($actorId === 97) $editDetails();
  $selectedFacts=$f->facts();$selectedPage=$f->request('GET','/pilot/objects/4512/assignment-order/selection',[],$cookies);assertSameValue(200,$selectedPage['status'],'persisted selection form');
  assertSameValue(1,preg_match('/<input\b(?=[^>]*\bname="installerTabIds\[\]")(?=[^>]*\bvalue="7001")[^>]*>/',$selectedPage['body']),'persisted installer has real submitted field');assertSameValue($selectedFacts,$f->facts(),'selection form read adds no facts');
  $selections=$f->rows('fm2_assignment_order_selections');assertSameValue(1,count($selections),'one selection');assertSameValue(['81','73'],[$selections[0]['assignment_order_id'],$selections[0]['control_engineer_user_id']],'selected identity engineer');
@@ -17,6 +23,13 @@ try {
  $history=$f->facts();assertSameValue(303,$f->selection($cookies)['status'],'selection exact replay');assertSameValue($history,$f->facts(),'selection replay exact history');
  $beforeTemplate=new DateTimeImmutable('now',new DateTimeZone('UTC'));
  $template=$f->form('/pilot/objects/4512/assignment-orders/81/template',['_csrf'=>$f->token($cookies),'appendixStartDate'=>'2026-09-02'],$cookies);$afterTemplate=new DateTimeImmutable('now',new DateTimeZone('UTC'));assertSameValue(200,$template['status'],'template PDF');assertSameValue(true,str_starts_with($template['headers']['content-type'][0]??'','application/pdf'),'real PDF type');assertSameValue(true,str_starts_with($template['body'],'%PDF-'),'PDF bytes');foreach(['Монтажник 7001','Инженер теста']as$text)FMonitor2\Tests\Support\TemplateGenerationFixture::pdfMarker($template['body'],$text);assertSameValue($pdfBefore,$f->base->privateFiles(),'template not stored');$f->noLegacy();
+ $pdfText = \FMonitor2\Tests\Support\ContractNormFixture::pdfText($template['body']);
+ assertSameValue(true, str_contains($selectedPage['body'], 'подъезд 7'), 'reopened selection: entrance');
+ assertSameValue(1, preg_match('/\b7\b/u', $pdfText), 'new PDF: entrance');
+ foreach (['Москва, проспект Мира, д. 27', '000003721'] as $detail) {
+     assertSameValue(true, str_contains($pdfText, $detail), 'new PDF: '.$detail);
+     assertSameValue(true, str_contains($selectedPage['body'], $detail), 'reopened selection: '.$detail);
+ }
  $generated=array_values(array_filter($f->rows('fm2_process_events'),static fn($row)=>$row['event_type']==='assignment_order_template_generated'));assertSameValue(1,count($generated),'one generation audit');$generation=json_decode($generated[0]['payload_json'],true,flags:JSON_THROW_ON_ERROR);assertSameValue(81,$generation['assignmentOrderId'],'template audit identity');assertSameValue('6101',$generated[0]['installation_case_id'],'template receives case ID, not route object ID');$expectedDates=array_unique([$beforeTemplate->setTimezone(new DateTimeZone('Europe/Moscow'))->format('Y-m-d'),$afterTemplate->setTimezone(new DateTimeZone('Europe/Moscow'))->format('Y-m-d')]);assertSameValue(true,in_array($generation['templateDate'],$expectedDates,true),'template date independently bounded by server action window');$eventTime=(new DateTimeImmutable($generated[0]['occurred_at']))->getTimestamp();assertSameValue(true,$eventTime>=$beforeTemplate->getTimestamp()&&$eventTime<=$afterTemplate->getTimestamp(),'generation timestamp independently bounded');assertSameValue((string)$actorId,$generated[0]['actor_user_id'],'template actor');
  $again=$f->form('/pilot/objects/4512/assignment-orders/81/template',['_csrf'=>$f->token($cookies),'appendixStartDate'=>'2026-09-02'],$cookies);assertSameValue(200,$again['status'],'repeat generation is new PDF');$events=array_values(array_filter($f->rows('fm2_process_events'),static fn($r)=>$r['event_type']==='assignment_order_template_generated'));assertSameValue(2,count($events),'repeat appends new generation audit');assertSameValue($generated[0],$events[0],'prior generation immutable');
  $trigger=$f->p.'template_publication_fault';$f->db->query("CREATE TRIGGER $trigger BEFORE INSERT ON {$f->p}fm2_process_events FOR EACH ROW BEGIN IF NEW.event_type='assignment_order_template_generated' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic template publication failure'; END IF; END");
