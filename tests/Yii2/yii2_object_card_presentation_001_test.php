@@ -75,8 +75,8 @@ try {
         $rejected = $fixture->request('GET', $rejectedAsset, [], $assetCookies);
         $check($rejected['status'] === 404 && !str_contains($rejected['body'], '<svg'), 'asset rejection ' . $rejectedAsset);
     }
-    $check(substr_count($body, 'role="tab"') === 5, 'five tabs with reclamation access');
-    $check(substr_count($body, 'role="tabpanel"') === 5, 'five panels with reclamation access');
+    $check(substr_count($body, 'role="tab"') === 6, 'six tabs including RSKR with reclamation access');
+    $check(substr_count($body, 'role="tabpanel"') === 6, 'six panels including RSKR with reclamation access');
     $check(!str_contains($body, 'fm2-object-summary'), 'no duplicate summary');
 
     $document = new DOMDocument();
