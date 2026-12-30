@@ -26,13 +26,19 @@ final readonly class MariaDbFactoryNumberTargets
 
     public function currentTargets():array
     {
-        $ids=$this->db->query("SELECT id,workdatestart FROM `{$this->prefix}fm_maintable` ORDER BY id")->fetch_all(MYSQLI_NUM);
+        $rows = $this->db->query("SELECT m.id, m.workdatestart, c.actual_start_date
+            FROM `{$this->prefix}fm_maintable` m
+            LEFT JOIN `{$this->prefix}fm2_installation_cases` c ON c.legacy_installation_object_id=m.id
+            ORDER BY m.id")->fetch_all(MYSQLI_NUM);
         $reader=MariaDbEffectiveObjectDetails::create($this->db,$this->prefix,$this->prefix);$out=[];
-        foreach($ids as[$raw,$plannedStartDate]){
+        foreach ($rows as [$raw, $plannedStartDate, $actualStartDate]) {
             $id=(int)$raw;$d=$reader->read($id);
             $out[]=['objectId'=>$id,'address'=>$d['address']['value']??null,'entrance'=>$d['entrance']['value']??null,'registrationNumber'=>$d['regnumber']['value']??null,
                 'factoryNumber'=>$d['zavnumber']['value']??null,'capacityKg'=>$d['weight']['value']??null,'speedMps'=>$d['speed']['value']??null,'stopsCount'=>$d['stops']['value']??null,
-                'floors'=>$d['floors']['value']??null,'detailsRevision'=>$d['_revision'],'plannedStartDate'=>$plannedStartDate===null?null:(string)$plannedStartDate];
+                'floors'=>$d['floors']['value']??null,'detailsRevision'=>$d['_revision'],
+                'plannedStartDate' => YiiObjectCardValues::date($plannedStartDate),
+                'actualStartDate' => YiiObjectCardValues::date($actualStartDate),
+            ];
         }return $out;
     }
     public function inventoryIds():array{return array_map(static fn($row)=>(int)$row[0],$this->db->query("SELECT id FROM `{$this->prefix}fm_maintable` ORDER BY id")->fetch_all(MYSQLI_NUM));}

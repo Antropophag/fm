@@ -1367,6 +1367,7 @@
       "patterns": [
         "app/InstallationProcess/ErpFactoryNumberCatalogSource.php",
         "app/InstallationProcess/FactoryNumberMatchApplication.php",
+        "app/InstallationProcess/FactoryNumberAssignmentEvidence.php",
         "app/InstallationProcess/FactoryNumberExistingIssues.php",
         "app/Jobs/ErpFactoryNumberCandidateJobHandler.php",
         "app/YiiRuntime/Controllers/ObjectCardController.php",
