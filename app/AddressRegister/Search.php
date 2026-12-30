@@ -146,7 +146,8 @@ final class Search
         $value = str_replace(['пр-т', 'пр-кт', 'б-р', 'пр-д'], ['проспект', 'проспект', 'бульвар', 'проезд'], $value);
         $value = preg_replace('/(?<=[а-я])-+(?=[а-я])/u', ' ', $value) ?? $value;
         $value = preg_replace('/(?<=[а-я])\.(?=\d)|(?<=\d)\.(?=[а-я])/u', '', $value) ?? $value;
-        $value = preg_replace('/(?<=\d)(?=[ксп]\s*№?\s*\d)/u', ' ', $value) ?? $value;
+        $value = preg_replace('/(?<=\d|\d[а-я])(?=(?:корпус|корп|к|строение|стр|с|подъезд|подезд|под|п)\s*№?\s*\d)/u', ' ', $value) ?? $value;
+        $value = preg_replace('/(?<!\S)№\s*(?=\d)/u', '', $value) ?? $value;
         $value = preg_replace('/[,.]+/u', ' ', $value) ?? $value;
         return trim(preg_replace('/\s+/u', ' ', $value) ?? $value);
     }

@@ -5,7 +5,8 @@
     .replace(/пр-(?:т|кт)/gu,"проспект").replaceAll("б-р","бульвар").replaceAll("пр-д","проезд")
     .replace(/(?<=[а-я])-+(?=[а-я])/gu, " ")
     .replace(/(?<=[а-я])\.(?=\d)|(?<=\d)\.(?=[а-я])/gu, "")
-    .replace(/(?<=\d)(?=[ксп]\s*№?\s*\d)/gu, " ").replace(/[,.]+/gu, " ").replace(/\s+/gu, " ").trim();
+    .replace(/(?<=\d|\d[а-я])(?=(?:корпус|корп|к|строение|стр|с|подъезд|подезд|под|п)\s*№?\s*\d)/gu, " ")
+    .replace(/(?<!\S)№\s*(?=\d)/gu, "").replace(/[,.]+/gu, " ").replace(/\s+/gu, " ").trim();
   const component = normalize;
   const entrance = (value) => {
     value=normalize(value);const match=value.match(/^(?:(?:подъезд|подезд|под|п)\s*)?№?\s*(\d+)$/u);return match?match[1]:value;
