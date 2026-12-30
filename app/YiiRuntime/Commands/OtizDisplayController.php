@@ -5,6 +5,7 @@ namespace FMonitor2\YiiRuntime\Commands;
 
 use FMonitor2\Otiz\MariaDbOtizDisplayPreparation;
 use FMonitor2\Otiz\OtizDisplayProjection;
+use FMonitor2\Otiz\OtizHistoryLease;
 use yii\console\Controller;
 use yii\console\ExitCode;
 
@@ -17,8 +18,13 @@ final class OtizDisplayController extends Controller
     {
         if (PHP_SAPI !== 'cli' || func_num_args() !== 0) return ExitCode::USAGE;
 
+        $lease = null;
         try {
-            $projection = OtizDisplayProjection::configured();
+            if (OtizHistoryLease::requested()) {
+                $lease = OtizHistoryLease::acquire(true);
+                if (!$lease) return ExitCode::UNAVAILABLE;
+            }
+            $projection = OtizDisplayProjection::configured($lease?->epoch);
             $prefix = getenv('FMONITOR_PROCESS_TABLE_PREFIX');
             if ($projection === null || !is_string($prefix) || preg_match('/^[A-Za-z0-9_]{0,25}$/D', $prefix) !== 1) {
                 return ExitCode::USAGE;
@@ -32,6 +38,8 @@ final class OtizDisplayController extends Controller
             $count = $preparation->run($projection);
         } catch (\Throwable) {
             return ExitCode::UNAVAILABLE;
+        } finally {
+            $lease?->release();
         }
 
         // The scheduler discards stdout/stderr. Never forward arbitrary console output.

@@ -30,6 +30,22 @@ final class MariaDbLocalRuntimeAccountSchemaMigration
         }
 
         try {
+            // Atomic profiles are installed separately after schema expansion.
+            // Startup may verify them, never recreate the old schema-wide DML.
+            $mode = getenv('FMONITOR_INSPECTION_WRITE_MODE');
+            if ($mode !== false && $mode !== 'direct') {
+                $prefix = getenv('FMONITOR_PROCESS_TABLE_PREFIX');
+                $legacy = getenv('FMONITOR_LEGACY_TABLE_PREFIX');
+                if ($mode !== 'atomic' || !is_string($prefix) || !is_string($legacy)) {
+                    return ['reason'=>'LOCAL_CONFIG_INVALID','exitCode'=>64];
+                }
+                $database->select_db($environment['database']);
+                return InspectionHistoryAccountSchemaMigration::ready($database,$prefix,$legacy,[
+                    'runtime'=>$environment['runtimeUser'], 'import'=>(string)getenv('FMONITOR_INSPECTION_IMPORT_USER'),
+                    'owner'=>(string)getenv('FMONITOR_INSPECTION_OWNER'),
+                ]) ? ['reason'=>'RUNTIME_DB_ACCOUNT_READY','exitCode'=>0]
+                  : ['reason'=>'LOCAL_DB_ACCOUNT_MISMATCH','exitCode'=>65];
+            }
             $account = "'" . $database->real_escape_string($environment['runtimeUser']) . "'@'%'";
             $schema = $database->real_escape_string($environment['database']);
             $grantee = "'" . $database->real_escape_string("'{$environment['runtimeUser']}'@'%'") . "'";

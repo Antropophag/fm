@@ -44,6 +44,11 @@ final class MariaDbInspectionTransaction
         $statement->bind_param('i', $id);
         $statement->execute();
         $row = $statement->get_result()->fetch_assoc();
+        if ($row === null && MariaDbInspectionAppend::enabled()) {
+            // The case lock serializes first writers. Only the append may create the row.
+            $this->revision = 0;
+            return;
+        }
         if ($row === null) {
             $initializedAt = $now();
             $initialize=$this->db->prepare(

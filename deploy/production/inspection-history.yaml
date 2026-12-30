@@ -1,0 +1,41 @@
+# Opt-in overlay, never included for a direct installation. The authority's
+# journal, management lock and credentials are not mounted into the runtime.
+x-reader: &reader
+  environment:
+    FMONITOR_INSPECTION_WRITE_MODE: atomic
+    FMONITOR_OTIZ_HISTORY_CONTROL: /run/fmonitor-history
+    FMONITOR_OTIZ_HISTORY_SOURCE: ${COMPOSE_PROJECT_NAME}
+    FMONITOR_OTIZ_HISTORY_DIR: /home/fmonitor/.local/state/otiz-history-v3
+  volumes:
+    - type: bind
+      source: ${FMONITOR_DEPLOY_STATE_DIR}/inspection-history/authority/gate
+      target: /run/fmonitor-history
+      read_only: true
+      bind: {create_host_path: false}
+services:
+  # The offline publisher uses the deployment connection while runtime is locked.
+  migrate:
+    volumes:
+      - type: bind
+        source: ${FMONITOR_DEPLOY_STATE_DIR}/inspection-history/authority/gate
+        target: /run/fmonitor-history
+        read_only: true
+        bind: {create_host_path: false}
+  php: *reader
+  jobs-scheduler: *reader
+  jobs-worker:
+    environment:
+      FMONITOR_INSPECTION_WRITE_MODE: atomic
+      FMONITOR_INSPECTION_IMPORT_USER: fm2_history_import
+      FMONITOR_INSPECTION_IMPORT_PASSWORD_FILE: /run/fmonitor-import-password
+    volumes:
+      - type: bind
+        source: ${FMONITOR_DEPLOY_STATE_DIR}/inspection-history/import-password
+        target: /run/fmonitor-import-password
+        read_only: true
+        bind: {create_host_path: false}
+  prepare:
+    environment:
+      FMONITOR_INSPECTION_WRITE_MODE: atomic
+      FMONITOR_INSPECTION_IMPORT_USER: fm2_history_import
+      FMONITOR_INSPECTION_OWNER: fm2_history_owner

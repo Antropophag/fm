@@ -53,6 +53,7 @@ db	php	tests/EquipmentReclamation/osticket_register_001_test.php	integration
 db	php	tests/IdentityAccess/email_password_migration_001_test.php	integration
 db	php	tests/IdentityAccess/email_password_schema_001_test.php	integration
 db	php	tests/IdentityAccess/legacy_identity_link_001_test.php	integration
+db	php	tests/InspectionEvidence/legacy_checklist_atomic_001_test.php	integration
 db	php	tests/InspectionEvidence/legacy_checklist_sync_001_test.php	integration
 db	php	tests/InstallationProcess/address_register_import_schema_001_test.php	integration
 db	php	tests/InstallationProcess/artifact_store_001_test.php	integration
@@ -129,6 +130,10 @@ db	php	tests/InstallationProcess/historical_assignment_composition_db_001_test.p
 db	php	tests/InstallationProcess/identity_access_runtime_ddl_001_test.php	integration
 db	php	tests/InstallationProcess/identity_access_schema_001_test.php	integration
 db	php	tests/InstallationProcess/inspection_evidence_schema_001_test.php	integration
+db	php	tests/InstallationProcess/inspection_history_accounts_001_test.php	integration
+db	php	tests/InstallationProcess/inspection_history_append_001_test.php	integration
+db	php	tests/InstallationProcess/inspection_history_maintenance_001_test.php	integration
+db	php	tests/InstallationProcess/inspection_history_version_schema_001_test.php	integration
 db	php	tests/InstallationProcess/inspection_item_complete_001_endpoint_admission_test.php	integration
 db	php	tests/InstallationProcess/inspection_item_complete_001_mariadb_test.php	integration
 db	php	tests/InstallationProcess/inspection_item_complete_001_schema_drift_test.php	integration
@@ -224,6 +229,8 @@ db	php	tests/Otiz/contract_norm_consumers_001_test.php	integration
 db	php	tests/Otiz/excel_inputs_001_test.php	integration
 db	php	tests/Otiz/excel_publication_001_test.php	integration
 db	php	tests/Otiz/historical_attribution_001_test.php	integration
+db	php	tests/Otiz/history_finance_001_test.php	integration
+db	php	tests/Otiz/history_versions_001_test.php	integration
 db	php	tests/Otiz/mikryukova_demo_recalculate_001_test.php	integration
 db	php	tests/Otiz/mikryukova_inputs_001_test.php	integration
 db	php	tests/Otiz/monthly_totals_20261029_test.php	integration
@@ -339,8 +346,10 @@ db	php	tests/Yii2/yii2_feedback_001_test.php	integration
 db	php	tests/Yii2/yii2_flexible_address_search_001_test.php	integration
 db	php	tests/Yii2/yii2_flexible_control_search_001_test.php	integration
 db	php	tests/Yii2/yii2_imports_workforce_001_test.php	integration
+db	php	tests/Yii2/yii2_inspection_atomic_write_001_test.php	integration
 db	php	tests/Yii2/yii2_inspection_boundaries_001_test.php	integration
 db	php	tests/Yii2/yii2_inspection_concurrency_001_test.php	integration
+db	php	tests/Yii2/yii2_inspection_history_compatibility_001_test.php	integration
 db	php	tests/Yii2/yii2_inspection_journey_001_test.php	integration
 db	php	tests/Yii2/yii2_inspection_planning_001_test.php	integration
 db	php	tests/Yii2/yii2_inspection_planning_concurrency_001_test.php	integration

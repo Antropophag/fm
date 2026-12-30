@@ -17,6 +17,13 @@ final class RuntimeRecoverySchemaV52
         return $tables;
     }
 
+    public static function tablesWithHistoryVersions(string $prefix): array
+    {
+        $tables = [...self::tables($prefix), $prefix.'fm2_checklist_generation'];
+        sort($tables, SORT_STRING);
+        return $tables;
+    }
+
     public static function autoIncrement(string $prefix): array
     {
         $tables = [

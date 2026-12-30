@@ -108,4 +108,76 @@ try{
  $nonemptyName='t_restore_nonempty_'.$token;rrTarget($admin,$nonemptyName,$databases);$nonempty=rrDb($host,$port,$adminUser,$adminPassword,$nonemptyName);$nonempty->query('CREATE TABLE ambient_keep(id INT PRIMARY KEY,marker VARCHAR(20) NOT NULL)');$nonempty->query("INSERT INTO ambient_keep VALUES(1,'preserve')");$nonemptyBefore=$nonempty->query('SELECT * FROM ambient_keep')->fetch_all(MYSQLI_ASSOC);$nonemptyState=$control.'/nonempty-state';$nonemptySecret=$control.'/nonempty-secret';mkdir($nonemptySecret,0700,true);file_put_contents($nonemptySecret.'/database-password',$adminPassword);chmod($nonemptySecret.'/database-password',0600);$failure=rrRun($cli,rrEnvironment($host,$port,$adminUser,$adminPassword,$nonemptyName,$nonemptyState,$nonemptySecret),['restore','--bundle',$bundle,'--target-state-root',$nonemptyState]);assertSameValue([66,"{\"ok\":false,\"reason\":\"TARGET_NOT_EMPTY\"}\n",''],array_values($failure),'nonempty target stable rejection');assertSameValue($nonemptyBefore,$nonempty->query('SELECT * FROM ambient_keep')->fetch_all(MYSQLI_ASSOC),'nonempty target row preserved');assertSameValue(false,file_exists($nonemptyState),'nonempty DB prevents target state write');$nonempty->close();echo"PASS: PRODUCTION-RUNTIME-RESTORE-001 backup/restore/corruption contract\n";
  foreach(['schema-version','table-inventory','auto-increment']as$metadataCase){$bad=$control.'/metadata-'.$metadataCase;rrCopy($bundle,$bad);$changed=json_decode((string)file_get_contents($bad.'/manifest.json'),true,32,JSON_THROW_ON_ERROR);if($metadataCase==='schema-version')$changed['database']['schemaVersion']=99;elseif($metadataCase==='table-inventory')$changed['database']['tables'][0]='restore_unknown_table';else array_pop($changed['database']['autoIncrement']);file_put_contents($bad.'/manifest.json',json_encode($changed,JSON_THROW_ON_ERROR)."\n",LOCK_EX);chmod($bad.'/manifest.json',0600);$name='t_restore_metadata_'.str_replace('-','_',$metadataCase).'_'.$token;rrTarget($admin,$name,$databases);$state=$control.'/metadata-state-'.$metadataCase;$secret=$control.'/metadata-secret-'.$metadataCase;mkdir($secret,0700,true);file_put_contents($secret.'/database-password',$adminPassword);chmod($secret.'/database-password',0600);$failure=rrRun($cli,rrEnvironment($host,$port,$adminUser,$adminPassword,$name,$state,$secret),['restore','--bundle',$bad,'--target-state-root',$state]);assertSameValue([67,"{\"ok\":false,\"reason\":\"BUNDLE_INVALID\"}\n",''],array_values($failure),$metadataCase.' manifest rejected before mutation');$db=rrDb($host,$port,$adminUser,$adminPassword,$name);assertSameValue(0,(int)$db->query('SELECT COUNT(*) n FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()')->fetch_assoc()['n'],$metadataCase.' zero target DDL');$db->close();assertSameValue(false,file_exists($state),$metadataCase.' zero target state');}
  $autoTarget=rrDb($host,$port,$adminUser,$adminPassword,$targetName);$expectedAuto=$sourceAuto;if(getenv('FMONITOR_OBJECT_DETAILS_RESTORE_ONLY'))foreach($expectedAuto as&$auto)if($auto['table']==='restore_fm2_object_detail_edit_events')$auto['nextValue']++;unset($auto);assertSameValue($expectedAuto,rrAuto($autoTarget),'restore preserves auto increment and next #222 write advances only its event sequence');$autoTarget->close();
+
+ // The optional inspection expansion is not part of canonical v52.
+ $plain = rrDb($host,$port,$adminUser,$adminPassword,$targetName);
+ assertSameValue([], $plain->query("SHOW COLUMNS FROM restore_fm2_checklist_revisions WHERE Field='history_version'")->fetch_all(), 'plain restore has no version column');
+ assertSameValue([], $plain->query("SHOW TABLES LIKE 'restore_fm2_checklist_generation'")->fetch_all(), 'plain restore has no generation table');
+ $plain->close();
+ assertSameValue(['applied'=>true], FMonitor2\InstallationProcess\InspectionHistoryVersionSchemaMigration::apply($source,'restore_'), 'opt-in expansion');
+ $source->query("INSERT INTO restore_fm2_checklist_revisions VALUES(501,1,'2026-08-03T10:00:01Z',92),(502,0,'2026-08-04T10:00:01Z',0)");
+ $source->query("INSERT INTO restore_fm2_checklist_generation VALUES (1,UNHEX(REPEAT('ab',16)))");
+ $historyBundle = $control.'/history-bundle';
+ $historyBackup = ['backup','--destination',$historyBundle,...$common,'--writers-stopped'];
+ assertSameValue(0, rrRun($cli,$sourceEnv,$historyBackup)['exit'], 'expanded backup');
+ assertSameValue('92', $source->query('SELECT history_version FROM restore_fm2_checklist_revisions WHERE installation_case_id=501')->fetch_column(), 'backup leaves source counter intact');
+ assertSameValue(str_repeat('AB',16), $source->query('SELECT HEX(generation) FROM restore_fm2_checklist_generation')->fetch_column(), 'backup leaves source generation intact');
+ $historyManifest = json_decode(file_get_contents($historyBundle.'/manifest.json'),true,32,JSON_THROW_ON_ERROR);
+ $historyTables = [...$manifest['database']['tables'],'restore_fm2_checklist_generation'];
+ sort($historyTables,SORT_STRING);
+ assertSameValue([52,$historyTables,$sourceAuto], [$historyManifest['database']['schemaVersion'],$historyManifest['database']['tables'],$historyManifest['database']['autoIncrement']], 'only generation table added to inventory');
+ assertSameValue(0, rrRun($cli,$sourceEnv,['verify','--bundle',$historyBundle,...$common])['exit'], 'expanded verify');
+ $historyName = 't_restore_history_'.$token;
+ rrTarget($admin,$historyName,$databases);
+ $historyState = $control.'/history-state';
+ $historyEnv = rrEnvironment($host,$port,$adminUser,$adminPassword,$historyName,$historyState,$targetSecret);
+ $historyRestore = ['restore','--bundle',$historyBundle,'--target-state-root',$historyState];
+ $drift = $historyManifest;
+ $drift['database']['tables'][] = 'restore_unknown_table';
+ file_put_contents($historyBundle.'/manifest.json',json_encode($drift,JSON_THROW_ON_ERROR));
+ assertSameValue(67, rrRun($cli,$historyEnv,$historyRestore)['exit'], 'expanded inventory plus an unknown table rejected');
+ $history = rrDb($host,$port,$adminUser,$adminPassword,$historyName);
+ assertSameValue([[],false], [$history->query('SHOW TABLES')->fetch_all(),file_exists($historyState)], 'invalid expansion has no target effects');
+ file_put_contents($historyBundle.'/manifest.json',json_encode($historyManifest,JSON_THROW_ON_ERROR));
+ // A failed reset must not publish the state or leave the generation cleared alone.
+ $failedBundle=$control.'/failed-reset';
+ rrCopy($historyBundle,$failedBundle);
+ $dump=$failedBundle.'/database.sql';
+ file_put_contents($dump,"\nCREATE TRIGGER deny_reset BEFORE UPDATE ON restore_fm2_checklist_revisions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='STOP';\n",FILE_APPEND);
+ $failedManifest=$historyManifest;
+ $failedManifest['database']['byteSize']=filesize($dump);
+ $failedManifest['database']['sha256']=hash_file('sha256',$dump);
+ file_put_contents($failedBundle.'/manifest.json',json_encode($failedManifest,JSON_THROW_ON_ERROR));
+ $failedName='t_restore_failed_reset_'.$token;
+ rrTarget($admin,$failedName,$databases);
+ $failedEnv=rrEnvironment($host,$port,$adminUser,$adminPassword,$failedName,$historyState,$targetSecret);
+ assertSameValue(70,rrRun($cli,$failedEnv,['restore','--bundle',$failedBundle,'--target-state-root',$historyState])['exit'],'counter reset failure');
+ $failed=rrDb($host,$port,$adminUser,$adminPassword,$failedName);
+ assertSameValue([false,str_repeat('AB',16),'92'],[file_exists($historyState),
+     $failed->query('SELECT HEX(generation) FROM restore_fm2_checklist_generation')->fetch_column(),
+     $failed->query('SELECT history_version FROM restore_fm2_checklist_revisions WHERE installation_case_id=501')->fetch_column()], 'failed reset is atomic');
+ $failed->close();
+ assertSameValue(0, rrRun($cli,$historyEnv,$historyRestore)['exit'], 'expanded restore');
+ assertSameValue($sourceRows,rrRows($history,'restore_'),'expanded restore keeps original history');
+ assertSameValue([['501','1','2026-08-03T10:00:01Z',null],['502','0','2026-08-04T10:00:01Z',null]],
+     $history->query('SELECT * FROM restore_fm2_checklist_revisions ORDER BY installation_case_id')->fetch_all(), 'all versions cleared without changing revision facts');
+ assertSameValue([], $history->query('SELECT * FROM restore_fm2_checklist_generation')->fetch_all(), 'no generation restored');
+ assertSameValue(false, file_exists($historyState.'/runtime-startup-readiness.json'), 'expanded restore invalidates startup evidence');
+ $emptyMarkerBackup = ['backup','--destination',$control.'/empty-marker',...$common,'--writers-stopped'];
+ assertSameValue(0, rrRun($cli,$historyEnv,$emptyMarkerBackup)['exit'], 'uninitialized expansion can be backed up again');
+ $history->query('ALTER TABLE restore_fm2_checklist_revisions DROP COLUMN history_version');
+ $markerOnly = $control.'/marker-only';
+ assertSameValue(70, rrRun($cli,$historyEnv,['backup','--destination',$markerOnly,...$common,'--writers-stopped'])['exit'], 'marker without history_version rejected');
+ assertSameValue(false, file_exists($markerOnly), 'marker-only backup not published');
+ $history->close();
+ foreach ([
+     'invalid marker'=>"UPDATE restore_fm2_checklist_generation SET singleton=2",
+     'column only'=>'DROP TABLE restore_fm2_checklist_generation',
+ ] as $case=>$sql) {
+     $source->query($sql);
+     $destination = $control.'/partial-history';
+     assertSameValue(70, rrRun($cli,$sourceEnv,['backup','--destination',$destination,...$common,'--writers-stopped'])['exit'], $case.' rejected');
+     assertSameValue(false, file_exists($destination), $case.' not published');
+ }
+ echo "PASS: optional inspection history recovery preserves facts without trust\n";
 }finally{try{$source?->close();}catch(Throwable){}foreach($databases as$name)try{$admin->query("DROP DATABASE IF EXISTS `{$name}`");}catch(Throwable){}$admin->close();rrRemove($control);}

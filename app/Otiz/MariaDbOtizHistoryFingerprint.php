@@ -43,6 +43,35 @@ final class MariaDbOtizHistoryFingerprint
             AND OCTET_LENGTH(packed)=32*n
         ) verified_history", [':device'=>MariaDbLegacyChecklistSync::DEVICE_ID])->queryAll();
         $history = array_column($rows, 'digest', 'case_id');
+        return $this->bind($cases, $proofs, $history);
+    }
+
+    public function assertSource(OtizHistoryEpoch $epoch): void
+    {
+        if (!$this->db->pdo->inTransaction()) throw new \RuntimeException('OTIZ_HISTORY_CAPTURE_REQUIRED');
+        $marker = $this->db->createCommand("SELECT singleton,LOWER(HEX(generation)) AS epoch
+            FROM `{$this->prefix}fm2_checklist_generation` LIMIT 2")->queryAll();
+        if (count($marker)!==1 || (int)$marker[0]['singleton']!==1 || $marker[0]['epoch']!==$epoch->generation) {
+            throw new \RuntimeException('OTIZ_HISTORY_SOURCE_MISMATCH');
+        }
+    }
+
+    public function versioned(array $cases, array $proofs, OtizHistoryEpoch $epoch): array
+    {
+        $this->assertSource($epoch);
+        $ids = implode(',',array_map('intval',$cases));
+        $rows = $this->db->createCommand("SELECT installation_case_id,history_version
+            FROM `{$this->prefix}fm2_checklist_revisions` WHERE installation_case_id IN ($ids)
+            AND history_version IS NOT NULL")->queryAll();
+        $history = [];
+        foreach ($rows as $row) {
+            $history[$row['installation_case_id']] = hash('sha256',$epoch->domain().$row['history_version']);
+        }
+        return $this->bind($cases, $proofs, $history);
+    }
+
+    private function bind(array $cases, array $proofs, array $history): array
+    {
         $keys = [];
         foreach ($cases as $object => $case) {
             $digest = $history[$case] ?? null;
