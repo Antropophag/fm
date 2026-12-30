@@ -405,6 +405,24 @@ class ConsumerFrontier(unittest.TestCase):
             self.assertIn(self.production_expected(path, 'rskr-binding', ['rskr-binding', 'rskr-history'],
                           'tests/InstallationProcess/rskr_history_001_test.php'), expansions)
 
+    def test_repository_policy_routes_role_definition_events_through_migration_frontier(self):
+        self.use_repository_policy()
+        paths = ['app/InstallationProcess/DeadlineTransferCertificateSchemaMigration.php',
+                 'app/InstallationProcess/RoleDefinitionEventsSchemaMigration.php',
+                 'app/RuntimeRestore/RuntimeRecoverySchemaV53.php']
+        for path in paths:
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        result = self.build(paths)
+        self.assertEqual(0, result.returncode, result.stderr)
+        expansions = self.expansions()
+        schema = 'role-definition-events-schema'
+        for path in paths:
+            for test in ('deadline_transfer_certificate_schema_001_test.php', 'role_definition_events_schema_001_test.php'):
+                self.assertIn(self.production_expected(path, schema, [schema],
+                              'tests/InstallationProcess/' + test), expansions)
+            self.assertIn(self.production_expected(path, schema, [schema, 'canonical-migration-frontier'],
+                          'tests/InstallationProcess/production_migration_runner_001_test.php'), expansions)
+
     def test_repository_policy_routes_rskr_view(self):
         self.use_repository_policy()
         paths = ['app/InstallationProcess/MariaDbRskrProjection.php', 'app/YiiRuntime/RskrView.php',

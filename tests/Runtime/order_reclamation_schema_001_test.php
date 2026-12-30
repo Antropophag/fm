@@ -25,9 +25,9 @@ $tests = [
     assertSameValue(null,$new['external_document_number'],'historical number stays unknown');
     assertSameValue(true,Start::isCompleteCompatible($db,$p),'v39 accepts valid additive42');
     $result=Runner::run($db,$p,Catalogue::migrations());
-    assertSameValue([0,52],[$result['exitCode'],$result['result']['schemaVersion']??null],'canonical upgrade reaches current frontier');
+    assertSameValue([0,53],[$result['exitCode'],$result['result']['schemaVersion']??null],'canonical upgrade reaches current frontier');
     $before=$f->allState();$again=Runner::run($db,$p,Catalogue::migrations());
-    assertSameValue([0,52,[]],[$again['exitCode'],$again['result']['schemaVersion']??null,$again['result']['appliedVersions']??null],'current replay');
+    assertSameValue([0,53,[]],[$again['exitCode'],$again['result']['schemaVersion']??null,$again['result']['appliedVersions']??null],'current replay');
     assertSameValue($before,$f->allState(),'replay changes no facts or schema');
  },
  'osTicket upgrade preserves manual delays and rejects schema drift' => static function(Database $f): void {
@@ -61,7 +61,13 @@ $tests = [
     $db->query('DROP TABLE other_prefix_marker');
     $env=['FMONITOR_DB_HOST'=>getenv('FMONITOR_TEST_DB_HOST')?:'127.0.0.1','FMONITOR_DB_PORT'=>getenv('FMONITOR_TEST_DB_PORT')?:'23306','FMONITOR_DB_NAME'=>$f->name,'FMONITOR_DB_USER'=>getenv('FMONITOR_TEST_DB_ADMIN_USER')?:'root','FMONITOR_DB_PASSWORD'=>getenv('FMONITOR_TEST_DB_ADMIN_PASSWORD')?:'fmonitor2_test_root_local','FMONITOR_PROCESS_TABLE_PREFIX'=>$p,'FMONITOR_LEGACY_TABLE_PREFIX'=>$p,'FMONITOR_SESSION_STATE_ROOT'=>'/tmp/claims-readiness/state','FMONITOR_SESSION_INSTANCE'=>'claims','FMONITOR_ARTIFACT_STORAGE_ROOT'=>'/tmp/claims-readiness/artifacts','FMONITOR_ORIGINAL_DB_PASSWORD_FILE'=>'/tmp/claims-readiness/password','FMONITOR_ORIGINAL_SAFE_LOG_FILE'=>'/tmp/claims-readiness/log','FMONITOR_TRUSTED_REQUEST_HOST'=>'claims.example.test','FMONITOR_TRUSTED_REQUEST_SCHEME'=>'https'];
     $config=FMonitor2\Runtime\RuntimeConfiguration::fromEnvironment($env);
-    assertSameValue(52, MariaDbRuntimeReadiness::assertDeepReady($config)['schemaVersion'], 'current startup marker');
+    assertSameValue(53, MariaDbRuntimeReadiness::assertDeepReady($config)['schemaVersion'], 'current startup marker');
+    $db->query("ALTER TABLE {$p}fm2_pilot_role_definition_events DROP INDEX by_role");
+    $reason=null;try{MariaDbRuntimeReadiness::assertDeepReady($config);}catch(RuntimeException $e){$reason=$e->getMessage();}
+    assertSameValue('SCHEMA_NOT_READY',$reason,'incomplete role definition history index fails readiness');
+    $db->query("DROP TABLE {$p}fm2_pilot_role_definition_events");
+    assertSameValue([53],Runner::run($db,$p,Catalogue::migrations())['result']['appliedVersions']??null,'resume interrupted role history installation');
+    MariaDbRuntimeReadiness::assertDeepReady($config);
     $db->query("ALTER TABLE {$p}fm2_rskr_binding_events DROP INDEX by_object");
     $reason=null;try{MariaDbRuntimeReadiness::assertDeepReady($config);}catch(RuntimeException $e){$reason=$e->getMessage();}
     assertSameValue('SCHEMA_NOT_READY',$reason,'incomplete RSKR binding index fails readiness');
