@@ -12,9 +12,18 @@ public_route_config(){
 # Never log response headers, cookies or the error page. Only an actual HTTP 502
 # can lead to repair; DNS, TLS, redirects and unexpected content fail closed.
 public_probe(){
-  local response status headers body
-  response=$(curl -q -sS --noproxy '*' --proto '=https' --connect-timeout 4 --max-time 10 \
-    --max-filesize 65536 -i -w '\n%{http_code}' https://fm.shlz.ru/health/ready) || return 1
+  local response status headers body attempt rc
+  for attempt in 1 2 3; do
+    if response=$(curl -q -sS --noproxy '*' --proto '=https' --connect-timeout 4 --max-time 10 \
+        --max-filesize 65536 -i -w '\n%{http_code}' https://fm.shlz.ru/health/ready); then
+      break
+    else
+      rc=$?
+    fi
+    # Retry DNS lookup failures and timeouts, never certificate or HTTP errors.
+    [[ $attempt != 3 && ( $rc == 6 || $rc == 28 ) ]] || return 1
+    sleep "$attempt"
+  done
   status=${response##*$'\n'}
   if [[ $status == 502 ]]; then printf '502\n'; return; fi
   [[ $status == 200 ]] || return 1
