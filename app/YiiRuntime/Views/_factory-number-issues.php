@@ -2,7 +2,8 @@
 declare(strict_types=1);
 use yii\helpers\Html;
 
-$explanations = [
+$explanations = $assignmentChecks + [
+    'ambiguous_equipment'=>'По характеристикам нельзя однозначно определить лифт.',
     'house_unknown'=>'Не удалось определить дом по адресу 1С.',
     'entrance_unknown'=>'Не удалось определить подъезд в одном из источников.',
     'address_reference_conflict'=>'Текст адреса и идентификатор дома в 1С противоречат друг другу.',

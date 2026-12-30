@@ -5,7 +5,7 @@ require dirname(__DIR__).'/Support/FactoryNumberPreviewFixture.php';
 use FMonitor2\InstallationProcess\FactoryNumberMatchApplication;
 $app=new FactoryNumberMatchApplication();
 $input=factoryFixture();$input['targets']['objects'][0]['entrance']='1';$input['targets']['objects'][0]['factoryNumber']='0';
-$row=$input['source']['rows'][0];$row['surveyId']='survey-2';$row['unitId']='unit-2';$row['orderId']='order-2';$row['factoryNumber']='00124.26';$row['rawAddress']=str_replace('подъезд 1а','подъезд 1',$row['rawAddress']);$input['source']['rows'][]=$row;
+$row=$input['source']['rows'][0];$row['surveyId']='survey-2';$row['unitId']='unit-2';$row['orderId']='order-2';$row['factoryNumber']='00124.26';$row['orderAddress']=$row['rawAddress']=str_replace('подъезд 1а','подъезд 1',$row['rawAddress']);$input['source']['rows'][]=$row;
 foreach([null,'',0,'0',' 0 ']as$blank){
  $x=$input;$x['targets']['objects'][0]['factoryNumber']=$blank;$r=objectResult($app->preview($x));
  assertSameValue(['survey-2'],array_column($r['candidates'],'surveyId'),'exact entrance1 selects1, not1a');
@@ -23,8 +23,16 @@ foreach (['00123.26'=>'entrance_conflict','00124.26'=>'matched'] as $number=>$ex
 }
 $x['source']['rows'][1]['orderQualified']=false;
 assertSameValue('order_not_qualified',objectResult($app->preview($x))['existingNumberCheck'],'matching address cannot prove order');
-$x=$input;$row['surveyId']='survey-3';$row['unitId']='unit-3';$row['orderId']='order-3';$row['factoryNumber']='00125.26';$x['source']['rows'][]=$row;$r=objectResult($app->preview($x));assertSameValue(2,count($r['candidates']),'same entrance duplicate equipment remains ambiguous');assertSameValue(null,$r['numberProposal']??null,'no arbitrary selection of same entrance');
-$x=$input;$x['source']['rows'][0]['rawAddress']=str_replace('подъезд 1а','лифт 1а',$x['source']['rows'][0]['rawAddress']);$r=objectResult($app->preview($x));assertSameValue(2,count($r['candidates']),'unknown lift mapping remains visible competitor');assertSameValue(null,$r['numberProposal']??null,'unknown unit not discarded to manufacture uniqueness');
+$third = array_replace($input['source']['rows'][1], [
+    'surveyId'=>'survey-3', 'unitId'=>'unit-3', 'orderId'=>'order-3', 'factoryNumber'=>'00125.26',
+]);
+$x = $input;
+$x['source']['rows'][] = $third;
+$x['targets']['objects'][] = array_replace($input['targets']['objects'][0], ['objectId'=>2, 'capacityKg'=>630]);
+$r = objectResult($app->preview($x));
+assertSameValue(['ambiguous_equipment', 2, null], [$r['status'], count($r['candidates']), $r['numberProposal']],
+    'equal counts cannot resolve duplicate equipment in the same entrance');
+$x=$input;$x['source']['rows'][0]['orderAddress']=$x['source']['rows'][0]['rawAddress']=str_replace('подъезд 1а','лифт 1а',$x['source']['rows'][0]['rawAddress']);$r=objectResult($app->preview($x));assertSameValue(2,count($r['candidates']),'unknown lift mapping remains visible competitor');assertSameValue(null,$r['numberProposal']??null,'unknown unit not discarded to manufacture uniqueness');
 $x=$input;$x['source']['rows'][1]['capacityRef']='capacity-630';$r=objectResult($app->preview($x));assertSameValue(['survey-2'],array_column($r['candidates'],'surveyId'),'equipment discrepancy does not favor wrong entrance');assertSameValue('parameter_conflict',$r['status'],'equipment discrepancy remains reviewable');
 
 $x = $input;
@@ -39,12 +47,10 @@ assertSameValue(['entrance_conflict',2,'1б',[],[],[],null],
     [$r['status'],$r['otherEntranceCount'],$r['entranceKey'],$r['candidates'],$r['otherEntranceCandidates'],$r['discrepancies'],$r['numberProposal']],
     'only neighbours: no arbitrary equipment comparison or number');
 
-$third = array_replace($input['source']['rows'][1], [
-    'surveyId'=>'survey-3', 'unitId'=>'unit-3', 'orderId'=>'order-3', 'factoryNumber'=>'00125.26',
-]);
 foreach (['', ', лифт 9', ', секция 3, подъезд 9'] as $suffix) {
     $x = $input;
-    $unknown = array_replace($third, ['rawAddress'=>'г Москва, ул Тестовая, д 10, корп 1, стр 2'.$suffix]);
+    $address = 'г Москва, ул Тестовая, д 10, корп 1, стр 2'.$suffix;
+    $unknown = array_replace($third, ['rawAddress'=>$address, 'orderAddress'=>$address]);
     $x['source']['rows'][] = $unknown;
     $preview = $app->preview($x);
     $r = objectResult($preview);
@@ -88,15 +94,45 @@ $x['source']['rows'][] = array_replace($third, ['active'=>false]);
 $r = objectResult($app->preview($x));
 assertSameValue(['qualified_unique','unit-2'], [$r['status'],$r['qualifiedUnitId']], 'withdrawn/test survey cannot compete with an exact active unit');
 
+// The house totals agree, but entrance 1 has a surplus order and 1а lacks one.
+$x = $input;
+$x['targets']['objects'][] = array_replace($input['targets']['objects'][0], ['objectId'=>2, 'entrance'=>'1А']);
+$x['targets']['objects'][] = array_replace($input['targets']['objects'][0], ['objectId'=>3, 'entrance'=>'1а', 'capacityKg'=>630]);
+$x['source']['rows'][] = array_replace($third, ['capacityRef'=>'capacity-630']);
+$preview = $app->preview($x);
+foreach ([1, 2] as $id) {
+    $r = objectResult($preview, $id);
+    assertSameValue(['entrance_count_mismatch', null, false], [$r['status'], $r['numberProposal'], isset($r['qualifiedUnitId'])],
+        'equipment match cannot offset a count mismatch across entrance suffixes: '.$id);
+}
+$filled = $x;
+$filled['targets']['objects'][2]['factoryNumber'] = '99999.26';
+assertSameValue('entrance_count_mismatch', objectResult($app->preview($filled), 2)['status'],
+    'a card with an existing number still counts in its full entrance');
+$address = $x['source']['rows'][0]['rawAddress'];
+$x['source']['rows'][2]['rawAddress'] = $x['source']['rows'][2]['orderAddress'] = $address;
+$preview = $app->preview($x);
+foreach ([1=>'unit-2', 2=>'unit-1', 3=>'unit-3'] as $id=>$unit) {
+    $r = objectResult($preview, $id);
+    assertSameValue(['qualified_unique', $unit], [$r['status'], $r['qualifiedUnitId']], 'balanced full entrance: '.$id);
+}
+foreach (['active', 'orderQualified'] as $flag) {
+    $incomplete = $x;
+    $incomplete['source']['rows'][2][$flag] = false;
+    $r = objectResult($app->preview($incomplete), 2);
+    assertSameValue('entrance_count_mismatch', $r['status'], 'only active qualified orders count: '.$flag);
+}
+
 // A single large house must not produce an object-by-survey matrix of neighbouring entrances.
 $x = factoryFixture();
 $source = $x['source']['rows'][0];
 $target = $x['targets']['objects'][0];
 $x['source']['rows'] = $x['targets']['objects'] = [];
 for ($i = 1; $i <= 1000; ++$i) {
+    $address = str_replace('подъезд 1а', 'подъезд '.$i, $source['rawAddress']);
     $x['source']['rows'][] = array_replace($source, [
         'surveyId'=>'s-'.$i, 'unitId'=>'u-'.$i, 'orderId'=>'o-'.$i, 'factoryNumber'=>$i.'.26',
-        'rawAddress'=>str_replace('подъезд 1а', 'подъезд '.$i, $source['rawAddress']),
+        'rawAddress'=>$address, 'orderAddress'=>$address,
     ]);
     $x['targets']['objects'][] = array_replace($target, ['objectId'=>$i,'entrance'=>(string)$i]);
 }

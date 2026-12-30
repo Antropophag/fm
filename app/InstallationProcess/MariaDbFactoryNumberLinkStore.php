@@ -13,7 +13,7 @@ final class MariaDbFactoryNumberLinkStore
             $this->db->begin_transaction();
             $prior=$this->one("SELECT request_fingerprint,outcome_json FROM `{$this->p}fm2_factory_number_link_receipts` WHERE request_id=? FOR UPDATE",[$c->requestId]);
             if($prior!==null){$this->db->rollback();if(!hash_equals($prior['request_fingerprint'],$requestFingerprint))return['status'=>'conflict','reasonCode'=>'request_id_conflict'];$out=json_decode($prior['outcome_json'],true,32,JSON_THROW_ON_ERROR);$out['status']='replayed';return$out;}
-            $case=$this->one("SELECT id FROM `{$this->p}fm2_installation_cases` WHERE legacy_installation_object_id=? FOR UPDATE",[$c->objectId]);
+            $case=$this->one("SELECT id,actual_start_date FROM `{$this->p}fm2_installation_cases` WHERE legacy_installation_object_id=? FOR UPDATE",[$c->objectId]);
             if($case===null){$this->db->rollback();return['status'=>'rejected','reasonCode'=>'object_not_found'];}
             // A present explicit null is a durable operator veto. A conservative read before
             // publication locks lets the worker report the hold even though that edit has
@@ -31,6 +31,11 @@ final class MariaDbFactoryNumberLinkStore
             if($target===null||$result===null||($result['status']??null)!=='qualified_unique'||!is_string($result['qualifiedUnitId']??null)){return $this->rollback(['status'=>'skipped','reasonCode'=>'candidate_not_ready']);}
             $candidate=null;foreach($result['candidates']??[]as$row)if(($row['unitId']??null)===$result['qualifiedUnitId']){$candidate=$row;break;}
             if(!is_array($candidate)||!is_string($candidate['factoryNumber']??null)||preg_match('/^[0-9]+\.[0-9]{2}$/D',$candidate['factoryNumber'])!==1)return$this->rollback(['status'=>'skipped','reasonCode'=>'candidate_not_ready']);
+            $plan = $this->one("SELECT workdatestart FROM `{$this->p}fm_maintable` WHERE id=? FOR UPDATE", [$c->objectId]);
+            if ($plan === null || YiiObjectCardValues::date($case['actual_start_date']) !== ($target['actualStartDate'] ?? null)
+                || YiiObjectCardValues::date($plan['workdatestart']) !== ($target['plannedStartDate'] ?? null)) {
+                return $this->rollback(['status'=>'conflict','reasonCode'=>'input_changed']);
+            }
             $number=$candidate['factoryNumber'];$unit=$result['qualifiedUnitId'];$inputFingerprint=hash('sha256',MariaDbFactoryNumberReconciliationStore::json($target));
             {$keys=[$number,'1c_erp\0'.$unit];sort($keys,SORT_STRING);foreach($keys as$key)$this->one("SELECT object_id FROM `{$this->p}fm2_factory_number_link_reservations` WHERE factory_number=? OR CONCAT(source_system,CHAR(0),qualified_unit_id)=? FOR UPDATE",[$key,$key]);$conflict=$this->one("SELECT object_id FROM `{$this->p}fm2_factory_number_link_reservations` WHERE (BINARY factory_number=BINARY ? OR (BINARY source_system='1c_erp' AND BINARY qualified_unit_id=BINARY ?)) AND object_id<>? LIMIT 1",[$number,$unit,$c->objectId]);if($conflict!==null)return$this->rollback(['status'=>'conflict','reasonCode'=>'number_in_use']);}
             $edit=$this->one("SELECT revision,values_json FROM `{$this->p}fm2_object_detail_edits` WHERE object_id=? FOR UPDATE",[$c->objectId]);$revision=(int)($edit['revision']??0);
