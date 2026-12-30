@@ -7,14 +7,18 @@ const forms = [
   ['tmc', '08. Учет ТМЦ', 'Анализ финансирования выполненных работ для отчета ТМЦ', ['Подрядчик']],
 ];
 
-function guard() {
+function guard(submitReport = null) {
   let phase = 'start';
   return {
     get phase() { return phase; },
     async route(route) {
       const request = route.request();
       const url = new URL(request.url());
-      if (url.origin !== origin || /SaveOnServer|ReportHistory|FileUpload|Download/i.test(url.pathname)) return route.abort();
+      if (url.origin !== origin) return route.abort();
+      if (submitReport && phase === 'submitted' && request.method() === 'POST' && url.pathname === '/action/ReportGenerator/SaveOnServer') {
+        return submitReport(route);
+      }
+      if (/SaveOnServer|ReportHistory|FileUpload|Download|\.pdf$/i.test(url.pathname)) return route.abort();
       if (request.method() !== 'POST') return route.continue();
       if (url.pathname === '/Login/CheckLimitUser' && phase === 'start') {
         phase = 'checking';
@@ -66,8 +70,8 @@ async function inspect(page, [, group, title, labels]) {
   await page.getByText('Сформировать отчет', {exact:true}).filter({visible:true}).first().waitFor();
 }
 
-async function probe(chromium, credentials) {
-  const auth = guard();
+async function probe(chromium, credentials, visit = async () => {}, submitReport = null, selected = forms) {
+  const auth = guard(submitReport);
   let step = 'login';
   const browser = await chromium.launch({channel:'chrome',headless:true});
   try {
@@ -83,19 +87,21 @@ async function probe(chromium, credentials) {
     await page.waitForURL(u => u.origin === origin && u.pathname === '/');
     if (auth.phase !== 'submitted') throw Error();
     await page.getByText('Выйти',{exact:true}).first().waitFor();
-    for (const form of forms) {
+    for (const form of selected) {
       step = 'panel';
       await panel(page);
       step = form[0];
       await inspect(page, form);
+      await visit(page, form);
       console.log('FORM_OK', step);
     }
-  } catch {
-    console.error('RSKR_PREFLIGHT_FAILED', step, auth.phase);
+  } catch (error) {
+    const location = error.stack?.match(/(?:portal|filters|jobs)\.cjs:\d+:\d+/)?.[0] || 'unknown';
+    console.error(submitReport ? 'RSKR_COLLECT_FAILED' : 'RSKR_PREFLIGHT_FAILED', step, auth.phase, location);
     process.exitCode = 1;
   } finally { await browser.close(); }
 }
-module.exports = {guard};
+module.exports = {guard, probe, tap, forms, panel};
 if (require.main === module) {
   Promise.resolve().then(() => {
     const credentials = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
