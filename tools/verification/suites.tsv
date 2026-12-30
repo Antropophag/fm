@@ -404,6 +404,7 @@ db	php	tests/Yii2/yii2_preopening_lineage_001_test.php	integration
 db	php	tests/Yii2/yii2_preopening_routes_001_test.php	integration
 db	php	tests/Yii2/yii2_preopening_uncertain_commit_001_test.php	integration
 db	php	tests/Yii2/yii2_queue_readiness_001_test.php	integration
+db	php	tests/Yii2/yii2_role_members_001_test.php	integration
 db	php	tests/Yii2/yii2_rskr_view_001_test.php	integration
 db	php	tests/Yii2/yii2_selection_input_001_test.php	integration
 db	php	tests/Yii2/yii2_session_failure_001_test.php	integration
@@ -742,6 +743,7 @@ unit	node	tests/Yii2/production_performance_sw_001_test.mjs	unit
 unit	node	tests/Yii2/production_performance_upload_001_test.mjs	unit
 unit	node	tests/Yii2/reliable_field_offline_recovery_001_test.mjs	unit
 unit	node	tests/Yii2/reliable_field_offline_worker_001_test.mjs	unit
+unit	php	tests/Yii2/role_permission_labels_001_test.php	unit
 unit	python3	tests/Yii2/runtime_help_001_test.py	unit
 unit	php	tests/Yii2/russian_portal_copy_001_test.php	unit
 unit	node	tests/Yii2/russian_portal_errors_001_test.mjs	unit

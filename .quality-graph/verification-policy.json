@@ -133,6 +133,7 @@
         "app/YiiRuntime/OtizEvidenceHtml.php",
         "app/YiiRuntime/PreopeningResources.php",
         "app/YiiRuntime/ReliableSession.php",
+        "app/YiiRuntime/RolePermissionLabels.php",
         "app/YiiRuntime/RskrView.php",
         "app/YiiRuntime/SafeErrorHandler.php",
         "app/YiiRuntime/ViewSupport.php",

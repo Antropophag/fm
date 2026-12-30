@@ -17,15 +17,23 @@ try {
     $key = RskrKey::object($scope,'TEST-4512','10');
     $stamp = '2025-01-03T00:00:00Z';
     $proof = ['reg'=>'TEST-4512','unom'=>'10'];
-    $f->insert($p.'fm2_address_import_objects',['object_id'=>$id,'registration_number'=>'TEST-4512','unom'=>'10',
-        'source_identity_hash'=>hash('sha256','demo'),'house_fias_id'=>'demo','entrance'=>'1','source_json'=>'{}','created_at_utc'=>'2025-01-01']);
+    // Карточка загружена штатным снимком без строки промежуточного адресного импорта.
+    $snapshot = json_decode($db->query("SELECT payload_json FROM {$p}fm2_pilot_object_details WHERE object_id=4512")->fetch_column(),true,flags:JSON_THROW_ON_ERROR);
+    $snapshot['contract'] = ['number'=>'DEMO'];
+    $snapshot['addressIdentity'] = ['unom'=>'10','houseFiasId'=>'demo'];
+    foreach (['year'=>2035,'regnumber'=>'TEST-4512','unom'=>'10'] as $name=>$value) {
+        $snapshot['fields'][$name] = ['raw'=>$value,'display'=>(string)$value];
+    }
+    $json = json_encode($snapshot,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+    $db->prepare("UPDATE {$p}fm2_pilot_object_details SET payload_json=?,content_sha256=? WHERE object_id=4512")
+        ->execute([$json,hash('sha256',$json)]);
     $sources = array_fill_keys(['plan','08','05','tmc','01','КР'],hash('sha256','demo'));
     $format = 'rskr-plan-08-05-tmc/v3';
     $f->insert($p.'fm2_rskr_batches',['id'=>1,'scope_hash'=>$scope,'source_hash'=>RskrKey::sources($format,$sources),
         'snapshot_at'=>$stamp,'received_at'=>$stamp,'actor_id'=>9101,'metadata'=>json_encode([
             'format'=>$format,'sources'=>$sources,'contract'=>'DEMO','year'=>'2035','snapshot'=>$stamp])]);
     $f->insert($p.'fm2_rskr_binding_events',['scope_hash'=>$scope,'object_hash'=>$key,'object_id'=>$id,'revision'=>1,
-        'decision'=>'manual','actor_id'=>9101,'batch_id'=>1,'occurred_at'=>$stamp,'evidence'=>json_encode($proof+['reason'=>'PRIVATE'])]);
+        'decision'=>'auto','actor_id'=>9101,'batch_id'=>1,'occurred_at'=>$stamp,'evidence'=>json_encode($proof+['reason'=>'PRIVATE'])]);
     $design = ['contractStart'=>'2024-08','contractEnd'=>'2024-09-10','plan08Start'=>'2024-08-01',
         'plan08End'=>'2024-09-10','psdPlanStart'=>'2024-08-01','psdPlanEnd'=>'2024-09-10',
         'psdActualStart'=>null,'psdActualEnd'=>null,'act'=>true,'firstAct'=>'2024-09-16','lastAct'=>'2024-09-16',

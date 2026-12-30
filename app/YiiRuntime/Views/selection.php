@@ -45,7 +45,7 @@ ViewSupport::begin($this, $title, $identity);
     data-search-url="/pilot/objects/<?= $id ?>/assignment-order/installers" data-saved-order-id="<?= $savedOrderId ?? '' ?>" data-saved-installer-ids="<?= Html::encode(implode(',', $savedInstallerIds)) ?>" data-saved-engineer-id="<?= $savedEngineerId > 0 ? $savedEngineerId : '' ?>" data-current-engineer-id="<?= $currentEngineerId > 0 ? $currentEngineerId : '' ?>">
     <header class="fm2-order-workflow__header">
         <h1><?= Html::encode($title) ?></h1>
-        <p><?= Html::encode($object['address']) ?> · <?= Html::encode($object['objectRegistrationNumber']) ?></p>
+        <p><?= Html::encode($object['address']) ?><?php if (($object['entrance'] ?? '') !== ''): ?>, подъезд <?= Html::encode($object['entrance']) ?><?php endif ?> · <?= Html::encode($object['objectRegistrationNumber']) ?></p>
     </header>
 
     <?php if ($latest && $canSelect): ?>
