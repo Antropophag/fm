@@ -36,6 +36,16 @@ final class YiiUserAccess extends Component
         $this->statuses = new MariaDbUserStatusChanges($context);
     }
 
+    public function roleEditor(int $actorId, int $roleId): array
+    {
+        return (new MariaDbRoleDefinitions($this->context))->editor($actorId, $roleId);
+    }
+
+    public function saveRole(int $actorId, string $action, int $roleId, string $revision, string $name, string $description, array $permissions): array
+    {
+        return (new MariaDbRoleDefinitions($this->context))->save($actorId, $action, $roleId, $revision, $name, $description, $permissions);
+    }
+
     public function directory(int $actorId): array { return $this->directory->read($actorId); }
     public function loginStep(string $email):string{return$this->passwords()->loginStep($email);}
     public function provision(int $actorId,string $email,string $fullName):array{return $this->passwords()->provision($actorId,$email,$fullName);}

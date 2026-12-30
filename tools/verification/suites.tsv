@@ -175,6 +175,7 @@ db	php	tests/InstallationProcess/process_command_authorization_001_test.php	inte
 db	php	tests/InstallationProcess/process_user_directory_001_test.php	integration
 db	php	tests/InstallationProcess/production_composition_001_test.php	integration
 db	php	tests/InstallationProcess/production_migration_runner_001_test.php	integration
+db	php	tests/InstallationProcess/role_definition_events_schema_001_test.php	integration
 db	php	tests/InstallationProcess/rskr_binding_001_test.php	integration
 db	php	tests/InstallationProcess/rskr_binding_schema_001_test.php	integration
 db	php	tests/InstallationProcess/rskr_history_001_test.php	integration
@@ -304,6 +305,7 @@ db	php	tests/Yii2/production_performance_reads_001_test.php	integration
 db	php	tests/Yii2/provision_authorization_race_001_test.php	integration
 db	php	tests/Yii2/reliable_field_offline_001_test.php	integration
 db	php	tests/Yii2/restore_order_numbers_001_test.php	integration
+db	php	tests/Yii2/role_definitions_001_test.php	integration
 db	php	tests/Yii2/yii2_activation_password_20261029_test.php	integration
 db	php	tests/Yii2/yii2_activity_journal_001_test.php	integration
 db	php	tests/Yii2/yii2_address_reconciliation_read_test.php	integration

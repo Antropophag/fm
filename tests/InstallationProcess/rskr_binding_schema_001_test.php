@@ -11,7 +11,7 @@ use FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV51 as Previous;
 use FMonitor2\RuntimeRestore\RuntimeRecoverySchemaV52 as Recovery;
 use FMonitor2\Tests\Support\IdentityRegistryTestDatabase;
 
-$catalogue = Catalogue::migrations();
+$catalogue = array_slice(Catalogue::migrations(), 0, 52, true);
 assertSameValue(Binding::class, $catalogue[52] ?? null, 'canonical v52 registration');
 $f = new IdentityRegistryTestDatabase('binding_');
 try {
