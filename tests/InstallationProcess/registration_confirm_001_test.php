@@ -24,6 +24,7 @@ $environment->setRenderedArtifacts([
 $readinessFailures = [
     'stops_required' => 'stops',
     'capacity_required' => 'weight',
+    'cargo_lift_not_allowed' => 'lift_type',
     'premium_norm_unresolved' => null,
     'shaft_coefficient_unresolved' => 'pitmaterial',
     'contract_norm_required' => 'contractNormDays',
