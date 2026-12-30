@@ -54,6 +54,16 @@ final class RolePermissionLabels
         ],
     ];
 
+    public static function choices(array $allowed): array
+    {
+        $result = [];
+        foreach (self::GROUPS as $title => $labels) {
+            $options = array_intersect_key($labels, array_fill_keys($allowed, true));
+            if ($options) $result[$title] = $options;
+        }
+        return $result;
+    }
+
     /**
      * @param list<string> $permissions
      * @return array<string, list<string>>
