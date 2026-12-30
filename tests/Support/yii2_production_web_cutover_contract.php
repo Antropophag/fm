@@ -88,7 +88,7 @@ return [
     ],
     'assets' => [
         'shlz.css'=>['bb5e00fba0a3b6804571fdc0a90caaa5ae62a03000d01501a63cd77d234fe99e','text/css; charset=UTF-8','public, max-age=3600'],
-        'pilot.css'=>['e23caec8594454205809062f186f9ebde7ee2bf2f82358a7ca6ba490a8dcaa13','text/css; charset=UTF-8','public, max-age=3600'],
+        'pilot.css'=>['57a0f01b4aa0c363bd3cfb26923124f688ec76f3b6615947705aa484cfe51158','text/css; charset=UTF-8','public, max-age=3600'],
         'preopening.css'=>['b52b6e68defcaa00d20897d57390a5470963017e5b19a28493e0e915141f52c4','text/css; charset=UTF-8','public, max-age=3600'],
         'favicon.svg'=>['24b621ad3437c7ebec28fa5f2fe11c345b182a7ceb61e60acd99de163a3ea5b2','image/svg+xml; charset=UTF-8','public, max-age=31536000, immutable'],
         'navigation.js'=>['ac310f3d41341d360ceb27e2d4b12df789ed7d3df9e842991594231a6f654b00','text/javascript; charset=UTF-8','public, max-age=3600'],
@@ -107,7 +107,7 @@ return [
         'field-offline-queue.js'=>['80a42d68117a1356cec7e773a5e7f93abecd7e927ed5b5f9e4aaf7ac2913bf6c','text/javascript; charset=UTF-8','public, max-age=3600'],
         'field-offline-preparation.js'=>['3f21069b8688ad1dbb2984355794482c32cce0dc5c7da99d0362ad3ffbbf865f','text/javascript; charset=UTF-8','public, max-age=3600'],
         'field-offline-cache.js'=>['27291744d653497e97c730c8e824ae8932ed20ec4fcf217f47e9f067337bb798','text/javascript; charset=UTF-8','public, max-age=3600'],
-        'checklist-sw.js'=>['32809c36705569424c4684a71fe60d24980a8b0dfec421f9bf6103b3cf86a447','text/javascript; charset=UTF-8','public, max-age=0'],
+        'checklist-sw.js'=>['bdd02fc3fdc4def5687a4cd7b45d41f4b45dec6867d4203dc43efcfa5f100a59','text/javascript; charset=UTF-8','public, max-age=0'],
         'control-queue.js'=>['167b69c935f0f109f798e7bc215b1e7befc1269ec9a31579a41e61a32b980979','text/javascript; charset=UTF-8','public, max-age=3600'],
         'shlz-icons/delivery-box.svg'=>['b4517454d78cb79f5063022a65c7d685de5035b1baa204bc442fc181eb5afa04','image/svg+xml; charset=UTF-8','public, max-age=31536000, immutable'],
         'shlz-icons/folder-file-open.svg'=>['c6bbeccbe6b8351fe7d4401ebef95fcca76adec022c891e8126905c8bc1ffb66','image/svg+xml; charset=UTF-8','public, max-age=31536000, immutable'],
