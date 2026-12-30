@@ -31,6 +31,11 @@ final readonly class MariaDbOriginalStartOwner
             $sha=hash('sha256',$bytes);$size=strlen($bytes);$fingerprint=$this->fingerprint($copy,$objectId,$appendixStartDate,$externalDocumentNumber,$sha,$size);
             $intent=$this->intent($c->requestId);
             if($intent!==null&&!hash_equals($intent['semantic_fingerprint'],$fingerprint))return$out('conflict','request_id_conflict',false);
+            $newOrder = $intent === null && $c->mode === O\AssignmentOrderOriginalMode::INITIAL;
+            if ($newOrder || !$this->opened($objectId)) {
+                $failure = \FMonitor2\InstallationProcess\InstallationReadiness::reason($s->db, $s->prefix, $objectId);
+                if ($failure !== null) return $out('rejected', $failure, false);
+            }
             if($intent===null&&$size>=5){
                 $instant=$this->clock->now();if($instant->status!==SelectionLookupStatus::FOUND||$instant->payload===null)return$out('failed','dependency_unavailable',true);
                 try{$s->execute('INSERT INTO '.$s->table('fm2_assignment_order_original_starts').' (request_id,installation_case_id,object_id,assignment_order_id,actor_user_id,mode,document_date,appendix_start_date,external_document_number,pdf_sha256,byte_size,semantic_fingerprint,created_at_utc) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',[$c->requestId,$c->installationCaseId,$objectId,$c->assignmentOrderId,$c->actorUserId,$c->mode->value,$documentDate,$appendixStartDate,$externalDocumentNumber,$sha,$size,$fingerprint,self::dbTime($instant->payload->utcRfc3339Seconds)]);}catch(\Throwable){$intent=$this->intent($c->requestId);if($intent===null||!hash_equals($intent['semantic_fingerprint'],$fingerprint))return$out('conflict','request_id_conflict',false);}

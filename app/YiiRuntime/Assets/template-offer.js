@@ -71,8 +71,10 @@
         body: new URLSearchParams(new FormData(templateForm)),
         credentials: 'same-origin',
       });
-      if (response.status === 422 && response.headers.get('X-Template-Error') === 'contract_norm_missing') {
-        message = 'Чтобы сформировать шаблон, укажите договорный норматив замены лифта из адресного перечня АП.';
+      if (response.status === 422) {
+        const reason = response.headers.get('X-Template-Error');
+        const readinessMessages = JSON.parse(selection.dataset.readinessMessages || '{}');
+        if (Object.hasOwn(readinessMessages, reason)) message = readinessMessages[reason];
       }
       if (!response.ok || !(response.headers.get('content-type') || '').includes('application/pdf')) throw new Error('template');
       const blob = await response.blob();

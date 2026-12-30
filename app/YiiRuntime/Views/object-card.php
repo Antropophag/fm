@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use FMonitor2\YiiRuntime\ViewSupport;
+use FMonitor2\InstallationProcess\InstallationReadiness;
 use FMonitor2\InstallationProcess\ObjectDetailsReferenceCatalogue;
 use yii\helpers\Html;
 
@@ -58,6 +59,11 @@ $technicalDisplay = static function (string $name, array $field) use ($date): st
     return $codeLabels[$name][$value] ?? 'Не указано';
 };
 $passportFields = $objectDetailsStatus === 'available' ? $objectDetails['fields'] : [];
+$readinessReason = $objectDetailsStatus !== 'available' || ($objectDetailsEvidenceValid ?? null) === false
+    ? 'object_evidence_invalid'
+    : InstallationReadiness::technicalReason($passportFields);
+if ($readinessReason === null && !isset($contractNorm['days'])) $readinessReason = 'contract_norm_required';
+$readinessMessage = $readinessReason === null ? null : InstallationReadiness::message($readinessReason);
 $eventLabels = [
     'assignment_order_composition_selected' => 'Состав распоряжения выбран',
     'assignment_order_composition_applied' => 'Состав распоряжения применён',
@@ -77,6 +83,7 @@ $eventLabels = [
 $canCorrect = $canCorrect ?? false;
 $canReadOriginal = $canReadOriginal ?? false;
 $canUpload = $canUpload ?? false;
+$canUploadPending = $canUpload && $readinessMessage === null;
 $reclamations = $reclamations ?? null;
 $reclamationDeadline = $reclamationDeadline ?? null;
 $canWriteReclamation = $canWriteReclamation ?? false;
@@ -230,7 +237,14 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
         <?php endif ?>
     </aside>
     <main class="fm2-object-workspace" aria-label="Монтажное дело">
-        <?php if ($status === 'Требуется изменение'): ?>
+        <?php if (!$opened && $readinessMessage !== null): ?>
+            <section class="fm2-next-action" aria-labelledby="next-action-heading">
+                <div>
+                    <h2 id="next-action-heading">Нельзя выпустить распоряжение и начать работы</h2>
+                    <p><?= Html::encode($readinessMessage) ?></p>
+                </div>
+            </section>
+        <?php elseif ($status === 'Требуется изменение'): ?>
             <section class="fm2-next-action" aria-labelledby="next-action-heading">
                 <div><h2 id="next-action-heading">Требуется изменение</h2><p>Подготовьте новый состав распоряжения для дальнейшей работы.</p></div>
             </section>
@@ -289,7 +303,7 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                             <div><dt>Начало</dt><dd><?= $plannedStartDate ? '<time datetime="' . Html::encode($plannedStartDate) . '">' . $date($plannedStartDate) . '</time>' : 'Не указано' ?></dd></div>
                             <div><dt>Завершение</dt><dd><?= $plannedFinishDate ? '<time datetime="' . Html::encode($plannedFinishDate) . '">' . $date($plannedFinishDate) . '</time>' : 'Не указано' ?></dd></div>
                         </dl>
-                        <?php if (!is_array($contractNorm ?? null)): ?><p data-contractual-period-help>Не указан в адресном перечне АП. Укажите договорный норматив вручную или загрузите его из АП, чтобы сформировать новый PDF и рассчитать премию.</p><?php endif ?>
+                        <?php if (!is_array($contractNorm ?? null)): ?><p data-contractual-period-help>Не указан в адресном перечне АП. Укажите договорный норматив вручную или загрузите его из АП, чтобы сформировать новый PDF, открыть работы и рассчитать премию.</p><?php endif ?>
                         <?php if (($detailEditor['allowed'] ?? false) === true): $normValues=$normForm??[]; ?>
                         <details class="fm2-contract-norm-editor" id="contract-norm" <?= $normForm!==null?'open':'' ?>>
                             <summary class="shlz-button shlz-button--secondary"><?= is_array($contractNorm??null)?'Изменить норматив':'Указать норматив вручную' ?></summary>
@@ -380,7 +394,18 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
             <section class="shlz-tabs__panel fm2-object-tab-panel" id="object-panel-documents" role="tabpanel" aria-labelledby="object-tab-documents" hidden>
                 <div class="fm2-tab-section">
                     <h2>Распоряжения</h2>
-                    <?php if ($order === null && $pendingComposition !== null): ?><div class="fm2-quiet-empty"><strong>Распоряжение ФН<?= (int) $pendingComposition['orderId'] ?></strong><span>Выберите дату начала работ и сформируйте шаблон на экране состава.</span></div><div class="fm2-document-actions shlz-cluster"><?php if($canSelect):?><a class="shlz-button shlz-button--primary" href="/pilot/objects/<?= (int)$id ?>/assignment-order/selection">К составу и шаблону</a><?php endif?><?php if ($canUpload): ?><a class="shlz-button shlz-button--secondary" href="/pilot/objects/<?= (int) $id ?>/assignment-orders/<?= (int) $pendingComposition['orderId'] ?>/originals/submit">Загрузить оригинал</a><?php endif ?></div>
+                    <?php if ($opened && $readinessMessage !== null && ($canSelect || $canUpload)): ?>
+                        <p class="fm2-problem">Нельзя выпустить новое распоряжение. <?= Html::encode($readinessMessage) ?></p>
+                    <?php endif ?>
+                    <?php if ($order === null && $pendingComposition !== null): ?>
+                        <div class="fm2-quiet-empty">
+                            <strong>Распоряжение ФН<?= (int) $pendingComposition['orderId'] ?></strong>
+                            <?php if ($readinessMessage === null): ?><span>Выберите дату начала работ и сформируйте шаблон на экране состава.</span><?php endif ?>
+                        </div>
+                        <div class="fm2-document-actions shlz-cluster">
+                            <?php if ($canSelect): ?><a class="shlz-button shlz-button--primary" href="/pilot/objects/<?= (int)$id ?>/assignment-order/selection">К составу и шаблону</a><?php endif ?>
+                            <?php if ($canUploadPending): ?><a class="shlz-button shlz-button--secondary" href="/pilot/objects/<?= (int) $id ?>/assignment-orders/<?= (int) $pendingComposition['orderId'] ?>/originals/submit">Загрузить оригинал</a><?php endif ?>
+                        </div>
                     <?php elseif ($order === null): ?><div class="fm2-quiet-empty"><strong>Документов пока нет</strong><span>Сначала выберите состав.</span></div><?php if ($canSelect): ?><div class="fm2-document-actions shlz-cluster"><a class="shlz-button shlz-button--primary" href="/pilot/objects/<?= (int) $id ?>/assignment-order/prepare">Выбрать состав</a></div><?php endif ?>
                     <?php else: ?><dl class="fm2-fact-grid"><div class="fm2-fact"><dt>Дата распоряжения</dt><dd><time datetime="<?= Html::encode($order['orderDate']) ?>"><?= $date($order['orderDate']) ?></time></dd></div>
                         <?php if ($canReadOriginal && ($order['externalDocumentNumber'] ?? '') !== ''): ?>
@@ -398,7 +423,15 @@ ViewSupport::begin($this, $registrationIdentity, $identity, null, '', $csrf);
                             </div>
                         <?php endif ?>
                     <?php endif ?>
-                    <?php if ($order !== null && $pendingComposition !== null): ?><div class="fm2-quiet-empty"><strong>Распоряжение ФН<?= (int)$pendingComposition['orderId'] ?> без оригинала</strong><span>Подписанный PDF ещё не загружен.</span></div><?php if ($canSelect || $canUpload): ?><div class="fm2-document-actions shlz-cluster"><?php if ($canSelect): ?><a class="shlz-button shlz-button--primary" href="/pilot/objects/<?= (int) $id ?>/assignment-order/selection">Продолжить подготовку</a><?php endif ?><?php if ($canUpload): ?><a class="shlz-button shlz-button--secondary" href="/pilot/objects/<?= (int) $id ?>/assignment-orders/<?= (int) $pendingComposition['orderId'] ?>/originals/submit">Загрузить оригинал</a><?php endif ?></div><?php endif ?><?php endif ?>
+                    <?php if ($order !== null && $pendingComposition !== null): ?>
+                        <div class="fm2-quiet-empty"><strong>Распоряжение ФН<?= (int)$pendingComposition['orderId'] ?> без оригинала</strong><span>Подписанный PDF ещё не загружен.</span></div>
+                        <?php if ($canSelect || $canUploadPending): ?>
+                            <div class="fm2-document-actions shlz-cluster">
+                                <?php if ($canSelect): ?><a class="shlz-button shlz-button--primary" href="/pilot/objects/<?= (int) $id ?>/assignment-order/selection">Продолжить подготовку</a><?php endif ?>
+                                <?php if ($canUploadPending): ?><a class="shlz-button shlz-button--secondary" href="/pilot/objects/<?= (int) $id ?>/assignment-orders/<?= (int) $pendingComposition['orderId'] ?>/originals/submit">Загрузить оригинал</a><?php endif ?>
+                            </div>
+                        <?php endif ?>
+                    <?php endif ?>
                 </div>
                 <div class="fm2-tab-section fm2-technical-documents">
                     <div class="fm2-technical-documents__header">

@@ -10,7 +10,7 @@ function certStream(string $bytes):Closure{$offset=0;return static function()use
 function certReject(string $reason,Closure $action):void{try{$action();}catch(DomainException $e){assertSameValue($reason,$e->getMessage(),'exact certificate refusal');return;}throw new TestFailure('Expected '.$reason);}
 $fixture=null;
 try{
-    $fixture=new PreopeningFixture(dirname(__DIR__,2));$db=$fixture->db;$p=$fixture->p;
+    $fixture=new PreopeningFixture(dirname(__DIR__,2), seedNorm: true);$db=$fixture->db;$p=$fixture->p;
     assertSameValue(true,class_exists(Certificates::class),'RED_ASSERTION certificate public owner absent after canonical fixture setup');
     \FMonitor2\Tests\Support\DeadlineCertificateFixture::grants($db,$p);
     $db->query("INSERT INTO {$p}fm2_installation_cases SELECT 6102,4513,process_state,actual_start_date,opened_at,opened_by_user_id,created_at,updated_at,lock_version FROM {$p}fm2_installation_cases WHERE id=6101");

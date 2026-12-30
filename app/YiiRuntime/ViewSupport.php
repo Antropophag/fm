@@ -4,12 +4,23 @@ declare(strict_types=1);
 
 namespace FMonitor2\YiiRuntime;
 
+use FMonitor2\InstallationProcess\InstallationReadiness;
 use FMonitor2\YiiRuntime\Assets\PreopeningAssetBundle;
 use yii\helpers\Html;
 use yii\web\View;
 
 final class ViewSupport
 {
+    public static function readinessMessages(): array
+    {
+        $messages = [];
+        foreach (InstallationReadiness::REASONS as $reason) {
+            $messages[$reason] = InstallationReadiness::message($reason);
+        }
+        $messages['contract_norm_missing'] = $messages['contract_norm_required'];
+        return $messages;
+    }
+
     public static function objectCount(int $total): string
     {
         $unit = ($total % 100 >= 11 && $total % 100 <= 14) ? 'объектов' : match ($total % 10) {

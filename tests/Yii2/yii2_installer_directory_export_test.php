@@ -50,7 +50,7 @@ try {
     $fixture->close();
 }
 
-$http = new PreopeningFixture(dirname(__DIR__, 2));
+$http = new PreopeningFixture(dirname(__DIR__, 2), seedNorm: true);
 try {
     $http->insert($http->p.'fm2_pilot_role_permissions', ['role_id'=>1, 'permission'=>'installers.read']);
     $http->start(['FMONITOR_SESSION_STATE_ROOT'=>$http->artifacts]);

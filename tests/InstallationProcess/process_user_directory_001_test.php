@@ -12,6 +12,7 @@ use FMonitor2\InstallationProcess\MariaDbWorkforceCatalog;
 use FMonitor2\InstallationProcess\ProcessUserCapabilitiesSchemaMigration;
 use FMonitor2\InstallationProcess\ProductionProcessSchemaMigration;
 use FMonitor2\InstallationProcess\WorkforceCatalogSchemaMigration;
+use FMonitor2\Tests\Support\ObjectStopsFixture;
 
 // Specification: PROCESS-USER-DIRECTORY-001 v0.1.
 
@@ -34,7 +35,7 @@ function userDirectoryDatabaseState(mysqli $connection):array
     return $state;
 }
 
-function expectedUserDirectoryProjection():array
+function expectedUserDirectoryProjection(array $normPayload):array
 {
     return [
         'installationObjectId'=>4512,'processState'=>'assignment_order_prepared',
@@ -50,10 +51,13 @@ function expectedUserDirectoryProjection():array
         ]],
         'assignments'=>[['role'=>'installer','tabId'=>1042,'assignmentOrderVersion'=>1,'status'=>'preliminary'],['role'=>'control_engineer','userId'=>73,'assignmentOrderVersion'=>1,'status'=>'preliminary']],
         'openTasks'=>[],'installationOpened'=>false,'checklistAvailable'=>false,
-        'events'=>[['type'=>'assignment_order_prepared','occurredAt'=>'2026-08-26T21:30:00+00:00','actorId'=>18,'payload'=>[
-            'assignmentOrderVersion'=>1,'assignmentOrderDate'=>'2026-08-27','installerTabIds'=>[1042],'controlEngineerUserId'=>73,'organizationType'=>'individual',
-            'artifactSha256'=>['order'=>'71656f4e5ff9503697a22a0cbbe44f7ddf626aa6293bc646eb0fb601216337c4','appendix'=>'6b662f08f20c3e5aab3c12ffa19dbccf7dfd38e3c2aaaea481be4fb077282fe7'],
-        ]]],
+        'events'=>[
+            ['type'=>'contract_norm_recorded','occurredAt'=>'2026-08-20T09:00:00Z','actorId'=>18,'payload'=>$normPayload],
+            ['type'=>'assignment_order_prepared','occurredAt'=>'2026-08-26T21:30:00+00:00','actorId'=>18,'payload'=>[
+                'assignmentOrderVersion'=>1,'assignmentOrderDate'=>'2026-08-27','installerTabIds'=>[1042],'controlEngineerUserId'=>73,'organizationType'=>'individual',
+                'artifactSha256'=>['order'=>'71656f4e5ff9503697a22a0cbbe44f7ddf626aa6293bc646eb0fb601216337c4','appendix'=>'6b662f08f20c3e5aab3c12ffa19dbccf7dfd38e3c2aaaea481be4fb077282fe7'],
+            ]],
+        ],
     ];
 }
 
@@ -112,6 +116,10 @@ try{
     assertSameValue($conflictBefore,userDirectoryDatabaseState($connection),'V3 conflict must preserve all schema and data.');
     assertSameValue(['applied'=>false,'schemaVersion'=>3,'reason'=>'SCHEMA_MIGRATION_CONFLICT','conflictingTables'=>[$conflictPrefix.'fm2_process_user_capabilities']],$conflictResult,'Incompatible capability table must conflict.');
     try{ProcessUserCapabilitiesSchemaMigration::apply($connection,'invalid-prefix;');throw new TestFailure('Invalid v3 prefix must be rejected.');}catch(InvalidArgumentException){}
+
+    ObjectStopsFixture::seed($connection, $prefix);
+    ObjectStopsFixture::norm($connection, $prefix);
+    $normPayload = json_decode($connection->query("SELECT payload_json FROM {$prefix}fm2_process_events WHERE event_type='contract_norm_recorded'")->fetch_column(), true, flags: JSON_THROW_ON_ERROR);
 
     $makeRejectedProcess=static function()use($connection,$prefix):array{
         $legacy=new MariaDbLegacyInstallationObject($connection); $workforce=new MariaDbWorkforceCatalog($connection,$prefix); $directory=new MariaDbProcessUserDirectory($connection,$prefix,'');
@@ -189,7 +197,7 @@ try{
     $connection->close(); unset($process,$facts,$legacy,$workforce,$directory); $connection=userDirectoryConnection($database);
     $forbidden=new class{public function __call(string $name,array $arguments):never{throw new LogicException("External {$name} must not be read on reload.");}};
     $reloaded=new InstallationProcess(new MariaDbInstallationProcessEnvironment($connection,$forbidden,$prefix));
-    assertSameValue(expectedUserDirectoryProjection(),$reloaded->getInstallationObjectProcess(4512),'Complete persisted projection must retain original engineer after current user/capability mutation.');
+    assertSameValue(expectedUserDirectoryProjection($normPayload),$reloaded->getInstallationObjectProcess(4512),'Complete persisted projection must retain original engineer after current user/capability mutation.');
 
     echo "PASS: PROCESS-USER-DIRECTORY-001 production user directory\n";
 }finally{try{$connection->close();}catch(Throwable){} $cleanup=userDirectoryConnection(); $cleanup->query("DROP DATABASE IF EXISTS `{$database}`"); $cleanup->close();}

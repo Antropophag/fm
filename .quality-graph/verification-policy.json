@@ -1132,6 +1132,22 @@
       "consumers": []
     },
     {
+      "name": "prepared-order-registration",
+      "patterns": [
+        "app/InstallationProcess/InstallationProcess.php",
+        "app/InstallationProcess/InstallationReadiness.php",
+        "app/InstallationProcess/MariaDbInstallationProcessEnvironment.php",
+        "app/InstallationProcess/MariaDbPreparedOriginalRegistration.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/persistence_registration_001_test.php",
+        "tests/AssignmentOrderComposition/original_start_001_test.php",
+        "tests/InstallationProcess/registration_confirm_001_test.php",
+        "tests/InstallationProcess/pilot_http_auth_001_global_calls_test.php"
+      ],
+      "consumers": []
+    },
+    {
       "name": "assignment-original-start-opening",
       "patterns": [
         "app/AssignmentOrderComposition/*OriginalStart*.php",

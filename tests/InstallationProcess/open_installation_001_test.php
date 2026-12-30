@@ -29,6 +29,20 @@ $environment->seedCurrentInstallerSnapshot(1042,['tabId'=>1042,'fullName'=>'Те
 $environment->setNow('2026-08-28T12:45:00+03:00');
 $environment->forbidRendering(); $environment->forbidInstallationObjectSnapshotReads(); $environment->forbidInstallerSnapshotReads(); $environment->forbidEngineerSnapshotReads();
 
+foreach ([null, '', '0', -1, 201, '8.5', true] as $missing) {
+    $environment->objectStops[4512] = $missing;
+    $blocked = $process->openInstallation(4512, '2026-08-28', 18);
+    assertSameValue([false,'STOPS_REQUIRED'], [$blocked['accepted'],$blocked['violations'][0]['code']], 'valid stops required even after registration');
+}
+$environment->objectStops[4512] = '8';
+$registered = $environment->loadInstallationObjectProcessAtRevision(4512);
+foreach (['capacity_required', 'premium_norm_unresolved', 'shaft_coefficient_unresolved', 'contract_norm_required', 'object_evidence_invalid'] as $reason) {
+    $environment->readinessReasons[4512] = $reason;
+    $blocked = $process->openInstallation(4512, '2026-08-28', 18);
+    assertSameValue([false, strtoupper($reason)], [$blocked['accepted'], $blocked['violations'][0]['code']], "$reason prevents opening after registration.");
+    assertSameValue($registered, $environment->loadInstallationObjectProcessAtRevision(4512), 'Rejected opening preserves revision, registration and history.');
+}
+unset($environment->readinessReasons[4512]);
 assertSameValue(['accepted'=>true,'processState'=>'working','actualStartDate'=>'2026-08-28','openedAt'=>'2026-08-28T12:45:00+03:00','openedByUserId'=>18,'installationOpened'=>true,'checklistAvailable'=>true,'assignmentOrderVersion'=>1],$process->openInstallation(4512,'2026-08-28',18),'Opening must atomically record actual start and unlock checklist.');
 assertSameValue([1042],$environment->getCurrentInstallerSnapshotReads(),'Opening must recheck exactly the sole registered installer in current Workforce.');
 

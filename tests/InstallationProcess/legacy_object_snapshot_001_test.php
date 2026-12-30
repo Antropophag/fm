@@ -8,6 +8,7 @@ use FMonitor2\InstallationProcess\InstallationProcess;
 use FMonitor2\InstallationProcess\MariaDbInstallationProcessEnvironment;
 use FMonitor2\InstallationProcess\MariaDbLegacyInstallationObject;
 use FMonitor2\InstallationProcess\ProductionProcessSchemaMigration;
+use FMonitor2\Tests\Support\ObjectStopsFixture;
 
 // Specification: LEGACY-OBJECT-SNAPSHOT-001 v0.2, examples A and B.
 
@@ -23,7 +24,7 @@ function legacySnapshotRows(mysqli $connection, string $sql): array
     return $connection->query($sql)->fetch_all(MYSQLI_ASSOC);
 }
 
-function expectedLegacyProjection(array $snapshot): array
+function expectedLegacyProjection(array $snapshot, array $normPayload): array
 {
     return [
         'installationObjectId'=>4512,'processState'=>'assignment_order_prepared',
@@ -42,10 +43,13 @@ function expectedLegacyProjection(array $snapshot): array
             ['role'=>'control_engineer','userId'=>73,'assignmentOrderVersion'=>1,'status'=>'preliminary'],
         ],
         'openTasks'=>[],'installationOpened'=>false,'checklistAvailable'=>false,
-        'events'=>[['type'=>'assignment_order_prepared','occurredAt'=>'2026-08-26T21:30:00+00:00','actorId'=>18,'payload'=>[
-            'assignmentOrderVersion'=>1,'assignmentOrderDate'=>'2026-08-27','installerTabIds'=>[1042],'controlEngineerUserId'=>73,'organizationType'=>'individual',
-            'artifactSha256'=>['order'=>'71656f4e5ff9503697a22a0cbbe44f7ddf626aa6293bc646eb0fb601216337c4','appendix'=>'6b662f08f20c3e5aab3c12ffa19dbccf7dfd38e3c2aaaea481be4fb077282fe7'],
-        ]]],
+        'events'=>[
+            ['type'=>'contract_norm_recorded','occurredAt'=>'2026-08-20T09:00:00Z','actorId'=>18,'payload'=>$normPayload],
+            ['type'=>'assignment_order_prepared','occurredAt'=>'2026-08-26T21:30:00+00:00','actorId'=>18,'payload'=>[
+                'assignmentOrderVersion'=>1,'assignmentOrderDate'=>'2026-08-27','installerTabIds'=>[1042],'controlEngineerUserId'=>73,'organizationType'=>'individual',
+                'artifactSha256'=>['order'=>'71656f4e5ff9503697a22a0cbbe44f7ddf626aa6293bc646eb0fb601216337c4','appendix'=>'6b662f08f20c3e5aab3c12ffa19dbccf7dfd38e3c2aaaea481be4fb077282fe7'],
+            ]],
+        ],
     ];
 }
 
@@ -74,6 +78,10 @@ foreach ($examples as $exampleName=>$example) {
         $statement->bind_param('ssssssss',$address,$entrance,$registration,$start,$example['adjusted'],$example['plan'],$example['actual'],$example['pto']);
         $statement->execute();
         $connection->query("INSERT INTO process_fm2_installation_cases (legacy_installation_object_id,process_state,created_at,updated_at,lock_version) VALUES (4512,'needs_assignment_order','2026-08-20T09:00:00+03:00','2026-08-20T09:00:00+03:00',1)");
+        ObjectStopsFixture::seed($connection, 'process_');
+        ObjectStopsFixture::norm($connection, 'process_');
+        $normPayload = json_decode($connection->query("SELECT payload_json FROM process_fm2_process_events WHERE event_type='contract_norm_recorded'")->fetch_column(), true, flags: JSON_THROW_ON_ERROR);
+
         $legacyBefore=legacySnapshotRows($connection,'SELECT * FROM fm_maintable');
 
         $legacyObject=new MariaDbLegacyInstallationObject($connection);
@@ -98,7 +106,7 @@ foreach ($examples as $exampleName=>$example) {
         $connection=legacySnapshotConnection($database);
         $forbidden=new class { public function __call(string $name,array $arguments): never { throw new LogicException("External fact {$name} must not be read during reload."); } };
         $reloaded=new InstallationProcess(new MariaDbInstallationProcessEnvironment($connection,$forbidden,'process_'));
-        assertSameValue(expectedLegacyProjection($example['snapshot']),$reloaded->getInstallationObjectProcess(4512),"Example {$exampleName} complete inherited projection must survive reload without legacy.");
+        assertSameValue(expectedLegacyProjection($example['snapshot'], $normPayload),$reloaded->getInstallationObjectProcess(4512),"Example {$exampleName} complete inherited projection must survive reload without legacy.");
     } finally {
         try { $connection->close(); } catch (Throwable) {}
         $cleanup=legacySnapshotConnection();

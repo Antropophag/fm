@@ -14,6 +14,15 @@ assertSameValue('2027',$prepared['targets']['objects'][0]['program'],'real FM pr
 assertSameValue('erp_order_delivery_house_v1',$prepared['source']['rows'][0]['houseEvidence']['kind'],'typed order delivery evidence');
 $r=(new FactoryNumberMatchApplication())->preview($prepared);assertSameValue(1,count(objectResult($r)['candidates']),'house FIAS resolves alternate street wording');assertSameValue('erp_order_delivery_house',$r['sourceRows'][0]['method'],'explicit provenance visible');assertSameValue('1а',$r['sourceRows'][0]['entrance'],'full entrance retained');assertSameValue(0,$r['paidRequests'],'no paid calls');
 assertSameValue($prepared,$p->prepare($input,$current,$bindings,[],[$order]),'deterministic preparation');
+$changed = $current;
+$changed[0]['stopsCount'] = '09';
+$changed[0]['floors'] = 9;
+$missing = $p->prepare($prepared, $changed, $bindings, [], [$order]);
+assertSameValue(null, $missing['targets']['objects'][0]['stopsCount'], 'invalid input cannot be coerced or inherited from a previous snapshot');
+assertSameValue('stops_required', objectResult((new FactoryNumberMatchApplication())->preview($missing))['status'], 'address evidence never replaces stops');
+$changed[0]['stopsCount'] = '9';
+$restored = $p->prepare($missing, $changed, $bindings, [], [$order]);
+assertSameValue(9, $restored['targets']['objects'][0]['stopsCount'], 'new explicit stops are used at the next rematch');
 foreach(['deleted','bad_json','stale_json','other_number','conflicting_house']as$case){$bad=$order;$orders=[];
  if($case==='deleted')$bad['deleted']=1;if($case==='bad_json')$bad['address_value']='{';if($case==='stale_json')$bad['address_value']=json_encode(['houseId'=>$guid,'value'=>'другой адрес']);if($case==='other_number')$bad['number']='99999.26';if($case==='conflicting_house'){$orders[]=$order;$bad['erp_id']='cccccccc-cccc-4ccc-8ccc-cccccccccccc';$bad['address_value']=json_encode(['houseId'=>'dddddddd-dddd-4ddd-8ddd-dddddddddddd','value'=>$bad['address']]);}$orders[]=$bad;
  $out=$p->prepare($input,$current,$bindings,[],$orders);assertSameValue(false,isset($out['source']['rows'][0]['houseEvidence']),'reject unproven order house: '.$case);

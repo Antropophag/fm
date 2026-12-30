@@ -39,7 +39,37 @@ $x=factoryFixture();$x['source']['rows'][0]['speedRef']='speed-16';assertSameVal
 $x=factoryFixture();$x['source']['rows'][0]['capacityRef']='unmapped-guid';$r=objectResult($app->preview($x));assertSameValue('dictionary_unknown',$r['status'],'unknown GUID not guessed');assertSameValue('unknown_unmapped',$r['discrepancies'][0]['state'],'raw ref unknown distinct from numerical discrepancy');
 $x=factoryFixture();$x['targets']['objects'][0]['speedMps']=null;$r=objectResult($app->preview($x));assertSameValue('parameter_unknown',$r['status'],'missing FM speed not equal');assertSameValue('missing_in_fm',$r['discrepancies'][0]['state'],'missing side labeled');
 $x=factoryFixture();$x['source']['rows'][0]['speedRef']=null;$r=objectResult($app->preview($x));assertSameValue('parameter_unknown',$r['status'],'missing1C value not decoder conflict');assertSameValue('missing_in_1c',$r['discrepancies'][0]['state'],'source missing side labeled');
-$x=factoryFixture();$x['targets']['objects'][0]['stopsCount']=null;$x['targets']['objects'][0]['floors']=12;assertSameValue('qualified_unique',objectResult($app->preview($x))['status'],'building floors never substitute for explicit stops');
+foreach ([null, '', ' ', 0, '0', -1, 201, '9.5', true] as $stops) {
+    $x = factoryFixture();
+    $x['targets']['objects'][0]['stopsCount'] = $stops;
+    $x['targets']['objects'][0]['floors'] = 9;
+    $r = objectResult($app->preview($x));
+    assertSameValue(['stops_required', [], [], null, false],
+        [$r['status'], $r['candidates'], $r['otherEntranceCandidates'], $r['numberProposal'], isset($r['qualifiedUnitId'])],
+        'floors and ERP stops never substitute for explicit FM stops: '.var_export($stops, true));
+    $x['targets']['objects'][] = array_replace($x['targets']['objects'][0], ['objectId'=>2, 'stopsCount'=>9]);
+    $peer = objectResult($app->preview($x), 2);
+    assertSameValue(['ambiguous_equipment', null, false], [$peer['status'], $peer['numberProposal'], isset($peer['qualifiedUnitId'])],
+        'a lift with unknown stops is still a possible owner of the only ERP row');
+}
+$x = factoryFixture();
+$x['targets']['objects'][0]['stopsCount'] = null;
+$x['targets']['objects'][0]['factoryNumber'] = '00123.26';
+$r = objectResult($app->preview($x));
+assertSameValue(['stops_required', false, false, null],
+    [$r['status'], $r['numberMissing'], isset($r['existingNumberCheck']), $r['numberProposal']],
+    'existing pair stays filled and is not compared or replaced without stops');
+$x['targets']['objects'][0]['factoryNumber'] = null;
+$x['targets']['objects'][] = array_replace($x['targets']['objects'][0], ['objectId'=>2, 'stopsCount'=>9]);
+$x['targets']['objects'][0]['capacityKg'] = 630;
+assertSameValue('qualified_unique', objectResult($app->preview($x), 2)['status'], 'a known capacity mismatch still rules out an excluded lift');
+$x['targets']['objects'][0]['capacityKg'] = 400;
+$x['targets']['objects'][0]['stopsCount'] = '12';
+assertSameValue('qualified_unique', objectResult($app->preview($x), 2)['status'], 'different stops resolve the competing lift');
+array_pop($x['targets']['objects']);
+$x['targets']['objects'][0]['stopsCount'] = '9';
+$r = objectResult($app->preview($x));
+assertSameValue(['qualified_unique', '00123.26'], [$r['status'], $r['numberProposal']['factoryNumber']], 'entering stops restores ordinary matching');
 $x=factoryFixture();$x['targets']['objects'][0]['stopsCount']=12;assertSameValue('parameter_conflict',objectResult($app->preview($x))['status'],'explicit stops must agree');
 $x=factoryFixture();$x['source']['rows'][0]['stopsRef']=null;assertSameValue('parameter_unknown',objectResult($app->preview($x))['status'],'explicit FM stops require known source stops');
 

@@ -12,6 +12,18 @@ final readonly class MariaDbEffectiveObjectDetails
     }
     public static function create(\mysqli $db,string $prefix,string $legacyPrefix):self{return new self($db,$prefix,$legacyPrefix);}
     public function __construct(private \mysqli $db,private string $prefix,private string $legacyPrefix){foreach([$prefix,$legacyPrefix]as$p)if(strlen($p)>28||preg_match('/^[A-Za-z0-9_]*$/D',$p)!==1)throw new \InvalidArgumentException();$this->linkEvents=$this->table('fm2_factory_number_link_events');}
+    /** Raw evidence for the opening check, independent of any legacy address table. */
+    public static function readinessEvidence(\mysqli $db, string $prefix, int $objectId): array
+    {
+        MariaDbSchemaInspector::validateTablePrefix($prefix);
+        $query = $db->prepare("SELECT d.schema_version,d.payload_json,d.content_sha256,e.values_json
+            FROM (SELECT ? AS object_id) target
+            LEFT JOIN `{$prefix}fm2_pilot_object_details` d USING (object_id)
+            LEFT JOIN `{$prefix}fm2_object_detail_edits` e USING (object_id)");
+        $query->execute([$objectId]);
+        return $query->get_result()->fetch_assoc();
+    }
+
     public function read(int$objectId):array
     {
         $s=$this->db->prepare("SELECT ordadr_address,entrance,regnumber,zavnumber FROM `{$this->legacyPrefix}fm_maintable` WHERE id=? LIMIT 2");$s->execute([$objectId]);$legacy=$s->get_result()->fetch_all(MYSQLI_ASSOC);if(count($legacy)!==1)throw new \RuntimeException('Object details unavailable.');

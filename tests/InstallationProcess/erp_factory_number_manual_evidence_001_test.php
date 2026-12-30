@@ -8,6 +8,14 @@ $x['corrections']=['survey-1'=>$e];$r=$app->preview($x);
 assertSameValue('qualified_unique',objectResult($r)['status'],'INTENDED_RED ERP-MANUAL-EVIDENCE exact persisted address correction');
 assertSameValue(['manual_address','адрес для ручного сличения','house-1','1а'],[$r['sourceRows'][0]['method'],$r['sourceRows'][0]['rawAddress'],$r['sourceRows'][0]['houseId'],$r['sourceRows'][0]['entrance']],'original preserved beside current interpretation');
 $x['source']['snapshotId']='snapshot-2';assertSameValue('qualified_unique',objectResult($app->preview($x))['status'],'unchanged address across snapshots retains correction');
+foreach (['manual_address', 'confirmed_alias'] as $method) {
+    $missing = $x;
+    $missing['corrections']['survey-1']['method'] = $method;
+    $missing['targets']['objects'][0]['stopsCount'] = null;
+    $r = objectResult($app->preview($missing));
+    assertSameValue(['stops_required', null, []], [$r['status'], $r['numberProposal'], $r['candidates']],
+        $method.' cannot enable matching without FM stops');
+}
 foreach(['sourceAddressSha256'=>str_repeat('0',64),'catalogRevision'=>'old','houseId'=>'absent']as$key=>$value){$bad=$x;$bad['corrections']['survey-1'][$key]=$value;$r=$app->preview($bad);assertSameValue(false,objectResult($r)['status']==='qualified_unique','stale dependency '.$key);assertSameValue('stale_correction',$r['sourceRows'][0]['addressStatus'],'stale evidence visible '.$key);}
 $x['corrections']['survey-1']['entranceKind']='lift';assertSameValue(false,objectResult($app->preview($x))['status']==='qualified_unique','manual lift label does not become entrance');
 $x['corrections']['survey-1']=$e;$x['source']['rows'][0]['capacityRef']='capacity-630';assertSameValue('parameter_conflict',objectResult($app->preview($x))['status'],'address correction never overrides equipment difference');

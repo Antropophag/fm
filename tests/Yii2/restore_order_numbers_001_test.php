@@ -5,7 +5,7 @@ require __DIR__.'/PreopeningFixture.php';
 
 use FMonitor2\AssignmentOrderOriginal\MariaDbRestoreHistoricalOrderNumbers;
 
-$f = new PreopeningFixture(dirname(__DIR__,2));
+$f = new PreopeningFixture(dirname(__DIR__,2), seedNorm: true);
 try {
     $f->start();
     $cookies = [];

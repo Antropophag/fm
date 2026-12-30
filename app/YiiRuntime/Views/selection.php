@@ -40,7 +40,9 @@ ViewSupport::begin($this, $title, $identity);
     <span aria-current="page">Распоряжение</span>
 </nav>
 
-<div class="fm2-order-workflow" data-selection-picker data-search-url="/pilot/objects/<?= $id ?>/assignment-order/installers" data-saved-order-id="<?= $savedOrderId ?? '' ?>" data-saved-installer-ids="<?= Html::encode(implode(',', $savedInstallerIds)) ?>" data-saved-engineer-id="<?= $savedEngineerId > 0 ? $savedEngineerId : '' ?>" data-current-engineer-id="<?= $currentEngineerId > 0 ? $currentEngineerId : '' ?>">
+<div class="fm2-order-workflow" data-selection-picker
+    data-readiness-messages="<?= Html::encode(json_encode(ViewSupport::readinessMessages(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) ?>"
+    data-search-url="/pilot/objects/<?= $id ?>/assignment-order/installers" data-saved-order-id="<?= $savedOrderId ?? '' ?>" data-saved-installer-ids="<?= Html::encode(implode(',', $savedInstallerIds)) ?>" data-saved-engineer-id="<?= $savedEngineerId > 0 ? $savedEngineerId : '' ?>" data-current-engineer-id="<?= $currentEngineerId > 0 ? $currentEngineerId : '' ?>">
     <header class="fm2-order-workflow__header">
         <h1><?= Html::encode($title) ?></h1>
         <p><?= Html::encode($object['address']) ?> · <?= Html::encode($object['objectRegistrationNumber']) ?></p>

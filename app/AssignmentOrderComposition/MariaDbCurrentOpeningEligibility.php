@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace FMonitor2\AssignmentOrderComposition;
 
 use FMonitor2\AssignmentOrderOriginal\AssignmentOrderOriginalApplicationReferenceFactory;
+use FMonitor2\InstallationProcess\InstallationReadiness;
 use FMonitor2\AssignmentOrderOriginal\AssignmentOrderOriginalApplicationReferenceStatus;
 
 /** Read-only use of the same application, original and workforce rules as opening. */
@@ -27,6 +28,8 @@ final readonly class MariaDbCurrentOpeningEligibility
         if ($case === null) return ['Недостаточно данных для оценки'];
         if ($case['actual_start_date'] !== null) return [];
         if ($this->hasCompletionEvidence((int)$case['id'], $objectId)) return ['Есть основание завершения или акт ПТО'];
+        $failure = InstallationReadiness::reason($this->db, $this->prefix, $objectId);
+        if ($failure !== null) return [InstallationReadiness::message($failure)];
         return $this->workforceReasons($application, $asOfDate);
     }
 

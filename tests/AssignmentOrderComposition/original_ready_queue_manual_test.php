@@ -13,7 +13,7 @@ use FMonitor2\Tests\Support\SelectionNativeFixture as S;
 
 // Owner feedback 2026-09-07: accepted original makes both card and queue ready,
 // without a separate composition application. Filters must use the same fact.
-$f=new F('ready_queue_');
+$f=new F('ready_queue_', seedStops: false);
 try {
     $native=$f->selection;$db=$native->db;$p=$native->prefix;
     // Complete synthetic active identities before the current canonical frontier.

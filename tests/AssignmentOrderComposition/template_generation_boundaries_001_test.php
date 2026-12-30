@@ -30,6 +30,32 @@ foreach(['empty','multiple','extra','wrong_type','bad_bytes'] as $axis)$tests['r
     $before=$f->original->selection->rows();$render=function($input)use($f,$axis){$r=$f->render($input);return match($axis){'empty'=>[],'multiple'=>[$r[0],$r[0]],'extra'=>[array_merge($r[0],['version'=>1])],'wrong_type'=>[array_merge($r[0],['type'=>'appendix'])],default=>[array_merge($r[0],['bytes'=>'not a PDF'])]};};
     $app=C\AssignmentOrderTemplateVerificationFactory::create($f->original->selection->db,'',$f,$render);templateRefusal($app->generateAssignmentOrderTemplate(4512,81,18),'failed','render_failure');assertSameValue($before,$f->original->selection->rows(),'invalid renderer response not audited as success');assertSameValue(1,$f->clockCalls,'one renderer-attempt clock');
 };
+$tests['effective technical details required only for new PDF']=static function(F $f):void {
+    $native = $f->original->selection;
+    $app = $f->app();
+    $first = $app->generateAssignmentOrderTemplate(4512, 81, 18);
+    assertSameValue('generated', $first['status'], 'Imported technical data allow generation.');
+    $edit = $native->db->prepare("INSERT INTO fm2_object_detail_edits(object_id,revision,values_json,updated_at_utc,updated_by_user_id)
+        VALUES (4512,1,?,'2026-09-06 09:00:00',18) ON DUPLICATE KEY UPDATE revision=revision+1, values_json=VALUES(values_json)");
+    foreach ([
+        'stops_required'=>['stops'=>null],
+        'capacity_required'=>['weight'=>null],
+        'premium_norm_unresolved'=>['weight'=>510],
+        'shaft_coefficient_unresolved'=>['pitmaterial'=>'9'],
+    ] as $reason=>$values) {
+        $edit->execute([json_encode($values, JSON_THROW_ON_ERROR)]);
+        $before = $native->rows();
+        templateRefusal($app->generateAssignmentOrderTemplate(4512, 81, 18), 'rejected', $reason);
+        assertSameValue($first, $app->downloadLastAssignmentOrderTemplate(4512, 81, 18), 'Previously generated PDF remains downloadable.');
+        assertSameValue(1, count($f->inputs), "$reason: no rendering");
+        assertSameValue($before, $native->rows(), "$reason: no new generation or domain facts");
+    }
+    $edit->execute(['{"stops":5,"weight":630,"pitmaterial":"41"}']);
+    assertSameValue('generated', $app->generateAssignmentOrderTemplate(4512, 81, 18)['status'], 'Valid manual edits restore generation.');
+    $native->db->query("UPDATE fm2_pilot_object_details SET payload_json=JSON_SET(payload_json,'$.objectId',999),content_sha256=SHA2(payload_json,256) WHERE object_id=4512");
+    templateRefusal($app->generateAssignmentOrderTemplate(4512, 81, 18), 'rejected', 'object_evidence_invalid');
+    assertSameValue(2, count($f->inputs), 'Edits do not replace evidence for the correct object.');
+};
 $tests['last event ID and matching event integrity']=static function(F $f):void {
     $app=$f->app();$f->at='2026-09-06T21:30:00Z';assertSameValue('generated',$app->generateAssignmentOrderTemplate(4512,81,18)['status'],'first generation');$f->at='2026-09-05T21:30:00Z';assertSameValue('generated',$app->generateAssignmentOrderTemplate(4512,81,18)['status'],'later event with earlier civil date');
     $dates=$f->dates();assertSameValue(['status'=>'found','date'=>'2026-09-06','appendixStartDate'=>'2026-10-05','artifactAvailable'=>true],$dates->find(4512,81),'greatest event ID, not MAX(date)');assertSameValue(2,$f->clockCalls,'one clock for each generation, none for projection');

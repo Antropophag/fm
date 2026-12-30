@@ -13,7 +13,7 @@ final class OriginalStartFixture
     public readonly C\SelectionClock $clock;
     public const PREFIX = 'start_';
 
-    public function __construct(bool $template = true)
+    public function __construct(bool $template = true, bool $seedNorm = true)
     {
         $this->original = new SelectedOriginalFixture(self::PREFIX);
         $this->db = $this->original->selection->db;
@@ -22,6 +22,7 @@ final class OriginalStartFixture
             $this->db->query("INSERT INTO start_fm2_pilot_role_permissions(role_id,permission) VALUES(1,'installation.open')");
             I\ChecklistTemplateSchemaMigration::apply($this->db, self::PREFIX);
             if ($template) $this->addTemplate();
+            if ($seedNorm) ObjectStopsFixture::norm($this->db, self::PREFIX);
             $this->db->query("UPDATE start_fm_maintable SET workdatestart='2026-08-21' WHERE id=4512");
             \assertSameValue(true, class_exists(I\AssignmentOrderOriginalStartSchemaMigration::class), 'INTENDED_RED: original appendix date migration is absent');
             I\AssignmentOrderOriginalStartSchemaMigration::apply($this->db, self::PREFIX);

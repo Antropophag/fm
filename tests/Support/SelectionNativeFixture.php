@@ -11,11 +11,12 @@ final class SelectionNativeFixture
     public readonly SelectionSchemaTestDatabase $schema;
     public readonly \mysqli $db;
     public int $clockCalls = 0;
-    public function __construct(public readonly string $prefix = '', ?\Closure $beforeRegistry = null)
+    public function __construct(public readonly string $prefix = '', ?\Closure $beforeRegistry = null, bool $seedStops = true)
     {
         $this->schema = new SelectionSchemaTestDatabase($prefix, $beforeRegistry);
         $this->db = $this->schema->db;
         try {
+            if ($seedStops) ObjectStopsFixture::seed($this->db, $prefix);
             \assertSameValue(['applied'=>true], I\AssignmentOrderSelectionSchemaMigration::apply($this->db,$prefix), 'approved selection schema');
             foreach ([I\IdentityAccessSchemaMigration::class,I\WorkforceCatalogSchemaMigration::class,I\InstallationCompletionSchemaMigration::class,I\ProcessUserCapabilitiesSchemaMigration::class,I\ProcessCommandCapabilitiesSchemaMigration::class] as $migration) {
                 \assertSameValue(true, $migration::apply($this->db,$prefix)['applied'], 'approved native dependency schema');

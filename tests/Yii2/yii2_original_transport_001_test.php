@@ -17,7 +17,7 @@ $formLinkAdmission = static function (PreopeningFixture $fixture, string $origin
  }
 };
 try {
- $f=new PreopeningFixture(dirname(__DIR__,2));assertSameValue('selected',$f->base->selection->app()->selectAssignmentOrderComposition(FMonitor2\Tests\Support\SelectionNativeFixture::command())->status()->value,'existing public selection fixture');$f->start();$cookies=[];assertSameValue(303,$f->login($cookies)['status'],'native FKR');
+ $f=new PreopeningFixture(dirname(__DIR__,2), seedNorm: true);assertSameValue('selected',$f->base->selection->app()->selectAssignmentOrderComposition(FMonitor2\Tests\Support\SelectionNativeFixture::command())->status()->value,'existing public selection fixture');$f->start();$cookies=[];assertSameValue(303,$f->login($cookies)['status'],'native FKR');
  $path='/pilot/objects/4512/assignment-orders/81/originals';$form=$f->request('GET',$path.'/submit',[],$cookies);assertSameValue(200,$form['status'],'INTENDED_RED Yii original form');$f->noLegacy();
  foreach(['externalDocumentNumber','appendixStartDate','original','Монтажник 7001','Инженер теста']as$text)assertSameValue(true,str_contains($form['body'],$text),'original form '.$text);foreach(['documentDate','compositionConfirmed']as$text)assertSameValue(false,str_contains($form['body'],'name="'.$text.'"'),'original form excludes server-owned field '.$text);
  $pdf=FMonitor2\Tests\Support\SelectedOriginalFixture::pdf();$pdf2=FMonitor2\Tests\Support\AssignmentOrderOriginalPdfCorpus::classic(['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 144 144] >>']);$meta=$f->metadata($cookies);$encode=static fn(array$v):string=>base64_encode(json_encode($v,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_LINE_TERMINATORS|JSON_THROW_ON_ERROR));
@@ -122,7 +122,7 @@ try {
 foreach ([18=>1,97=>7] as $rawActor=>$rawRole) {
  $rawFixture=null;
  try {
-  $rawFixture=new PreopeningFixture(dirname(__DIR__,2));$rawFixture->start();$rawCookies=[];$rawFixture->login($rawCookies,$rawActor);
+  $rawFixture=new PreopeningFixture(dirname(__DIR__,2), seedNorm: true);$rawFixture->start();$rawCookies=[];$rawFixture->login($rawCookies,$rawActor);
   assertSameValue(303,$rawFixture->selection($rawCookies)['status'],'raw-only actor selected composition through HTTP');
   $rawFixture->db->query("DELETE FROM {$rawFixture->p}fm2_pilot_role_permissions WHERE role_id=$rawRole AND permission='assignment_order.original.read'");
   $rawMetadata=$rawFixture->metadata($rawCookies);$first=$rawFixture->upload($rawCookies,$rawMetadata);assertSameValue(201,$first['status'],'initial raw POST needs write grant, not form read grant');

@@ -7,10 +7,11 @@ use FMonitor2\AssignmentOrderOriginal as O;
 use FMonitor2\InstallationProcess as I;
 use FMonitor2\Tests\Support\SelectedOriginalFixture as F;
 
-function cooSetup():array
+function cooSetup(bool $seedNorm = true):array
 {
     $f=new F('co_');$db=$f->selection->db;
     try{
+        if ($seedNorm) FMonitor2\Tests\Support\ObjectStopsFixture::norm($db, 'co_');
         assertSameValue('selected',$f->selection->app()->selectAssignmentOrderComposition(FMonitor2\Tests\Support\SelectionNativeFixture::command())->status()->value,'selected composition');
         assertSameValue(true,I\AssignmentOrderApplicationSchemaMigration::isReady($db,'co_'),'application schema');
         I\ChecklistTemplateSchemaMigration::apply($db,'co_');$payload='{"sections":[{"id":1,"name":"Открытие","items":[{"id":28,"name":"Работа","weight":2}]}]}';$f->selection->schema->insert('co_fm2_checklist_template_snapshots',['snapshot_version'=>'confirmed-opening-v1','captured_at'=>'2026-09-01 00:00:00','valid_from'=>'2026-09-01 00:00:00','validity_scope'=>'active_baseline_and_future_native_only','source_label'=>'synthetic confirmed opening','content_sha256'=>hash('sha256',$payload),'payload_json'=>$payload,'created_at'=>'2026-09-01 00:00:00']);
@@ -22,6 +23,23 @@ function cooSnapshot(mysqli$db):array{$tables=['fm2_assignment_application_attem
 function cooCommand(string$request,O\AssignmentOrderOriginalResult$original,string$date='2026-09-04',int$actor=19,?string$revision=null):object{return new C\OpenConfirmedOriginalCommand($request,4512,81,$revision??(string)$original->currentRevisionId(),0,$date,$actor);}
 
 if(!class_exists(C\ProductionConfirmedOriginalOpeningFactory::class)||!class_exists(C\OpenConfirmedOriginalCommand::class))throw new TestFailure('INTENDED_RED: confirmed-original opening public seam is absent.');
+
+[$f,$original,$clock]=cooSetup(seedNorm: false);
+try {
+    $db = $f->selection->db;
+    $owner = C\ProductionConfirmedOriginalOpeningFactory::create($db, 'co_', $clock);
+    $command = cooCommand('55555555-5555-4555-8555-000000000099', $original);
+    $before = cooSnapshot($db);
+    assertSameValue(['accepted'=>false,'reasonCode'=>'contract_norm_required'], $owner->openConfirmedOriginal($command), 'confirmed original still needs a contract norm');
+    assertSameValue($before, cooSnapshot($db), 'no application, opening or template without contract norm');
+    FMonitor2\Tests\Support\ObjectStopsFixture::norm($db, 'co_');
+    $db->query("INSERT INTO co_fm2_object_detail_edits VALUES (4512,1,JSON_OBJECT('stops',NULL),NOW(),19)");
+    $before = cooSnapshot($db);
+    assertSameValue(['accepted'=>false,'reasonCode'=>'stops_required'], $owner->openConfirmedOriginal($command), 'missing stops block signed original');
+    assertSameValue($before, cooSnapshot($db), 'no application, opening or template on refusal');
+    $db->query("UPDATE co_fm2_object_detail_edits SET revision=2,values_json=JSON_OBJECT('stops',8) WHERE object_id=4512");
+    assertSameValue(true, $owner->openConfirmedOriginal($command)['accepted'], 'manual edit allows same original');
+} finally { $f->close(); }
 
 [$f,$original,$clock]=cooSetup();try{$db=$f->selection->db;$standalone=C\ProductionAssignmentOrderApplicationFactory::create($db,'co_',$clock)->applyAssignmentOrderOriginal(new C\ApplyAssignmentOrderOriginalCommand('44444444-4444-4444-8444-000000000001',4512,81,(string)$original->currentRevisionId(),0,19));assertSameValue(['rejected','authorization_denied'],[$standalone->status,$standalone->reason],'opener cannot use standalone composition apply');$owner=C\ProductionConfirmedOriginalOpeningFactory::create($db,'co_',$clock);$command=cooCommand('55555555-5555-4555-8555-000000000001',$original);$result=$owner->openConfirmedOriginal($command);assertSameValue([true,'working','2026-09-04'],[$result['accepted'],$result['processState'],$result['actualStartDate']],'compound command applies confirmed original and opens');assertSameValue(true,(int)$result['applicationId']>0,'success returns application identity');assertSameValue([1,1,1],[count($db->query('SELECT * FROM co_fm2_assignment_order_applications')->fetch_all()),(int)$db->query("SELECT COUNT(*) n FROM co_fm2_process_events WHERE event_type='installation_opened_from_original'")->fetch_assoc()['n'],(int)$db->query('SELECT COUNT(*) n FROM co_fm2_checklist_template_associations')->fetch_assoc()['n']],'one application, opening and template association');assertSameValue([18,19,19],[(int)$db->query('SELECT actor_user_id FROM co_fm2_assignment_order_original_revisions LIMIT 1')->fetch_assoc()['actor_user_id'],(int)$db->query('SELECT applied_by_user_id FROM co_fm2_assignment_order_applications LIMIT 1')->fetch_assoc()['applied_by_user_id'],(int)$db->query('SELECT opened_by_user_id FROM co_fm2_installation_cases WHERE id=4512')->fetch_assoc()['opened_by_user_id']],'uploader remains distinct from authorized opener and application actor');$before=cooSnapshot($db);$replay=$owner->openConfirmedOriginal($command);assertSameValue($result,$replay,'exact retry returns durable result');assertSameValue($before,cooSnapshot($db),'exact retry duplicates no facts');echo"PASS confirmed original compound opening and replay\n";}finally{$f->close();}
 

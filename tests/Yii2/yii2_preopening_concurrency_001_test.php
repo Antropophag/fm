@@ -4,7 +4,7 @@ require dirname(__DIR__).'/bootstrap.php';require __DIR__.'/PreopeningFixture.ph
 // YII2-PREOPENING-JOURNEY-001: concurrent real Yii processes, distinct authenticated sessions.
 $f=null;$first=null;
 try {
-    $f=new PreopeningFixture(dirname(__DIR__,2));$f->start();$first=$f->server;$a=[];$f->login($a);$csrfA=$f->token($a);
+    $f=new PreopeningFixture(dirname(__DIR__,2), seedNorm: true);$f->start();$first=$f->server;$a=[];$f->login($a);$csrfA=$f->token($a);
     $f->start();$second=$f->server;$b=[];$f->login($b);$csrfB=$f->token($b);
     assertSameValue(200,$f->request('GET','/pilot/objects/4512/assignment-order/selection',[],$b)['status'],'INTENDED_RED concurrent Yii selection');
     $servers=[$first,$second];$cookies=[$a,$b];$csrf=[$csrfA,$csrfB];

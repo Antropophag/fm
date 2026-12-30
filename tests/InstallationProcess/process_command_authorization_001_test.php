@@ -49,7 +49,7 @@ function commandAuthNonCapabilityState(mysqli $connection, string $table, string
         'rows'=>commandAuthRows($connection,"SELECT * FROM `{$table}` ORDER BY user_id,capability"),
     ];
 }
-function expectedCommandAuthOpenedProjection(): array
+function expectedCommandAuthOpenedProjection(array $normPayload): array
 {
     return [
         'installationObjectId'=>4512,'processState'=>'working','actualStartDate'=>'2026-08-28','openedAt'=>'2026-08-28T12:45:00+03:00','openedByUserId'=>18,
@@ -58,6 +58,7 @@ function expectedCommandAuthOpenedProjection(): array
         'assignments'=>[['role'=>'installer','tabId'=>1042,'assignmentOrderVersion'=>1,'status'=>'preliminary'],['role'=>'control_engineer','userId'=>73,'assignmentOrderVersion'=>1,'status'=>'preliminary']],
         'openTasks'=>[],'installationOpened'=>true,'checklistAvailable'=>true,
         'events'=>[
+            ['type' => 'contract_norm_recorded', 'occurredAt' => '2026-08-20T09:00:00Z', 'actorId' => 18, 'payload' => $normPayload],
             ['type'=>'assignment_order_prepared','occurredAt'=>'2026-08-26T21:30:00+00:00','actorId'=>18,'payload'=>['assignmentOrderVersion'=>1,'assignmentOrderDate'=>'2026-08-27','installerTabIds'=>[1042],'controlEngineerUserId'=>73,'organizationType'=>'individual','artifactSha256'=>['order'=>'71656f4e5ff9503697a22a0cbbe44f7ddf626aa6293bc646eb0fb601216337c4','appendix'=>'6b662f08f20c3e5aab3c12ffa19dbccf7dfd38e3c2aaaea481be4fb077282fe7']]],
             ['type'=>'assignment_order_registered','occurredAt'=>'2026-08-28T12:15:30+03:00','actorId'=>18,'payload'=>['assignmentOrderVersion'=>1,'registrationNumber'=>'12-Р','registrationSource'=>'manual','registrationActorType'=>'user']],
             ['type'=>'installation_opened','occurredAt'=>'2026-08-28T12:45:00+03:00','actorId'=>18,'payload'=>['actualStartDate'=>'2026-08-28','assignmentOrderVersion'=>1,'installerCount'=>1]],
@@ -69,6 +70,7 @@ $database = 't_pca001_' . bin2hex(random_bytes(6)); $prefix = 'process_';
 $admin = commandAuthConnection(); $admin->query("CREATE DATABASE `{$database}` DEFAULT CHARSET=utf8mb4"); $admin->close();
 $connection = commandAuthConnection($database);
 try {
+    \FMonitor2\Tests\Support\ObjectStopsFixture::seed($connection, $prefix);
     ProductionProcessSchemaMigration::apply($connection,$prefix); WorkforceCatalogSchemaMigration::apply($connection,$prefix);
     $connection->query("CREATE TABLE fm_maintable (id BIGINT UNSIGNED NOT NULL PRIMARY KEY,ordadr_address VARCHAR(500) NOT NULL,entrance VARCHAR(80) NOT NULL,regnumber VARCHAR(120) NOT NULL,workdatestart VARCHAR(40),workdateendadjusted VARCHAR(40),plan_finish_date VARCHAR(40),workdatefinish VARCHAR(40),ptoactdate VARCHAR(40)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $connection->query("CREATE TABLE users_roles (id BIGINT UNSIGNED NOT NULL PRIMARY KEY,name VARCHAR(300) NOT NULL,status INT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
@@ -187,6 +189,8 @@ try {
     $connection->query("INSERT INTO fm_maintable VALUES(4512,'Москва, ул. Примерная, д. 10','2','77-000123','2026-10-05','2026-12-20','2026-12-20','2026-11-30',NULL)");
     $connection->query("INSERT INTO {$prefix}fm2_workforce_catalog VALUES(1042,'Иванов Иван Иванович','Электромеханик по лифтам','employed','2024-02-01',NULL,'one_c_zup_via_bitrix','2026-08-26T18:00:00+03:00')");
     $connection->query("INSERT INTO {$prefix}fm2_installation_cases(legacy_installation_object_id,process_state,created_at,updated_at,lock_version) VALUES(4512,'needs_assignment_order','2026-08-20T09:00:00+03:00','2026-08-20T09:00:00+03:00',1)");
+    \FMonitor2\Tests\Support\ObjectStopsFixture::norm($connection, $prefix);
+    $normPayload = json_decode($connection->query("SELECT payload_json FROM {$prefix}fm2_process_events WHERE event_type='contract_norm_recorded'")->fetch_column(), true, flags: JSON_THROW_ON_ERROR);
     $externalBefore=['legacy'=>commandAuthRows($connection,'SELECT * FROM fm_maintable ORDER BY id'),'workforce'=>commandAuthRows($connection,"SELECT * FROM {$prefix}fm2_workforce_catalog ORDER BY installer_tab_id"),'users'=>commandAuthRows($connection,'SELECT * FROM users ORDER BY id'),'roles'=>commandAuthRows($connection,'SELECT * FROM users_roles ORDER BY id'),'capabilities'=>commandAuthRows($connection,"SELECT * FROM {$table} ORDER BY user_id,capability")];
     $legacy=new MariaDbLegacyInstallationObject($connection); $workforce=new MariaDbWorkforceCatalog($connection,$prefix);
     $facts=new class($legacy,$workforce,$directory){public string $now='2026-08-26T21:30:00+00:00';public function __construct(private object $legacy,private object $workforce,private object $directory){} public function actorCanPrepareAssignmentOrder(int $id):bool{return $this->directory->actorCanPrepareAssignmentOrder($id);} public function actorCanConfirmOrderRegistration(int $id):bool{return $this->directory->actorCanConfirmOrderRegistration($id);} public function actorCanOpenInstallation(int $id):bool{return $this->directory->actorCanOpenInstallation($id);} public function getInstallationObjectSnapshot(int $id):array{return $this->legacy->getInstallationObjectSnapshot($id);} public function findInstallerSnapshot(int|string $id):?array{return $this->workforce->findInstallerSnapshot($id);} public function findCurrentInstallerSnapshot(int|string $id):?array{return $this->workforce->findInstallerSnapshot($id);} public function findEngineerSnapshot(int $id):?array{return $this->directory->findEngineerSnapshot($id);} public function renderAssignmentOrder(array $input):array{return [['type'=>'order','filename'=>'assignment-order-4512-v1.pdf','mediaType'=>'application/pdf','bytes'=>'ORDER-PREPARE-002 example A order document'],['type'=>'appendix','filename'=>'assignment-order-4512-v1-appendix.pdf','mediaType'=>'application/pdf','bytes'=>'ORDER-PREPARE-002 example A appendix']];} public function now():string{return $this->now;}};
@@ -197,6 +201,6 @@ try {
     assertSameValue($externalBefore,['legacy'=>commandAuthRows($connection,'SELECT * FROM fm_maintable ORDER BY id'),'workforce'=>commandAuthRows($connection,"SELECT * FROM {$prefix}fm2_workforce_catalog ORDER BY installer_tab_id"),'users'=>commandAuthRows($connection,'SELECT * FROM users ORDER BY id'),'roles'=>commandAuthRows($connection,'SELECT * FROM users_roles ORDER BY id'),'capabilities'=>commandAuthRows($connection,"SELECT * FROM {$table} ORDER BY user_id,capability")],'Public commands must not mutate legacy, Workforce or authorization configuration.');
     $connection->close(); unset($process,$facts,$legacy,$workforce,$directory); $connection=commandAuthConnection($database);
     $forbidden=new class{public function __call(string $name,array $args):never{throw new LogicException("External {$name} must not be read on reload.");}};
-    assertSameValue(expectedCommandAuthOpenedProjection(),(new InstallationProcess(new MariaDbInstallationProcessEnvironment($connection,$forbidden,$prefix)))->getInstallationObjectProcess(4512),'New connection must hydrate the exact full opened projection without external reads.');
+    assertSameValue(expectedCommandAuthOpenedProjection($normPayload),(new InstallationProcess(new MariaDbInstallationProcessEnvironment($connection,$forbidden,$prefix)))->getInstallationObjectProcess(4512),'New connection must hydrate the exact full opened projection without external reads.');
     echo "PASS: PROCESS-COMMAND-AUTHORIZATION-001\n";
 } finally { try{$connection->close();}catch(Throwable){} $cleanup=commandAuthConnection();$cleanup->query("DROP DATABASE IF EXISTS `{$database}`");$cleanup->close(); }

@@ -14,6 +14,16 @@ final class ObjectDetailsFieldRegistry
         'paired'=>['label'=>'Спаренный лифт','type'=>'boolean'],
         'comment'=>['label'=>'Комментарий','type'=>'comment'],
     ];
+    public static function validStops(mixed $value): bool
+    {
+        try {
+            (new self())->normalizePatch(['stops' => $value]);
+            return true;
+        } catch (\InvalidArgumentException) {
+            return false;
+        }
+    }
+
     public function definitions():array{return self::DEFINITIONS;}
     public function normalizePatch(array $patch):array
     {

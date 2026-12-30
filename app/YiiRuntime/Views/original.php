@@ -24,7 +24,9 @@ ViewSupport::begin($this, $title, $identity);
     <a class="fm2-breadcrumb-link" href="/pilot/objects/<?= (int) $objectId ?>"><?= Html::encode($registrationNumber !== '' ? $registrationNumber : 'Регномер не указан') ?></a><span aria-hidden="true">/</span>
     <span aria-current="page">Оригинал</span>
 </nav>
-<form class="fm2-original-workflow" action="<?= $path ?>" data-original-upload-form data-return-url="/pilot/objects/<?= (int) $objectId ?>">
+<form class="fm2-original-workflow" action="<?= $path ?>" data-original-upload-form
+    data-readiness-messages="<?= Html::encode(json_encode(ViewSupport::readinessMessages(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) ?>"
+    data-return-url="/pilot/objects/<?= (int) $objectId ?>">
     <?= Html::hiddenInput('csrfToken', $csrf) ?>
     <?= Html::hiddenInput('requestId', ViewSupport::uuid()) ?>
     <?= Html::hiddenInput('mode', $mode) ?>

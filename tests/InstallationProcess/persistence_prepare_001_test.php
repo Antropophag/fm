@@ -137,11 +137,14 @@ CREATE TABLE {$tablePrefix}fm2_process_events (
 SQL);
 
 try {
+    \FMonitor2\Tests\Support\ObjectStopsFixture::seed($connection, $tablePrefix);
     executeStatements($connection, <<<SQL
 INSERT INTO {$tablePrefix}fm2_installation_cases
     (legacy_installation_object_id, process_state, created_at, updated_at, lock_version)
 VALUES (4512, 'needs_assignment_order', '2026-08-20T09:00:00+03:00', '2026-08-20T09:00:00+03:00', 1);
 SQL);
+    \FMonitor2\Tests\Support\ObjectStopsFixture::norm($connection, $tablePrefix);
+    $normPayload = json_decode($connection->query("SELECT payload_json FROM {$tablePrefix}fm2_process_events WHERE event_type='contract_norm_recorded'")->fetch_column(), true, flags: JSON_THROW_ON_ERROR);
 
     $externalFacts = new class {
         public function actorCanPrepareAssignmentOrder(int $actorId): bool
@@ -307,6 +310,11 @@ SQL);
             'installationOpened' => false,
             'checklistAvailable' => false,
             'events' => [[
+                'type' => 'contract_norm_recorded',
+                'occurredAt' => '2026-08-20T09:00:00Z',
+                'actorId' => 18,
+                'payload' => $normPayload,
+            ], [
                 'type' => 'assignment_order_prepared',
                 'occurredAt' => '2026-08-26T21:30:00+00:00',
                 'actorId' => 18,
@@ -332,6 +340,10 @@ SQL);
 } finally {
     $cleanup = persistenceConnection();
     executeStatements($cleanup, <<<SQL
+DROP TABLE IF EXISTS {$tablePrefix}fm2_pilot_object_details;
+DROP TABLE IF EXISTS {$tablePrefix}fm2_object_detail_edits;
+DROP TABLE IF EXISTS {$tablePrefix}fm2_object_detail_edit_events;
+DROP TABLE IF EXISTS {$tablePrefix}fm2_object_detail_edit_requests;
 DROP TABLE IF EXISTS {$tablePrefix}fm2_process_events;
 DROP TABLE IF EXISTS {$tablePrefix}fm2_process_tasks;
 DROP TABLE IF EXISTS {$tablePrefix}fm2_order_artifacts;

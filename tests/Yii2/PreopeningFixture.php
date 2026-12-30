@@ -21,9 +21,9 @@ final class PreopeningFixture
     private bool $ownsDmlUser=false;
     private string $traceNonce;
 
-    public function __construct(public string $root)
+    public function __construct(public string $root, bool $seedNorm = false)
     {
-        $this->base=new FMonitor2\Tests\Support\SelectedOriginalFixture($this->p);
+        $this->base=new FMonitor2\Tests\Support\SelectedOriginalFixture($this->p, seedStops: false);
         try {
         $this->db=$this->base->selection->db;$this->database=$this->base->selection->schema->source->name;
         $this->artifacts=sys_get_temp_dir().'/yii-preopening-'.bin2hex(random_bytes(6));if(!mkdir($this->artifacts,0700))throw new TestFailure('SETUP_FAILURE artifacts');
@@ -56,8 +56,9 @@ final class PreopeningFixture
         assertSameValue([0,52],[$current['exitCode'],$current['result']['schemaVersion']??null],'canonical current preopening fixture');
         $permissions=[1=>['objects.read','assignment_order.prepare','assignment_order.original.read','installation.open','assignment_order.composition.apply'],2=>['objects.read','assignment_order.original.read'],4=>['objects.read','access.administer'],5=>['objects.read'],6=>['objects.read','assignment_order.original.read','otiz.manage'],7=>['objects.read','assignment_order.prepare','assignment_order.composition.select','assignment_order.original.read','assignment_order.original.upload','assignment_order.original.correct','installation.open']];
         foreach($permissions as$role=>$caps)foreach($caps as$cap)$this->insert($p.'fm2_pilot_role_permissions',['role_id'=>$role,'permission'=>$cap]);
-        $payload=json_encode(['schemaVersion'=>'technical-object-detail-v1','objectId'=>4512,'fields'=>['floors'=>['raw'=>'9','display'=>'9'],'weight'=>['raw'=>'630','display'=>'630']]],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
+        $payload=json_encode(['schemaVersion'=>'technical-object-detail-v1','objectId'=>4512,'fields'=>['floors'=>['raw'=>'9','display'=>'9'],'stops'=>['raw'=>'9','display'=>'9'],'weight'=>['raw'=>'630','display'=>'630'],'pitmaterial'=>['raw'=>'41','display'=>'Железобетон']]],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
         $this->insert($p.'fm2_pilot_object_details',['object_id'=>4512,'schema_version'=>'technical-object-detail-v1','content_sha256'=>hash('sha256',$payload),'payload_json'=>$payload,'captured_at'=>$now]);
+        if ($seedNorm) FMonitor2\Tests\Support\ObjectStopsFixture::norm($this->db, $p);
         $this->dmlUser='ypj_'.bin2hex(random_bytes(5));$this->dmlPassword=bin2hex(random_bytes(20));
         $this->db->query("CREATE USER '{$this->dmlUser}'@'%' IDENTIFIED BY '{$this->dmlPassword}'");
         $this->ownsDmlUser=true;

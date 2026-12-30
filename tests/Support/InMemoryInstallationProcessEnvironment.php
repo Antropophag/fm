@@ -129,6 +129,20 @@ final class InMemoryInstallationProcessEnvironment
         $this->actorsAllowedToOpenInstallation[$actorId] = true;
     }
 
+    /** @var array<int, mixed> */
+    public array $objectStops = [4512 => 9];
+
+    /** @var array<int, string> */
+    public array $readinessReasons = [];
+
+    public function installationReadinessReason(int $objectId): ?string
+    {
+        if (!\FMonitor2\InstallationProcess\ObjectDetailsFieldRegistry::validStops($this->objectStops[$objectId] ?? null)) {
+            return 'stops_required';
+        }
+        return $this->readinessReasons[$objectId] ?? null;
+    }
+
     public function actorCanOpenInstallation(int $actorId): bool
     {
         return isset($this->actorsAllowedToOpenInstallation[$actorId]);

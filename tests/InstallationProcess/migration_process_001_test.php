@@ -7,6 +7,7 @@ require dirname(__DIR__) . '/bootstrap.php';
 use FMonitor2\InstallationProcess\ProductionProcessSchemaMigration;
 use FMonitor2\InstallationProcess\InstallationProcess;
 use FMonitor2\InstallationProcess\MariaDbInstallationProcessEnvironment;
+use FMonitor2\Tests\Support\ObjectStopsFixture;
 
 // Specification: MIGRATION-PROCESS-001 v0.1, production MariaDB schema migration.
 
@@ -44,6 +45,19 @@ function migrationRows(mysqli $connection, string $sql): array
     $result = $connection->query($sql);
 
     return $result->fetch_all(MYSQLI_ASSOC);
+}
+
+function migrationDropObjectDetails(mysqli $connection, string $prefix): void
+{
+    foreach ([
+        'fm2_object_detail_edit_events',
+        'fm2_object_detail_edit_requests',
+        'fm2_object_detail_edits',
+        'fm2_pilot_object_detail_quarantine',
+        'fm2_pilot_object_details',
+    ] as $table) {
+        $connection->query("DROP TABLE IF EXISTS {$prefix}{$table}");
+    }
 }
 
 function migrationDropTables(mysqli $connection, string $prefix): void
@@ -225,6 +239,10 @@ try {
     assertSameValue(true, $hasJsonValidityCheck, 'payload_json must have MariaDB JSON validity enforcement.');
 
     $connection->query("INSERT INTO {$prefix}fm2_installation_cases (legacy_installation_object_id,process_state,created_at,updated_at,lock_version) VALUES (4512,'needs_assignment_order','2026-08-20T09:00:00+03:00','2026-08-20T09:00:00+03:00',1)");
+    ObjectStopsFixture::seed($connection, $prefix);
+    ObjectStopsFixture::norm($connection, $prefix);
+    $normPayload = json_decode($connection->query("SELECT payload_json FROM {$prefix}fm2_process_events WHERE event_type='contract_norm_recorded'")->fetch_column(), true, flags: JSON_THROW_ON_ERROR);
+
     $externalFacts = new class {
         public function actorCanPrepareAssignmentOrder(int $actorId): bool { return $actorId === 18; }
         public function getInstallationObjectSnapshot(int $id): array { return ['address'=>'Москва, ул. Примерная, д. 10','entrance'=>'2','objectRegistrationNumber'=>'77-000123','plannedStartDate'=>'2026-10-05','plannedFinishDate'=>'2026-12-20','ptoActDate'=>null]; }
@@ -238,6 +256,8 @@ try {
     };
     $process = new InstallationProcess(new MariaDbInstallationProcessEnvironment($connection, $externalFacts, $prefix));
     assertSameValue(['accepted'=>true,'assignmentOrderVersion'=>1,'status'=>'prepared','assignmentOrderDate'=>'2026-08-27','organizationType'=>'individual'], $process->prepareAssignmentOrder(4512, [1042], 73, 18), 'The approved persistence command must work on the migrated schema.');
+    // Repeat migration and compare the exact six-table process schema without the external fixture.
+    migrationDropObjectDetails($connection, $prefix);
 
     assertSameValue([
         'applied' => false,
@@ -267,10 +287,13 @@ try {
             ['role'=>'control_engineer','userId'=>73,'assignmentOrderVersion'=>1,'status'=>'preliminary'],
         ],
         'openTasks'=>[],'installationOpened'=>false,'checklistAvailable'=>false,
-        'events'=>[['type'=>'assignment_order_prepared','occurredAt'=>'2026-08-26T21:30:00+00:00','actorId'=>18,'payload'=>[
-            'assignmentOrderVersion'=>1,'assignmentOrderDate'=>'2026-08-27','installerTabIds'=>[1042],'controlEngineerUserId'=>73,'organizationType'=>'individual',
-            'artifactSha256'=>['order'=>'71656f4e5ff9503697a22a0cbbe44f7ddf626aa6293bc646eb0fb601216337c4','appendix'=>'6b662f08f20c3e5aab3c12ffa19dbccf7dfd38e3c2aaaea481be4fb077282fe7'],
-        ]]],
+        'events'=>[
+            ['type'=>'contract_norm_recorded','occurredAt'=>'2026-08-20T09:00:00Z','actorId'=>18,'payload'=>$normPayload],
+            ['type'=>'assignment_order_prepared','occurredAt'=>'2026-08-26T21:30:00+00:00','actorId'=>18,'payload'=>[
+                'assignmentOrderVersion'=>1,'assignmentOrderDate'=>'2026-08-27','installerTabIds'=>[1042],'controlEngineerUserId'=>73,'organizationType'=>'individual',
+                'artifactSha256'=>['order'=>'71656f4e5ff9503697a22a0cbbe44f7ddf626aa6293bc646eb0fb601216337c4','appendix'=>'6b662f08f20c3e5aab3c12ffa19dbccf7dfd38e3c2aaaea481be4fb077282fe7'],
+            ]],
+        ],
     ], $reloadedProcess->getInstallationObjectProcess(4512), 'The full approved projection must survive repeat migration and a new connection without external reads.');
 
     $connection->query("CREATE TABLE {$partialPrefix}fm2_installation_cases (
@@ -447,6 +470,7 @@ try {
     try { $connection->close(); } catch (Throwable) {}
     try { $adminConnection?->close(); } catch (Throwable) {}
     $cleanup = migrationConnection();
+    migrationDropObjectDetails($cleanup, $prefix);
     migrationDropTables($cleanup, $prefix);
     migrationDropTables($cleanup, $conflictPrefix);
     migrationDropTables($cleanup, $partialPrefix);

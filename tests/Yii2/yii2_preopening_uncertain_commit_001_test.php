@@ -5,7 +5,7 @@ require __DIR__.'/PreopeningFixture.php';
 // YII2-PREOPENING-JOURNEY-001: real MariaDB commits; network loses only its acknowledgement.
 $f=null;$proxy=null;$pipes=[];
 try {
-    $f=new PreopeningFixture(dirname(__DIR__,2));
+    $f=new PreopeningFixture(dirname(__DIR__,2), seedNorm: true);
     assertSameValue('selected',$f->base->selection->app()->selectAssignmentOrderComposition(FMonitor2\Tests\Support\SelectionNativeFixture::command())->status()->value,'native selection');
     $transcript=$f->artifacts.'/commit-transcript';
     $env=array_replace(getenv(),['FMONITOR_TEST_DB_HOST'=>getenv('FMONITOR_TEST_DB_HOST')?:'127.0.0.1','FMONITOR_TEST_DB_PORT'=>getenv('FMONITOR_TEST_DB_PORT')?:'23306','PREOPENING_COMMIT_TRANSCRIPT'=>$transcript]);

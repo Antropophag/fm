@@ -2,6 +2,8 @@
 declare(strict_types=1);
 namespace FMonitor2\AssignmentOrderComposition;
 
+use FMonitor2\InstallationProcess\InstallationReadiness;
+
 /** One public owner for generation and its append-only event with persisted PDF bytes. */
 final readonly class MariaDbTemplateApplication implements AssignmentOrderTemplateApplication
 {
@@ -25,6 +27,12 @@ final readonly class MariaDbTemplateApplication implements AssignmentOrderTempla
             $case=(new MariaDbSelectionFacts($this->sql))->caseRows($source['objectId'],$caseId);
             if($case->status!==SelectionLookupStatus::FOUND||$case->payload===null)throw new \RuntimeException();
             $blocked=SelectionEligibility::caseReason($case->payload);if($blocked!==null){$status='rejected';$reason=$blocked->value;throw new \RuntimeException();}
+            $failure = InstallationReadiness::reason($this->sql->db, $this->sql->prefix, $source['objectId']);
+            if ($failure !== null) {
+                $status = 'rejected';
+                $reason = $failure === 'contract_norm_required' ? 'contract_norm_missing' : $failure;
+                throw new \RuntimeException();
+            }
             $instant=$this->clock->now();
             if($instant->status!==SelectionLookupStatus::FOUND||$instant->payload===null||!SelectionScalar::utc($instant->payload->utcRfc3339Seconds))throw new \RuntimeException();
             $at=$instant->payload;$date=SelectionScalar::selectionDate($at);$input=$reader->input($source,$date);

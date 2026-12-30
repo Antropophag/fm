@@ -9,7 +9,7 @@ final class InspectionFixture
     public array $cookies=[];
     public function __construct(string $root)
     {
-        $this->http=new PreopeningFixture($root);$f=$this->http;
+        $this->http=new PreopeningFixture($root, seedNorm: true);$f=$this->http;
         foreach([2=>['inspection.item.complete','inspection.photo.revoke','checklist.read','construction_control.read'],5=>['checklist.read'],7=>['inspection.item.complete','checklist.read','construction_control.read']]as$role=>$caps)foreach($caps as$cap)$f->insert($f->p.'fm2_pilot_role_permissions',['role_id'=>$role,'permission'=>$cap]);
         $f->insert($f->p.'fm2_pilot_user_roles',['user_id'=>73,'role_id'=>7,'origin'=>'fixture','assigned_at'=>'2026-09-10T09:00:00+03:00']);
         // Fixed independent 41-item template, matching the accepted pilot weights.

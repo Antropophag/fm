@@ -89,6 +89,7 @@ final class MariaDbFactoryNumberProjection
         $total=(int)$this->store->rows('SELECT COUNT(*) n FROM '.$from,$args)[0]['n'];$page=min($page,max(1,(int)ceil($total/$size)));$offset=($page-1)*$size;
         $rows=array_map(static fn($r)=>json_decode($r['row_json'],true,512,JSON_THROW_ON_ERROR),$this->store->rows('SELECT row_json FROM '.$from.' ORDER BY sort_priority,sort_id,row_key LIMIT '.$size.' OFFSET '.$offset,$args));
         if ($view === 'objects') {
+            $rows = array_map(self::currentObjectRow(...), $rows);
             $this->addNeighbouringEntrances($run, $rows);
         }
         $rematch=$this->store->rows('SELECT requested_revision,completed_revision FROM '.$this->store->table('fm2_factory_match_rematch').' WHERE scope_key=?',[$scope]);$pending=$rematch!==[]&&(int)$rematch[0]['requested_revision']>(int)$rematch[0]['completed_revision'];
@@ -135,7 +136,17 @@ final class MariaDbFactoryNumberProjection
         $head=$this->store->head($scope);if(!$head||!is_string($head['run_id']))return['status'=>'not_found','rows'=>[]];$run=$head['run_id'];
         $raw=$this->store->rows("SELECT row_json FROM ".$this->store->table('fm2_factory_projection_rows')." WHERE run_id=? AND view_kind='objects' ORDER BY sort_id LIMIT 100001",[$run]);
         if(count($raw)>100000)throw new \LengthException('FACTORY_NUMBER_DAILY_WORK_TOO_LARGE');
-        return['status'=>'ok','revision'=>(int)$head['revision'],'runId'=>$run,'rows'=>array_map(static fn($r)=>json_decode($r['row_json'],true,512,JSON_THROW_ON_ERROR),$raw)];
+        return['status'=>'ok','revision'=>(int)$head['revision'],'runId'=>$run,'rows'=>array_map(static fn($r)=>self::currentObjectRow(json_decode($r['row_json'],true,512,JSON_THROW_ON_ERROR)),$raw)];
+    }
+
+    /** Older saved projections can still contain proposals until the next rematch. */
+    private static function currentObjectRow(array $row): array
+    {
+        if (ObjectDetailsFieldRegistry::validStops($row['fm']['stopsCount'] ?? null)) return $row;
+        $result = FactoryNumberTargetValue::stopsRequired($row['fm']);
+        $result['reason'] = $result['status'];
+        $result['displayStatus'] = ($row['displayStatus'] ?? null) === 'assigned' ? 'assigned' : self::displayStatus($result);
+        return $result + array_intersect_key($row, array_flip(['fm', 'house', 'program']));
     }
     private function metadata(string$run):?array{$r=$this->store->rows('SELECT metadata_json FROM '.$this->store->table('fm2_factory_projection_meta').' WHERE run_id=?',[$run]);return$r===[]?null:json_decode($r[0]['metadata_json'],true,64,JSON_THROW_ON_ERROR);}
     private static function search(string$v):string{return str_replace('ё','е',mb_strtolower(trim($v)));}
@@ -143,6 +154,7 @@ final class MariaDbFactoryNumberProjection
     private static function displayStatus(array$row):string
     {
         if(!($row['numberMissing']??true))return'filled';
+        if($row['status']==='stops_required')return'insufficient';
         if(($row['candidates']??[])===[])return'not_found';
         return match($row['status']){'qualified_unique'=>'ready','source_not_ready','dictionary_unknown','parameter_unknown','order_not_qualified','waiting_order'=>'insufficient',default=>'review'};
     }

@@ -24,9 +24,70 @@ try {
     $check(true, str_contains($emptyReader['body'], 'Требуется распоряжение'), 'restricted no-selection state');
     $check(false, str_contains($emptyReader['body'], 'Выбрать состав') || str_contains($emptyReader['body'], '/assignment-order/prepare'), 'restricted no-selection command absent');
     $check(1, substr_count($emptyReader['body'], 'class="fm2-next-action"'), 'restricted no-selection one block');
+
+    $details = json_decode($fixture->rows('fm2_pilot_object_details')[0]['payload_json'], true, flags: JSON_THROW_ON_ERROR);
+    $complete = $details;
+    unset($details['fields']['stops']);
+    $payload = json_encode($details, JSON_THROW_ON_ERROR);
+    $update = $fixture->db->prepare("UPDATE {$fixture->p}fm2_pilot_object_details SET payload_json=?,content_sha256=? WHERE object_id=4512");
+    $update->execute([$payload, hash('sha256', $payload)]);
+    $editor = [];
+    $check(303, $fixture->login($editor, 18)['status'], 'FKR editor login');
+    $missing = $fixture->request('GET', '/pilot/objects/4512', [], $editor);
+    $warning = 'Нельзя выпустить распоряжение и начать работы';
+    foreach ([$warning, 'Укажите количество остановок', 'data-object-details-edit', 'name="stops"', 'id="object-tab-history"'] as $text) {
+        $check(true, str_contains($missing['body'], $text), 'missing stops: ' . $text);
+    }
+    $missingReader = $fixture->request('GET', '/pilot/objects/4512', [], $emptyReaderCookies);
+    $check(true, str_contains($missingReader['body'], $warning), 'reader sees why work cannot start');
+    $check(false, str_contains($missingReader['body'], 'data-object-details-edit'), 'no edit permission added');
     $check(303, $fixture->selection($manager)['status'], 'persist pending composition');
     $check([], $fixture->rows('fm2_assignment_order_original_revisions'), 'no original before card read');
     $check([], $fixture->rows('fm2_assignment_order_applications'), 'no application before card read');
+
+    $checkBlocked = static function (string $code, string $message) use ($fixture, &$manager, $check, $warning): void {
+        $card = $fixture->request('GET', '/pilot/objects/4512', [], $manager);
+        foreach ([$warning, $message, '/assignment-order/selection', 'Монтажник 7001'] as $text) {
+            $check(true, str_contains($card['body'], $text), $code . ' card: ' . $text);
+        }
+        $check(false, str_contains($card['body'], '/originals/submit'), $code . ' hides pending upload');
+        $check(false, str_contains($card['body'], 'Загрузить оригинал'), $code . ' no invitation to start');
+        $template = $fixture->form('/pilot/objects/4512/assignment-orders/81/template', [
+            '_csrf' => $fixture->token($manager), 'appendixStartDate' => '2026-10-01',
+        ], $manager);
+        $check(422, $template['status'], $code . ' template rejected');
+        $templateCode = $code === 'contract_norm_required' ? 'contract_norm_missing' : $code;
+        $check($templateCode, $template['headers']['x-template-error'][0] ?? null, $code . ' template header');
+        $check(true, str_contains($template['body'], $message), $code . ' template fallback');
+        $check(true, str_contains($template['body'], 'href="/pilot/objects/4512"'), $code . ' fallback returns to card');
+        $upload = $fixture->upload($manager, $fixture->metadata($manager));
+        $check(422, $upload['status'], $code . ' original rejected');
+        $check($code, json_decode($upload['body'], true)['reasonCode'] ?? null, $code . ' original reason');
+    };
+    $checkBlocked('stops_required', 'Укажите количество остановок в карточке объекта');
+    foreach ([
+        ['weight', null, 'capacity_required', 'Укажите грузоподъёмность лифта'],
+        ['weight', '510', 'premium_norm_unresolved', 'нет нормы премии пассажирского лифта'],
+        ['pitmaterial', '9', 'shaft_coefficient_unresolved', 'Проверьте материал шахты'],
+        [null, null, 'contract_norm_required', 'Укажите договорный норматив монтажа'],
+    ] as [$field, $value, $code, $message]) {
+        $snapshot = $complete;
+        if ($field !== null) $snapshot['fields'][$field] = ['raw' => $value, 'display' => $value];
+        $json = json_encode($snapshot, JSON_THROW_ON_ERROR);
+        $update->execute([$json, hash('sha256', $json)]);
+        $checkBlocked($code, $message);
+    }
+    FMonitor2\Tests\Support\ContractNormFixture::amend($fixture->db, $fixture->p, 62);
+    $update->execute([$payload, hash('sha256', $payload)]);
+    $saved = $fixture->form('/pilot/objects/4512/details', [
+        '_csrf' => $fixture->token($editor), 'requestId' => '22222222-2222-4222-8222-222222222451',
+        'expectedRevision' => '0', 'stops' => '12',
+    ], $editor);
+    $check(303, $saved['status'], 'editor can supply missing stops');
+    $update->execute([$payload, str_repeat('0', 64)]);
+    $checkBlocked('object_evidence_invalid', 'Не удалось проверить исходные данные объекта');
+    $check([], $fixture->rows('fm2_assignment_order_original_starts'), 'readiness failures never create upload intents');
+    $update->execute([$payload, hash('sha256', $payload)]);
 
     $before = $fixture->facts();
     foreach (['GET', 'HEAD', 'GET'] as $method) {
@@ -37,6 +98,7 @@ try {
             continue;
         }
         $body = $card['body'];
+        $check(false, str_contains($body, $warning), 'saved stops clear the warning');
         foreach (['Подготовить распоряжение ФН81', 'Монтажник 7001', 'Загрузить оригинал', 'Подписанный оригинал загрузите после согласования'] as $text) {
             $check(true, str_contains($body, $text), 'pending copy ' . $text);
         }
@@ -94,6 +156,12 @@ try {
     $check(false, str_contains($duringWork['body'], 'Открыть работы'), 'opened pending never reopens work');
     $check($duringBefore, $fixture->facts(), 'opened pending read creates no facts');
 
+    $update->execute([$payload, str_repeat('0', 64)]);
+    $blockedReplacement = $fixture->request('GET', '/pilot/objects/4512', [], $manager);
+    foreach (['Нельзя выпустить новое распоряжение', 'Перейти к чек-листу', 'Подписанный оригинал.pdf', 'Заменить скан'] as $text) {
+        $check(true, str_contains($blockedReplacement['body'], $text), 'blocked replacement preserves work and history: ' . $text);
+    }
+    $check(false, str_contains($blockedReplacement['body'], '/assignment-orders/82/originals/submit'), 'later pending order cannot be uploaded');
     $fixture->noLegacy();
     if ($failures) throw new TestFailure('INTENDED_RED stage actions: ' . implode(' | ', $failures));
     echo "PASS: YII2-OBJECT-CARD-STAGE-ACTIONS-001 pending/rights/ready/stage matrix\n";

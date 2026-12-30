@@ -17,6 +17,10 @@ final class MariaDbInstallationProcessEnvironment
 
     public function actorCanPrepareAssignmentOrder(int $actorId): bool { return $this->externalFacts->actorCanPrepareAssignmentOrder($actorId); }
     public function actorCanConfirmOrderRegistration(int $actorId): bool { return $this->externalFacts->actorCanConfirmOrderRegistration($actorId); }
+    public function installationReadinessReason(int $objectId): ?string
+    {
+        return InstallationReadiness::reason($this->connection, $this->tablePrefix, $objectId);
+    }
     public function actorCanOpenInstallation(int $actorId): bool { return $this->externalFacts->actorCanOpenInstallation($actorId); }
     public function getInstallationObjectSnapshot(int $id): array { return $this->externalFacts->getInstallationObjectSnapshot($id); }
     public function findInstallerSnapshot(int|string $id): ?array { return $this->externalFacts->findInstallerSnapshot($id); }
@@ -52,6 +56,11 @@ final class MariaDbInstallationProcessEnvironment
                 throw new \LogicException('MariaDB concurrency handling is outside PERSISTENCE-PREPARE-001.');
             }
 
+            $reason = $this->installationReadinessReason($id);
+            if ($reason !== null) {
+                $this->connection->rollback();
+                return ['replaced' => false, 'currentRevision' => $revision, 'readinessReason' => $reason];
+            }
             $caseId = (int) $case['id'];
             $statement = $this->connection->prepare("SELECT id,version_no,status FROM {$this->tablePrefix}fm2_assignment_orders WHERE installation_case_id=? ORDER BY version_no DESC LIMIT 1 FOR UPDATE");
             $statement->bind_param('i', $caseId);

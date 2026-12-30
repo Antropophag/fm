@@ -69,7 +69,7 @@ function srcNoFailureRecord(string$before,string$file,array$response,int$status,
 }
 function srcFailureCount(string$bytes):int{return preg_match_all('/"event":"http_failure"/',$bytes);}
 
-$root=dirname(__DIR__,2);$fixture=new PreopeningFixture($root);$process=null;$files=[];
+$root=dirname(__DIR__,2);$fixture=new PreopeningFixture($root, seedNorm: true);$process=null;$files=[];
 try{
     $privateRoot=(realpath(sys_get_temp_dir())?:throw new TestFailure('SETUP_FAILURE temp')).'/src173-runtime-'.bin2hex(random_bytes(6));
     $base=array_replace(getenv(),$fixture->environment(),[

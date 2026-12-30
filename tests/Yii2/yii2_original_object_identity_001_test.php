@@ -6,7 +6,7 @@ require __DIR__.'/PreopeningFixture.php';
 // YII2-ORIGINAL-OBJECT-IDENTITY-001: real HTTP/browser effective identity, access and immutable originals.
 $f=null;$browser=null;
 try {
-    $f=new PreopeningFixture(dirname(__DIR__,2));
+    $f=new PreopeningFixture(dirname(__DIR__,2), seedNorm: true);
     assertSameValue('selected',$f->base->selection->app()->selectAssignmentOrderComposition(FMonitor2\Tests\Support\SelectionNativeFixture::command())->status()->value,'fixture owns selected composition');
     $p=$f->p;
     $f->db->query("UPDATE {$p}fm_maintable SET ordadr_address='Москва, Тестовая, 1',entrance='2',regnumber='TEST-4512',zavnumber='Z-77' WHERE id=4512");

@@ -10,6 +10,22 @@ final class InstallationProcess
     {
     }
 
+    /** @return array{code: string, message: string, field: ?string} */
+    private static function readinessViolation(string $reason): array
+    {
+        return [
+            'code' => strtoupper($reason),
+            'message' => InstallationReadiness::message($reason),
+            'field' => match ($reason) {
+                'stops_required' => 'stops',
+                'capacity_required' => 'weight',
+                'shaft_coefficient_unresolved' => 'pitmaterial',
+                'contract_norm_required' => 'contractNormDays',
+                default => null,
+            },
+        ];
+    }
+
     /**
      * @param list<int|string> $installerTabIds
      * @return array{accepted: bool, violations: list<array{code: string, message: string, field: ?string}>}
@@ -146,6 +162,13 @@ final class InstallationProcess
             ];
         }
 
+        $reason = $this->environment->installationReadinessReason($installationObjectId);
+        if ($reason !== null) {
+            $violation = self::readinessViolation($reason);
+            if ($violation['field'] !== null) $missingFields[] = $violation['field'];
+            $installationObjectDataViolations[] = $violation;
+        }
+
         if ($installationObjectDataViolations !== []) {
             $occurredAt = $this->environment->now();
             $this->environment->appendEvent($installationObjectId, [
@@ -153,7 +176,7 @@ final class InstallationProcess
                 'occurredAt' => $occurredAt,
                 'actorId' => $actorId,
                 'payload' => [
-                    'reasonCodes' => ['INSTALLATION_OBJECT_REQUIRED_DATA_MISSING'],
+                    'reasonCodes' => array_values(array_unique(array_column($installationObjectDataViolations, 'code'))),
                     'missingFields' => $missingFields,
                     'installerCount' => count($normalizedInstallerTabIds),
                     'controlEngineerProvided' => true,
@@ -401,6 +424,9 @@ final class InstallationProcess
                 ],
             ];
         }
+        if (isset($replacement['readinessReason'])) {
+            return ['accepted' => false, 'violations' => [self::readinessViolation($replacement['readinessReason'])]];
+        }
         if (!$replacement['replaced']) {
             $rejectionEvent = [
                 'type' => 'assignment_order_prepare_rejected',
@@ -475,6 +501,11 @@ final class InstallationProcess
             throw new \LogicException('The requested assignment order is not the current prepared version.');
         }
 
+        $reason = $this->environment->installationReadinessReason($installationObjectId);
+        if ($reason !== null) {
+            return ['accepted' => false, 'violations' => [self::readinessViolation($reason)]];
+        }
+
         $registeredAt = $this->environment->now();
         $currentOrder['status'] = 'registered';
         $currentOrder['registrationNumber'] = $normalizedRegistrationNumber;
@@ -508,6 +539,9 @@ final class InstallationProcess
             $observedProcess['revision'],
             $currentProcess,
         );
+        if (isset($replacement['readinessReason'])) {
+            return ['accepted' => false, 'violations' => [self::readinessViolation($replacement['readinessReason'])]];
+        }
         if (!$replacement['replaced']) {
             throw new \RuntimeException('Registration confirmation was not persisted atomically.');
         }
@@ -545,6 +579,10 @@ final class InstallationProcess
         $currentOrder = $orders[array_key_last($orders)];
         if (($currentOrder['status'] ?? null) !== 'registered') {
             throw new \LogicException('The current assignment order is not registered.');
+        }
+        $reason = $this->environment->installationReadinessReason($installationObjectId);
+        if ($reason !== null) {
+            return ['accepted' => false, 'violations' => [self::readinessViolation($reason)]];
         }
         $installers = $currentOrder['installers'] ?? null;
         if (!is_array($installers) || $installers === []) {
@@ -622,6 +660,9 @@ final class InstallationProcess
             $observedProcess['revision'],
             $openedProcess,
         );
+        if (isset($replacement['readinessReason'])) {
+            return ['accepted' => false, 'violations' => [self::readinessViolation($replacement['readinessReason'])]];
+        }
         if (!$replacement['replaced']) {
             throw new \RuntimeException('Installation opening was not persisted atomically.');
         }
