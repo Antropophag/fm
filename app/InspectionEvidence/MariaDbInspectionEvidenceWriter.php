@@ -23,6 +23,24 @@ final class MariaDbInspectionEvidenceWriter
             'assignedControlEngineerUserIdAtReceipt' => $evidence['assignedControlEngineerUserIdAtReceipt'],
             'normalizedPayload' => $evidence['normalizedPayload'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $normalized = json_decode($evidence['normalizedPayload'], true, 512, JSON_THROW_ON_ERROR);
+        $deviceId = $normalized['deviceInstallationId'];
+        if (MariaDbInspectionAppend::enabled()) {
+            $selected = [];
+            foreach ($evidence['installerSnapshots'] as $installer) {
+                $selected[] = [
+                    'tabId' => $installer->tabId, 'fio' => $installer->fullName, 'position' => $installer->position,
+                ] + $this->cases->snapshot($installer->tabId);
+            }
+            $this->db->prepare(MariaDbInspectionAppend::sql($this->prefix))->execute([
+                $caseId, $evidence['clientOperationId'], $deviceId, 'item_completed',
+                $evidence['sectionId'], $evidence['itemId'], $evidence['actorUserId'], $evidence['deviceTime'],
+                $evidence['serverReceivedAt'], $evidence['baseRevision'], $evidence['acceptedRevision'], $audit,
+                $evidence['templateId'], $evidence['templateVersion'], $evidence['templateSha256'],
+                MariaDbInspectionAppend::snapshots($selected),
+            ]);
+            return;
+        }
         $statement = $this->db->prepare(
             'INSERT INTO '.$this->table('fm2_checklist_operations')
             ."(installation_case_id,client_operation_id,device_installation_id,operation_type,section_id,item_id,"
@@ -30,8 +48,6 @@ final class MariaDbInspectionEvidenceWriter
             .'template_snapshot_id,template_snapshot_version,template_content_sha256)'
             ." VALUES (?,?,?,'item_completed',?,?,?,?,?,?,?,?,?,?,?)"
         );
-        $normalized = json_decode($evidence['normalizedPayload'], true, 512, JSON_THROW_ON_ERROR);
-        $deviceId = $normalized['deviceInstallationId'];
         $statement->bind_param(
             'issiiissiisiss',
             $caseId,

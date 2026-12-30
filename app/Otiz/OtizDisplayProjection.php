@@ -6,7 +6,7 @@ namespace FMonitor2\Otiz;
 /** One replaceable display index, never an authority for commands. */
 final class OtizDisplayProjection
 {
-    private const FILE = '/otiz-display-v2.idx';
+    private readonly string $filename;
     // Sorted fixed-width records: decimal object ID, raw MAC, padded JSON.
     private const RECORD = 384;
     private const ID = 20;
@@ -14,15 +14,20 @@ final class OtizDisplayProjection
     private const DIGEST = '/\A[0-9a-f]{64}\z/';
     private const FIELDS = ['decision', 'sourceRevision', 'incidentId', 'observedAt', 'generation', 'reasonCode'];
 
-    private function __construct(private readonly string $dir, private readonly string $key) {}
+    private function __construct(private readonly string $dir, private readonly string $key, public readonly ?OtizHistoryEpoch $epoch)
+    {
+        $this->filename = $epoch ? '/otiz-display-v3.idx' : '/otiz-display-v2.idx';
+    }
 
-    public static function configured(): ?self
+    public static function configured(?OtizHistoryEpoch $epoch = null): ?self
     {
         try {
-            $dir = rtrim((string)getenv('FMONITOR_OTIZ_DISPLAY_DIR'), '/');
+            $baseline = rtrim((string)getenv('FMONITOR_OTIZ_DISPLAY_DIR'), '/');
+            $dir = $epoch ? rtrim((string)getenv('FMONITOR_OTIZ_HISTORY_DIR'), '/') : $baseline;
+            if ($epoch && $dir === $baseline) return null;
             $key = (string)getenv('FMONITOR_OTIZ_DISPLAY_KEY');
             if (!str_starts_with($dir, '/') || !preg_match('/\A[0-9a-fA-F]{64}\z/', $key)) return null;
-            $projection = new self($dir, hex2bin($key));
+            $projection = new self($dir, hex2bin($key), $epoch);
             $projection->directory();
             return $projection;
         } catch (\Throwable) {
@@ -46,7 +51,7 @@ final class OtizDisplayProjection
 
     private function file(): string
     {
-        $path = $this->dir . self::FILE;
+        $path = $this->dir . $this->filename;
         if (!is_link($path) && !file_exists($path)) return $path;
         $stat = @lstat($path);
         if (!$stat || $stat['mode'] !== 0100600 || $stat['uid'] !== posix_geteuid()
@@ -56,7 +61,8 @@ final class OtizDisplayProjection
 
     private function signature(string $id, string $json): string
     {
-        return hash_hmac('sha256', "FMonitor2/OtizDisplayProjection/v2\0" . $id . $json, $this->key, true);
+        $domain = $this->epoch?->domain() ?? "FMonitor2/OtizDisplayProjection/v2\0";
+        return hash_hmac('sha256', $domain . $id . $json, $this->key, true);
     }
 
     /** One open inode per request. Unverified IDs only guide the search, never a decision. */
@@ -110,6 +116,44 @@ final class OtizDisplayProjection
         }
     }
 
+    private function record(int $id, array $entry): string
+    {
+        self::validate([$id=>$entry]);
+        $label = sprintf('%020d', $id);
+        $json = str_pad(json_encode($entry, JSON_THROW_ON_ERROR), self::RECORD - self::ID - self::MAC);
+        $record = $label . $this->signature($label, $json) . $json;
+        if (strlen($record)!==self::RECORD) throw new \RuntimeException();
+        return $record;
+    }
+
+    /** Offline activation: compare every signed record, in order, and require exact EOF. */
+    public function matches(\Closure $expected): bool
+    {
+        $lock = $stream = null;
+        try {
+            $directory = $this->directory();
+            $lock = @fopen($this->dir,'rb');
+            if (!$lock || !flock($lock,LOCK_EX|LOCK_NB)) return false;
+            $stat = fstat($lock);
+            if ([$stat['dev'],$stat['ino']]!==$directory) return false;
+            $stream = @fopen($this->file(),'rb');
+            if (!$stream) return false;
+            $opened = fstat($stream);
+            foreach ($expected() as $id=>$entry) {
+                $bytes = fread($stream,self::RECORD);
+                if (!is_string($bytes) || !hash_equals($this->record($id,$entry),$bytes)) return false;
+            }
+            $current = lstat($this->file());
+            return ftell($stream)===$opened['size'] && fread($stream,1)==='' && feof($stream)
+                && $directory===$this->directory() && $opened['ino']===$current['ino'] && $opened['dev']===$current['dev'];
+        } catch (\Throwable) {
+            return false;
+        } finally {
+            if (is_resource($stream)) fclose($stream);
+            if (is_resource($lock)) fclose($lock);
+        }
+    }
+
     public function publish(\Closure $prepare): int
     {
         $lock = $tmp = $stream = null;
@@ -122,7 +166,7 @@ final class OtizDisplayProjection
             if (!$locked || [$locked['dev'], $locked['ino']] !== $directory) throw new \RuntimeException();
             // A killed scheduler cannot run finally. Under the exclusive directory
             // lock there can be only one abandoned build, never a backlog of files.
-            $staging = $this->dir . self::FILE . '.building';
+            $staging = $this->dir . $this->filename . '.building';
             $stale = @lstat($staging);
             if ($stale && (($stale['mode'] & 0170000) !== 0100000 || $stale['uid'] !== posix_geteuid()
                 || $stale['nlink'] !== 1 || !@unlink($staging))) throw new \RuntimeException();
@@ -132,13 +176,9 @@ final class OtizDisplayProjection
             if (!@chmod($tmp, 0600)) throw new \RuntimeException();
             $last = $count = 0;
             foreach ($prepare() as $id => $entry) {
-                self::validate([$id => $entry]);
-                if ($id <= $last) throw new \RuntimeException();
+                if (!is_int($id) || $id <= $last) throw new \RuntimeException();
                 $last = $id;
-                $label = sprintf('%020d', $id);
-                $json = str_pad(json_encode($entry, JSON_THROW_ON_ERROR), self::RECORD - self::ID - self::MAC);
-                $record = $label . $this->signature($label, $json) . $json;
-                if (strlen($record) !== self::RECORD || fwrite($stream, $record) !== self::RECORD) throw new \RuntimeException();
+                if (fwrite($stream, $this->record($id,$entry)) !== self::RECORD) throw new \RuntimeException();
                 ++$count;
             }
             if (!fflush($stream) || !fclose($stream) || $this->directory() !== $directory

@@ -27,8 +27,8 @@ final class MariaDbYiiSchemaFingerprint
         foreach (InstallationCompletionDetailsSchemaMigration::currentDefinitions($prefix, $collation) as $name => $alternatives) {
             $families[$prefix . $name][] = $alternatives;
         }
-        foreach (InspectionPhotoContentIndexSchemaMigration::currentDefinitions($prefix, $collation) as $name => $manifest) {
-            $families[$prefix . $name][] = [$manifest];
+        foreach (InspectionPhotoContentIndexSchemaMigration::compatibleDefinitions($prefix, $collation) as $name => $alternatives) {
+            $families[$prefix . $name][] = $alternatives;
         }
         return self::matchesFamilies($db, $families, $collation);
     }

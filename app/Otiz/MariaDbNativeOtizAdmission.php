@@ -27,18 +27,18 @@ final class MariaDbNativeOtizAdmission
     }
 
     /** @internal Called only in the display snapshot, never to authorize a command. */
-    public function display(array $objectIds, array $index = [], ?OtizDisplayMetrics $metrics = null): array
+    public function display(array $objectIds, array $index = [], ?OtizDisplayMetrics $metrics = null, ?OtizHistoryEpoch $epoch = null): array
     {
-        return $this->resolve($objectIds, $index, false, $metrics);
+        return $this->resolve($objectIds, $index, false, $metrics, $epoch);
     }
 
     /** @internal Recompute from scratch; never publish an earlier projection as new evidence. */
-    public function projectionRows(array $objectIds): array
+    public function projectionRows(array $objectIds, ?OtizHistoryEpoch $epoch = null): array
     {
-        return $this->resolve($objectIds, [], true);
+        return $this->resolve($objectIds, [], true, null, $epoch);
     }
 
-    private function resolve(array $objectIds, array $index, bool $building, ?OtizDisplayMetrics $metrics = null): array
+    private function resolve(array $objectIds, array $index, bool $building, ?OtizDisplayMetrics $metrics, ?OtizHistoryEpoch $epoch): array
     {
         $start = hrtime(true);
         $batch = new MariaDbOtizDisplayEvidence($this->db, $this->prefix, $objectIds);
@@ -57,7 +57,9 @@ final class MariaDbNativeOtizAdmission
         $keys = [];
         if ($candidates) {
             try {
-                $keys = (new MariaDbOtizHistoryFingerprint($this->db, $this->prefix))->keys($candidates, $results);
+                $fingerprint = new MariaDbOtizHistoryFingerprint($this->db, $this->prefix);
+                $keys = $epoch ? $fingerprint->versioned($candidates, $results, $epoch)
+                    : $fingerprint->keys($candidates, $results);
             } catch (\Throwable $error) {
                 if ($building) throw $error;
                 // An unavailable digest must not make the registry unavailable.

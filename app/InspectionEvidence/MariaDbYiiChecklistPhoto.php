@@ -4,7 +4,7 @@ namespace FMonitor2\InspectionEvidence;
 
 trait MariaDbYiiChecklistPhoto
 {
-        private function storePhoto(int$c,int$s,string$id,int$a,string$time,array$o,?string$b):?array{$mime=$o['mime']??null;
+        private function storePhoto(int$c,int$s,string$id,int$a,string$time,array$o,?string$b,?string &$photoLock,?array &$createdPhoto):?array{$mime=$o['mime']??null;
     $size=$o['size']??null;
     $sha=$o['sha256']??null;
     $name=$o['originalName']??null;
@@ -16,7 +16,15 @@ trait MariaDbYiiChecklistPhoto
     if(!is_dir($dir)&&!@mkdir($dir,0700,true)&&!is_dir($dir))throw new ChecklistInfrastructureUnavailable();
     $storage=$sha.'.bin';
     $path=$dir.'/'.$storage;
-    if(!is_file($path)&&file_put_contents($path,$b,LOCK_EX)!==$size)throw new ChecklistInfrastructureUnavailable();
+    // Cases share the blob. Keep the session lock through commit or post-rollback cleanup.
+    $lock='fm2-checklist-photo:'.$sha;
+    if((int)$this->one('SELECT GET_LOCK(?,10) acquired',[$lock])['acquired']!==1)throw new ChecklistInfrastructureUnavailable();
+    $photoLock=$lock;
+    clearstatcache(true,$path);
+    if(!is_file($path)){
+        $createdPhoto=['path'=>$path,'sha256'=>$sha];
+        if(file_put_contents($path,$b,LOCK_EX)!==$size)throw new ChecklistInfrastructureUnavailable();
+    }
     @chmod($path,0600);
     $this->execute("INSERT INTO {$this->t('fm2_checklist_photos')}(installation_case_id,section_id,upload_operation_id,sha256,mime_type,byte_size,original_name,storage_name,actor_user_id,device_time,server_received_at)VALUES(?,?,?,?,?,?,?,?,?,?,?)",[$c,$s,$id,$sha,$mime,$size,$name,$storage,$a,$time,$this->now]);
     return null;

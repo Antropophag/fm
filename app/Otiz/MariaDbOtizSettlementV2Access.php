@@ -9,12 +9,55 @@ final class MariaDbOtizSettlementV2Access
  /** For rendering only. Commands always recheck admission under the settlement locks. */
  public function displayAdmissions(array $objectIds): array
  {
+    if (!$objectIds) return [];
+    return $this->displaySnapshot(static fn(Connection $db, \Closure $admissions): array => $admissions($objectIds));
+ }
+
+ /**
+  * @internal The register and its admissions must share one read view under the same lease.
+  * @param \Closure(Connection, \Closure(array): array): array $read
+  */
+ public function displaySnapshot(\Closure $read): array
+ {
+    $versioned = OtizHistoryLease::requested();
+    $lease = $versioned ? OtizHistoryLease::acquire() : null;
+    try {
+        $epoch = $lease?->epoch;
+        $projection = $versioned && !$lease ? null : OtizDisplayProjection::configured($epoch);
+        $metrics = $projection ? new OtizDisplayMetrics() : null;
+        $requested = 0;
+        $admissions = function (Connection $db, array $objectIds) use ($projection, $epoch, $metrics, &$requested): array {
+            $ids = array_values(array_unique(array_map('intval', $objectIds)));
+            if (!$ids) return [];
+            $requested += count($ids);
+            $index = $projection?->read($ids, $metrics) ?? [];
+            return $this->captured($db, $ids, $index, $metrics, $epoch);
+        };
+        $result = MariaDbOtizReadCapture::run($this->db, static fn(Connection $db): array =>
+            $read($db, static fn(array $ids): array => $admissions($db, $ids)));
+    } finally {
+        $lease?->release();
+    }
+    if ($requested) $metrics?->log($requested);
+    return $result;
+ }
+
+ /** @internal Shadow checks report agreement only. Never return an unapproved decision. */
+ public function compareDisplay(array $objectIds, OtizDisplayProjection $candidate): bool
+ {
+    if (!$candidate->epoch) throw new \InvalidArgumentException('OTIZ_HISTORY_FORMAT_REQUIRED');
     $ids = array_values(array_unique(array_map('intval', $objectIds)));
-    if (!$ids) return [];
-    $projection = OtizDisplayProjection::configured();
-    $metrics = $projection ? new OtizDisplayMetrics() : null;
-    $index = $projection?->read($ids, $metrics) ?? [];
-    $decisions = MariaDbOtizReadCapture::run($this->db, function (Connection $db) use ($ids, $index, $metrics): array {
+    $index = $candidate->read($ids);
+    return MariaDbOtizReadCapture::run($this->db, function (Connection $db) use ($ids,$index,$candidate): bool {
+        $actual = $this->captured($db,$ids,$index,null,$candidate->epoch);
+        $expected = $this->captured($db,$ids,[],null,null);
+        ksort($actual); ksort($expected);
+        return $actual === $expected;
+    });
+ }
+
+ private function captured(Connection $db, array $ids, array $index, ?OtizDisplayMetrics $metrics, ?OtizHistoryEpoch $epoch): array
+ {
         $native = new MariaDbNativeOtizAdmission($db, $this->p);
         $result = [];
         // A prepared register page usually fits in one compact proof query.
@@ -31,12 +74,9 @@ final class MariaDbOtizSettlementV2Access
             }
             $pending = array_diff($chunk, array_keys($result));
             if (!$pending) continue;
-            $result += $native->display($pending, $index, $metrics);
+            $result += $native->display($pending, $index, $metrics, $epoch);
         }
         return $result;
-    });
-    $metrics?->log(count($ids));
-    return $decisions;
  }
 
  private static function externalDecision(array $row): array

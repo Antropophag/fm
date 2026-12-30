@@ -64,6 +64,42 @@ with tempfile.TemporaryDirectory(prefix='fm2-otiz-config-') as tmp:
         assert service['environment'][DIR] == '/home/fmonitor/.local/state/otiz-display'
         assert any(v['source'] == 'state' and v['target'] == '/home/fmonitor/.local/state' for v in service['volumes'])
         assert SECRET not in json.dumps(service['command'])
+    mode = 'FMONITOR_INSPECTION_WRITE_MODE'
+    check({**data, mode: 'atomic'}, False)
+    check({**data, FLAG: 'true', KEY: SECRET, mode: 'unknown'}, False)
+    check({**data, FLAG: 'true', KEY: SECRET, mode: 'atomic'}, True)
+    for hybrid in (False, True):
+        script = '''set -eu
+ROOT=$PWD
+source <(sed '$d' deploy/production/manage)
+ENV_FILE=$1; VERB=check-config; load_config; resolve_auto_paths; resolve_build_identity; validate; export_config
+HYBRID=$2; export BLUE_IMAGE=example:blue GREEN_IMAGE=example:green ROUTER_IMAGE=example:router
+dc --profile '*' config --format json
+'''
+        # manage resolves ROOT from its own location. Run its functions with a proper $0.
+        rendered=run('bash','-c',script,str(DEPLOY/'manage'),cfg,str(hybrid).lower())
+        if hybrid:
+            assert rendered.returncode==64 and 'history-hybrid' in rendered.stderr
+            continue
+        assert rendered.returncode==0, rendered.stderr[:240]
+        scoped=json.loads(rendered.stdout)['services']
+        readers={'php','jobs-scheduler'}
+        for name, service in scoped.items():
+            env=service.get('environment',{})
+            mounts={v['target']:v for v in service.get('volumes',[])}
+            assert ('FMONITOR_OTIZ_HISTORY_CONTROL' in env)==(name in readers)
+            assert ('/run/fmonitor-history' in mounts)==(name in readers or name=='migrate')
+            if name=='migrate':
+                assert mounts['/run/fmonitor-history']['read_only'] and not mounts['/run/fmonitor-history']['bind']['create_host_path']
+            assert ('/run/fmonitor-import-password' in mounts)==(name=='jobs-worker')
+            assert '/run/fmonitor-history-admin' not in mounts
+            if name in readers:
+                assert env[mode]=='atomic' and env[KEY]==SECRET
+                assert mounts['/run/fmonitor-history']['read_only']
+                assert mounts['/run/fmonitor-history']['bind']['create_host_path'] is False
+        assert scoped['prepare']['environment'][mode]=='atomic'
+        assert scoped['jobs-worker']['environment'][mode]=='atomic'
+    check({**data, FLAG: 'true', KEY: SECRET}, True)
     # Use the actual parser and activation path in an isolated checkout. No real services.
     project = Path(tmp)/'checkout'
     project.mkdir()

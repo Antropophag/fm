@@ -16,7 +16,9 @@ final class LegacyChecklistSyncJobHandler
         $native = $legacy = null;
         try {
             $source = $config->legacyChecklistSource();
-            $native = MariaDbJobsConnection::open($config);
+            $native = \FMonitor2\InspectionEvidence\MariaDbInspectionAppend::enabled()
+                ? MariaDbJobsConnection::inspectionImport($config)
+                : MariaDbJobsConnection::open($config);
             $legacy = mysqli_init();
             $legacy->options(MYSQLI_OPT_CONNECT_TIMEOUT, 3);
             $legacy->options(MYSQLI_OPT_READ_TIMEOUT, 15);
