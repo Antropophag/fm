@@ -4,6 +4,7 @@ namespace FMonitor2\Otiz;
 
 use FMonitor2\InstallationProcess\EquipmentReclamationSchemaMigration;
 use FMonitor2\InstallationProcess\MariaDbEquipmentReclamations;
+use FMonitor2\InstallationProcess\MariaDbEffectiveObjectDetails;
 use FMonitor2\DeadlineTransferCertificate\MariaDbDeadlineTransferCertificates;
 
 /** Per-capture domain rows; all IN lists are bounded and rows retain their SQL order. */
@@ -72,7 +73,14 @@ final class MariaDbPremiumInputRows
     public function load(string $legacyPrefix, string $date, string $at, ?array $objectIds): void
     {
         $p = $this->prefix; $l = $legacyPrefix;
-        $sql = "SELECT c.id case_id,c.legacy_installation_object_id object_id,c.actual_start_date,l.regnumber,l.ordadr_address address,l.workdatestart,l.plan_finish_date FROM `{$p}fm2_installation_cases`c LEFT JOIN `{$p}fm2_migration_classification_provenance`m ON m.output_kind='operational_case' AND m.output_id=c.id AND m.legacy_object_id=c.legacy_installation_object_id JOIN `{$l}fm_maintable`l ON l.id=c.legacy_installation_object_id WHERE ";
+        $regnumber = MariaDbEffectiveObjectDetails::sqlValue('regnumber', 'l.regnumber');
+        $address = MariaDbEffectiveObjectDetails::sqlValue('address', 'l.ordadr_address');
+        $sql = "SELECT c.id case_id,c.legacy_installation_object_id object_id,c.actual_start_date,
+                       {$regnumber} regnumber,{$address} address,l.workdatestart,l.plan_finish_date
+                FROM `{$p}fm2_installation_cases` c
+                LEFT JOIN `{$p}fm2_migration_classification_provenance` m ON m.output_kind='operational_case' AND m.output_id=c.id AND m.legacy_object_id=c.legacy_installation_object_id
+                JOIN `{$l}fm_maintable` l ON l.id=c.legacy_installation_object_id
+                LEFT JOIN `{$p}fm2_object_detail_edits` e ON e.object_id=l.id WHERE ";
         $where = "c.process_state IN('working','completed') AND c.actual_start_date<=? AND (m.category='native_candidate' OR m.category IS NULL) ORDER BY c.legacy_installation_object_id";
         $this->base = $objectIds === null ? $this->query($sql.$where, [$date]) : $this->batches($sql.'c.legacy_installation_object_id IN({ids}) AND '.$where, $objectIds, [$date]);
         usort($this->base, static fn(array $a,array $b):int => (int)$a['object_id'] <=> (int)$b['object_id']);
