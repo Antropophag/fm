@@ -1647,6 +1647,14 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 .fm2-role-description { display: block; color: var(--fm2-muted); margin-block-start: 4px; }
 .fm2-role-entry .fm2-employment { justify-self: start; }
 .fm2-role-body { padding: 16px 20px 24px 48px; }
+.fm2-role-members { padding: 20px; border-radius: var(--fm2-radius); overflow-wrap: anywhere; }
+.fm2-role-members :is(nav,form), .fm2-role-person { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0; }
+.fm2-role-members > form { align-items: end; margin-block-start: 24px; }
+.fm2-role-members label { display: grid; gap: 6px; flex: 1 1 260px; max-inline-size: 30rem; min-inline-size: 0; }
+.fm2-role-members input[type=search] { inline-size: 100%; min-inline-size: 0; }
+.fm2-role-members h2 { font-size: 16px; margin: 28px 0 12px; }
+.fm2-role-person { justify-content: space-between; padding-block: 14px; border-block-start: 1px solid var(--fm2-border); }
+.fm2-role-person > div { min-inline-size: 0; }
 .fm2-role-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 20px; }
 .fm2-role-groups:not(:empty) { margin-block-start: 20px; }
 .fm2-role-groups h2 { font-size: 15px; margin: 0 0 6px; }
