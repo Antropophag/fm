@@ -55,6 +55,15 @@ $roleId=(int)$raw;
 }try{$r=$this->owner()->changeRole((int)Yii::$app->user->id,$id,$roleId,$action);
 }catch(\Throwable$e){throw new \RuntimeException('Role change unavailable.',0,$e);
 }if($r['status']==='access_denied')throw new ForbiddenHttpException();
+if (Yii::$app->request->post('returnTo') === 'members') {
+    if ($r['status'] === 'changed') Yii::$app->request->getCsrfToken(true);
+    Yii::$app->session->setFlash('roleResult', match ($r['status']) {
+        'changed' => $action === 'attach' ? 'Роль назначена.' : 'Роль снята.',
+        'unchanged' => 'Изменений нет. Список уже обновлён.',
+        default => 'Не удалось изменить назначение. Проверьте статус роли и ограничения доступа.',
+    });
+    return $this->redirect('/pilot/admin/roles?members='.$roleId, 303);
+}
 if($r['status']==='invalid')throw new BadRequestHttpException();
 if($r['status']==='changed')Yii::$app->session->setFlash('notice','Роль изменена.');
 return$this->redirectUsers($r['status']==='changed');

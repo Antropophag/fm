@@ -21,7 +21,7 @@ try {
     const disclosure = roles.locator('.fm2-role-surface summary').first();
     await disclosure.focus();
     await disclosure.press('Enter');
-    check(await roles.locator('.fm2-role-surface details[open] a[href^="/pilot/admin/users?role="]').first().isVisible(), 'role opens from keyboard and links to filtered users');
+    check(await roles.locator('.fm2-role-surface details[open] a[href^="/pilot/admin/roles?members="]').first().isVisible(), 'role opens from keyboard and links to assignments');
     check(await roles.locator('.fm2-role-surface').evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth), 'long role names wrap without horizontal scrolling');
     await roles.close();
   }
