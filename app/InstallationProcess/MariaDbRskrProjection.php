@@ -38,7 +38,7 @@ final readonly class MariaDbRskrProjection
         $scope = RskrKey::scope($this->contract, $this->year);
         $sql = $this->sql(implode(',', array_keys($result)), $includeOperations);
         $operations = [];
-        $reader = $this->db->createCommand($sql, [':scope'=>$scope])->query();
+        $reader = $this->db->createCommand($sql, [':scope'=>$scope, ':contract'=>$this->contract, ':year'=>$this->year])->query();
         try {
             foreach ($reader as $row) {
                 $id = (int)$row['object_id'];
@@ -87,8 +87,9 @@ final readonly class MariaDbRskrProjection
     private function sql(string $ids, bool $includeOperations): string
     {
         $p = $this->prefix;
-        $reg = MariaDbEffectiveObjectDetails::sqlValue('regnumber', 'm.regnumber');
-        $otherReg = MariaDbEffectiveObjectDetails::sqlValue('regnumber', 'm2.regnumber', 'e2');
+        // Для одной карточки проверяем только её номер, но ищем конкурентов за пределами списка допуска.
+        $number = str_contains($ids, ',') ? 'NULL' : "(SELECT BINARY JSON_VALUE(evidence,'$.reg') FROM heads WHERE object_id=$ids)";
+        $candidates = MariaDbRskrBindingStore::candidatesSql($p, $this->legacyPrefix);
         // Дополняем только ту же работу. Непустой список важнее пустого; отсутствие книги не датирует старые сведения.
         $history = $includeOperations ? ",
                 JSON_VALUE(o.evidence,'$.workId') work_id,
@@ -110,7 +111,9 @@ final readonly class MariaDbRskrProjection
                 SELECT 1 FROM `{$p}fm2_rskr_binding_events` n
                 WHERE n.scope_hash=h.scope_hash AND n.object_id=h.object_id AND n.revision>h.revision
             )
-        ), ranked AS (
+        ), program AS (
+            SELECT :contract contract_number,:year program_year,$number registration_number
+        ), candidates AS ($candidates), ranked AS (
             SELECT h.object_id,o.work_kind,o.batch_id,o.plan_line,
                 COUNT(*) OVER (PARTITION BY h.object_id,o.work_kind,o.batch_id) matches_count,
                 ROW_NUMBER() OVER chronology pos $history
@@ -123,20 +126,12 @@ final readonly class MariaDbRskrProjection
             WINDOW chronology AS (PARTITION BY h.object_id,o.work_kind ORDER BY b.snapshot_at DESC,o.batch_id DESC)
         ), selected AS ($selected)
         SELECT h.object_id,h.object_hash,h.decision,h.evidence proof,
-            a.registration_number,a.unom,TRIM($reg) effective_reg,
+            a.registration_number,a.unom,a.candidate_count,a.has_pilot_only,
             h.decision IN ('auto','manual') AND EXISTS (SELECT 1 FROM heads owner WHERE owner.object_hash=h.object_hash
                 AND owner.object_id<>h.object_id AND owner.decision IN ('auto','manual')) occupied,
-            h.decision='auto' AND EXISTS (SELECT 1 FROM `{$p}fm2_address_import_objects` a2
-                JOIN `{$this->legacyPrefix}fm_maintable` m2 ON m2.id=a2.object_id
-                LEFT JOIN `{$p}fm2_object_detail_edits` e2 ON e2.object_id=m2.id
-                WHERE a2.registration_number=a.registration_number AND a2.object_id<>h.object_id
-                  AND BINARY a2.registration_number=BINARY a.registration_number AND BINARY a2.unom=BINARY a.unom
-                  AND BINARY TRIM($otherReg)=BINARY a.registration_number) another_candidate,
             r.work_kind,r.plan_line,r.pos $ranks,b.snapshot_at,b.received_at,b.source_hash,b.metadata,o.evidence
         FROM heads h
-        LEFT JOIN `{$p}fm2_address_import_objects` a ON a.object_id=h.object_id
-        LEFT JOIN `{$this->legacyPrefix}fm_maintable` m ON m.id=h.object_id
-        LEFT JOIN `{$p}fm2_object_detail_edits` e ON e.object_id=m.id
+        LEFT JOIN candidates a ON a.object_id=h.object_id
         LEFT JOIN selected r ON r.object_id=h.object_id AND r.matches_count=1 $picks
         LEFT JOIN `{$p}fm2_rskr_batches` b ON b.id=r.batch_id
         LEFT JOIN `{$p}fm2_rskr_observations` o ON o.batch_id=r.batch_id AND o.plan_line=r.plan_line AND o.work_kind=r.work_kind
@@ -151,9 +146,9 @@ final readonly class MariaDbRskrProjection
         $unom = $proof['unom'] ?? null;
         if (!in_array($row['decision'], ['auto','manual'], true) || !is_string($reg) || trim($reg) === ''
             || !is_string($unom) || !preg_match('/^[1-9][0-9]{0,63}$/D', $unom)
-            || $reg !== $row['registration_number'] || $reg !== $row['effective_reg'] || $unom !== $row['unom']
+            || $reg !== $row['registration_number'] || $unom !== $row['unom']
             || RskrKey::object($scope, $reg, $unom) !== $row['object_hash']) return 'stale';
-        if ($row['occupied'] || ($row['decision'] === 'auto' && $row['another_candidate'])) return 'ambiguous';
+        if ($row['occupied'] || ($row['candidate_count'] > 1 && ($row['decision'] === 'auto' || $row['has_pilot_only']))) return 'ambiguous';
         return null;
     }
 }

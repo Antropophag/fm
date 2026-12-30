@@ -47,7 +47,7 @@ final class RskrBindingApplication
             $key = $ids[$row['objectId']];
             $proof = ['reg'=>$row['reg'], 'unom'=>$row['unom'], 'document'=>$digest,
                 'reason'=>$action === 'match' ? null : trim($row['reason'])];
-            $results[] = $this->store->decide($scope, $row['objectId'], $key, $row['expectedRevision'],
+            $results[] = $this->store->decide($this->contract, $this->year, $row['objectId'], $key, $row['expectedRevision'],
                 $action, $proof, $approved && $keys[$key] === 1);
         }
         $ok = !array_diff(array_column($results,'status'), ['auto','manual','revoked','replayed']);
@@ -57,6 +57,6 @@ final class RskrBindingApplication
     /** Вызывать после серверной проверки доступа к объекту. */
     public function resolve(int $objectId): ?array
     {
-        return $this->store->resolve(RskrKey::scope($this->contract,$this->year), $objectId);
+        return $this->store->resolve($this->contract, $this->year, $objectId);
     }
 }
