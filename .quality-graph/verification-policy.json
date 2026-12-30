@@ -468,6 +468,7 @@
         "app/Jobs/YiiJobsRuntimeEnvironment.php",
         "app/Jobs/MariaDbJobQueue.php",
         "app/Jobs/OtizDisplayScheduler.php",
+        "app/Jobs/MariaDbJobsConnection.php",
         "app/Jobs/MariaDbJobsHealth.php",
         "app/YiiRuntime/Commands/JobsController.php"
       ],
@@ -705,6 +706,39 @@
       "consumers": []
     },
     {
+      "name": "inspection-history-versions",
+      "patterns": [
+        "app/InspectionEvidence/MariaDbInspectionAppend.php",
+        "app/InspectionEvidence/MariaDbInspectionEvidenceWriter.php",
+        "app/InspectionEvidence/MariaDbInspectionTransaction.php",
+        "app/InstallationProcess/InspectionHistoryAccountSchemaMigration.php",
+        "app/InstallationProcess/InspectionHistoryAppendSchemaMigration.php",
+        "app/InstallationProcess/InspectionHistoryControl.php",
+        "app/InstallationProcess/InspectionHistoryMaintenanceSchemaMigration.php",
+        "app/InstallationProcess/InspectionHistoryVersionSchemaMigration.php",
+        "app/InstallationProcess/InspectionPhotoContentIndexSchemaMigration.php",
+        "app/InstallationProcess/InspectionRuntimeGrantsSchemaMigration.php",
+        "app/InstallationProcess/MariaDbLocalRuntimeAccountSchemaMigration.php",
+        "app/YiiRuntime/Commands/InspectionHistoryController.php",
+        "deploy/production/inspection-history.sh",
+        "deploy/production/inspection-history.yaml"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/inspection_history_accounts_001_test.php",
+        "tests/InstallationProcess/inspection_history_append_001_test.php",
+        "tests/InstallationProcess/inspection_history_maintenance_001_test.php",
+        "tests/InstallationProcess/inspection_history_version_schema_001_test.php",
+        "tests/Yii2/yii2_inspection_atomic_write_001_test.php",
+        "tests/Yii2/yii2_inspection_history_compatibility_001_test.php",
+        "tests/Deployment/production_otiz_display_001_test.py"
+      ],
+      "consumers": [
+        "legacy-checklist-sync",
+        "otiz-settlement-v2-application",
+        "current-schema-recovery"
+      ]
+    },
+    {
       "name": "legacy-checklist-sync",
       "patterns": [
         "app/InspectionEvidence/MariaDbLegacyChecklistSync.php",
@@ -713,6 +747,7 @@
         "app/Jobs/LegacyChecklistSyncJobHandler.php"
       ],
       "verifiers": [
+        "tests/InspectionEvidence/legacy_checklist_atomic_001_test.php",
         "tests/InspectionEvidence/legacy_checklist_sync_001_test.php"
       ],
       "consumers": [
@@ -896,6 +931,8 @@
         "app/Otiz/MariaDbOtizHistoryFingerprint.php",
         "app/Otiz/OtizDisplayMetrics.php",
         "app/Otiz/OtizDisplayProjection.php",
+        "app/Otiz/OtizHistoryEpoch.php",
+        "app/Otiz/OtizHistoryLease.php",
         "app/YiiRuntime/Commands/OtizDisplayController.php",
         "app/Otiz/OtizAdmissionTemplate.php",
         "app/Otiz/MariaDbOtizDisplayEvidence.php",
@@ -917,6 +954,8 @@
       ],
       "verifiers": [
         "tests/Otiz/native_admission_001_test.php",
+        "tests/Otiz/history_versions_001_test.php",
+        "tests/Otiz/history_finance_001_test.php",
         "tests/Otiz/settlement_v2_rights_flow_001_test.php",
         "tests/Otiz/monthly_totals_20261029_test.php",
         "tests/Otiz/report_filters_20261029_test.php",
