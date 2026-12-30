@@ -11,6 +11,30 @@ const check=(x,m)=>{if(!x)throw Error(m)};
   // Every required surface loads the real shared asset and submits its selected value.
   const areas=[['/pilot/address-register','Лес','REG-510101'],['/pilot/completion-register?mode=all','Лес','REG-510101'],['/pilot/installers?status=employed','Иван','Иванов Иван'],['/pilot/otiz','Лес','REG-510101'],['/pilot/otiz/objects?year=all','Лес','REG-510101'],['/pilot/otiz/calculations/'+c.calculationId+'?group=objects','Лес','REG-510101'],['/pilot/otiz/calculations/'+c.calculationId+'?group=employees&excludeDismissed=1','Иван','Иванов Иван']];
   for(const [path,q,value]of areas){await page.goto(c.origin+path);const field=page.locator('input[data-search-suggestions]');await field.fill(q);await page.getByRole('option').first().waitFor();check(!await field.getAttribute('aria-activedescendant'),'no automatic active option '+path);await page.getByRole('option').first().click();check(await field.inputValue()===value,'choice '+path);await field.press('Enter');await page.waitForURL(u=>u.searchParams.get('q')===value);for(const[k,v]of new URL(c.origin+path).searchParams)check(new URL(page.url()).searchParams.get(k)===v,'retained filter '+path+' '+k);check((await page.locator('body').innerText()).includes(value),'submitted choice is visible '+path);}
+  for(const method of ['pointer','keyboard']){
+   await page.goto(c.origin+'/pilot/objects?status=needs_assignment_order');
+   const field=page.locator('input[data-search-suggestions]');
+   await field.fill('Марьина');
+   const options=page.getByRole('option');
+   const target=options.filter({hasText:'строение 3 · подъезд 2'});
+   await target.waitFor();
+   if(method==='pointer') await target.click();
+   else {
+    const index=(await options.allTextContents()).indexOf(await target.textContent());
+    for(let i=0;i<=index;i++)await field.press('ArrowDown');
+    await field.press('Enter');
+   }
+   const value=await field.inputValue();
+   check(value!==''&&value.length<=120,'bounded choice '+method);
+   const submitted=page.waitForResponse(r=>new URL(r.url()).searchParams.get('q')===value&&!r.request().headers()['x-fmonitor-search']);
+   if(method==='pointer') await page.getByRole('button',{name:'Найти',exact:true}).click();
+   else await field.press('Enter');
+   check((await submitted).status()===200,'submitted long address '+method);
+   await page.waitForURL(u=>u.searchParams.get('q')===value);
+   const params=new URL(page.url()).searchParams;
+   check(params.get('status')==='needs_assignment_order'&&params.get('q')===value,'retained queue filter '+method);
+   check(await page.locator('a[href="/pilot/objects/510102"]').count()>0,'selected long address found '+method);
+  }
   await page.goto(c.origin+'/pilot/objects?page=2');
   const input=page.locator('input[data-search-suggestions]');
   await input.fill('Лес');await page.getByRole('option').first().waitFor();

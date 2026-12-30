@@ -9,6 +9,21 @@ try {
     $db->query("INSERT IGNORE INTO {$p}fm2_pilot_role_permissions(role_id,permission) VALUES(9201,'otiz.manage'),(9201,'construction_control.read')");
     for($i=1;$i<=60;$i++){$f->object(510000+$i,6500+$i,'working',address:'Берёзовая ул. 12');$f->order(8500+$i,6500+$i,1,7301);}
     $f->object(510101,6601,'working',address:'Лесная ул. 9');$f->order(8601,6601,1,7301);
+    $house='г. Москва, Северо-Восточный административный округ, муниципальный округ Марьина Роща, 4-я улица Марьиной Рощи, дом 15';
+    $longAddress=$house.', корпус 2, строение 3';
+    $addresses=[
+        510102=>$longAddress,
+        510103=>$house.'/12',
+        510104=>$house.'/123',
+        510105=>$longAddress,
+    ];
+    assertSameValue([139,120,121,139],array_map('mb_strlen',array_values($addresses)),'queue search boundary fixture');
+    foreach($addresses as $id=>$address){
+        $entrance=$id-510100;
+        $f->object($id,6600+$entrance,address:$address);
+        $db->query("UPDATE fm_maintable SET entrance=$entrance WHERE id=$id");
+    }
+    $db->query('UPDATE fm_maintable SET regnumber=NULL WHERE id BETWEEN 510102 AND 510104');
     $db->query("UPDATE {$p}fm2_workforce_catalog SET fio='Иванов Иван' WHERE installer_tab_id=7001");
     $db->query("UPDATE {$p}fm2_workforce_catalog SET fio='Петров Пётр' WHERE installer_tab_id=7002");
     $db->query("UPDATE {$p}fm2_assignment_orders SET registration_number=CONCAT('ORDER-',id) WHERE status='registered'");
@@ -23,6 +38,21 @@ try {
     $headers=['X-FMonitor-Search: 1'];
     $routes=['/pilot/objects?','/pilot/address-register?','/pilot/completion-register?mode=all&','/pilot/otiz?','/pilot/otiz/objects?','/pilot/construction-control?ownership=all&'];
     $before=$f->facts();
+    $filtered='/pilot/objects?status=needs_assignment_order&q=';
+    $matches=$h->request('GET',$filtered.rawurlencode('Марьина'),[],$cookies,$headers);
+    assertSameValue(200,$matches['status'],'long address suggestions');
+    $choices=json_decode($matches['body'],true,flags:JSON_THROW_ON_ERROR)['suggestions'];
+    foreach($addresses as $id=>$address){
+        $entrance=$id-510100;
+        $items=array_values(array_filter($choices,static fn($item)=>str_contains($item['label'],$address)&&str_contains($item['label'],'подъезд '.$entrance)));
+        assertSameValue(1,count($items),'full address and entrance '.$id);
+        $value=$items[0]['value'];
+        if($id===510105)assertSameValue('REG-510105',$value,'registration takes priority');
+        if($id===510103)assertSameValue($address,$value,'120 characters still fit');
+        $list=$h->request('GET',$filtered.rawurlencode($value),[],$cookies);
+        assertSameValue(200,$list['status'],'submitted suggestion '.$id);
+        assertSameValue(true,$value!==''&&mb_strlen($value)<=120&&str_contains($list['body'],'href="/pilot/objects/'.$id.'"'),'selected object found '.$id);
+    }
     foreach($routes as$route){
         $key=str_contains($route,'construction-control')?'query':'q';
         $url=$route.$key.'='.rawurlencode('Лес');
