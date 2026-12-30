@@ -30,7 +30,7 @@ try {
     $db->set_charset('utf8mb4');
     $prefix = $config->value('FMONITOR_PROCESS_TABLE_PREFIX');
     if ($binding) {
-        $store = new MariaDbRskrBindingStore($db, $prefix, $actor);
+        $store = new MariaDbRskrBindingStore($db, $prefix, $actor, $config->value('FMONITOR_LEGACY_TABLE_PREFIX'));
         $app = new RskrBindingApplication($store, $contract, $year, (string)getenv('FMONITOR_RSKR_ROSTER_SHA256'));
         $result = $app->record($bytes);
     } else {

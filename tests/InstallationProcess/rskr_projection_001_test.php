@@ -21,6 +21,7 @@ try {
     $db->query('CREATE TABLE view_fm_maintable(id INT PRIMARY KEY, regnumber VARCHAR(30))');
     $db->query('CREATE TABLE view_fm2_object_detail_edits(object_id INT PRIMARY KEY, values_json LONGTEXT)');
     $db->query('CREATE TABLE view_fm2_address_import_objects(object_id INT PRIMARY KEY,registration_number VARCHAR(30),unom VARCHAR(20), KEY(registration_number))');
+    $db->query('CREATE TABLE view_fm2_pilot_object_details(object_id INT PRIMARY KEY,schema_version VARCHAR(80),content_sha256 CHAR(64),payload_json LONGTEXT)');
     $db->query("INSERT INTO view_fm_maintable VALUES(1,' 00A '),(2,'00A')");
     $db->query("INSERT INTO view_fm2_address_import_objects VALUES(1,'00A','10'),(2,'00A','11')");
 
@@ -99,11 +100,46 @@ try {
     $db->query('CREATE TABLE fm_maintable LIKE view_fm_maintable');
     $db->query("INSERT INTO fm_maintable VALUES(1,'00A'),(2,'other')");
     $split = new MariaDbRskrProjection($yii, $f->prefix, 'TEST', '2035', '');
-    $db->query("UPDATE view_fm2_address_import_objects SET unom='10' WHERE object_id=2");
+    $snapshot = ['schemaVersion'=>'technical-object-detail-v1','objectId'=>1,'contract'=>['number'=>'TEST'],
+        'fields'=>['year'=>['raw'=>2035],'regnumber'=>['raw'=>'00A'],'unom'=>['raw'=>'10']],
+        'addressIdentity'=>['unom'=>'10']];
+    $save = static function(int $id, array $data) use ($db): void {
+        $json = json_encode($data, JSON_THROW_ON_ERROR);
+        $db->prepare("REPLACE INTO view_fm2_pilot_object_details VALUES(?,'technical-object-detail-v1',?,?)")
+            ->execute([$id,hash('sha256',$json),$json]);
+    };
+    $save(1, $snapshot);
+    assertSameValue([1=>$expected], $view->read([1], true), 'matching import and pilot form one candidate');
+    $db->query("UPDATE view_fm2_address_import_objects SET unom='11' WHERE object_id=1");
+    assertSameValue([1=>$empty('stale')], $view->read([1], true), 'contradictory import blocks pilot');
+    $db->query('DELETE FROM view_fm2_address_import_objects');
+    assertSameValue([1=>$expected], $view->read([1], true), 'exact pilot without import');
+    foreach ([['objectId'=>2], ['contract'=>['number'=>'test']], ['fields'=>['year'=>['raw'=>2036]]],
+        ['fields'=>['regnumber'=>['raw'=>'00a']]], ['fields'=>['unom'=>['raw'=>'11']]], ['addressIdentity'=>null]] as $patch) {
+        $save(1, array_replace_recursive($snapshot, $patch));
+        assertSameValue([1=>$empty('stale')], $view->read([1], true, false), 'reject changed snapshot '.json_encode($patch));
+    }
+    $save(1, $snapshot);
+    $db->query("UPDATE view_fm2_pilot_object_details SET content_sha256=REPEAT('0',64)");
+    assertSameValue([1=>$empty(null)], $view->read([1], false), 'bad snapshot digest hides facts and diagnostics');
+    $save(1, $snapshot);
+    $db->query("INSERT INTO view_fm2_object_detail_edits VALUES(1,JSON_OBJECT('contractNumber','OTHER'))");
+    assertSameValue([1=>$empty('stale')], $view->read([1], true), 'changed contract invalidates snapshot');
+    $db->query('DELETE FROM view_fm2_object_detail_edits');
+    $save(2, ['objectId'=>2]+$snapshot);
+    assertSameValue([1=>$empty('ambiguous')], $view->read([1], true), 'hidden pilot duplicate');
+    assertSameValue([1=>$expected], $split->read([1], true), 'pilot uses separate legacy prefix');
+    $db->query("INSERT INTO view_fm2_address_import_objects VALUES(1,'00A','10'),(2,'00A','10')");
+    $db->query('DELETE FROM view_fm2_pilot_object_details');
     assertSameValue([1=>$expected], $split->read([1], true), 'separate legacy prefix for object and candidates');
     assertSameValue([1=>$empty('ambiguous')], $view->read([1], true), 'hidden candidate blocks auto');
     $bind(1, 2, 'manual');
     assertSameValue([1=>$expected], $view->read([1], false), 'manual allows another candidate');
+    $save(2, ['objectId'=>2]+$snapshot);
+    $db->query('DELETE FROM view_fm2_address_import_objects WHERE object_id=2');
+    assertSameValue([1=>$empty('ambiguous')], $view->read([1], true), 'mixed duplicate blocks manual');
+    $db->query("INSERT INTO view_fm2_address_import_objects VALUES(2,'00A','10')");
+    $db->query('DELETE FROM view_fm2_pilot_object_details');
     $bind(2, 2, 'manual');
     assertSameValue([1=>$empty('ambiguous')], $view->read([1], true), 'hidden current owner blocks even manual');
     $bind(2, 3, 'revoked');
