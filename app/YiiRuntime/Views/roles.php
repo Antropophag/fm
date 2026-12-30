@@ -2,13 +2,38 @@
 use yii\helpers\Html;
 use FMonitor2\YiiRuntime\MainNavigation;
 FMonitor2\YiiRuntime\Assets\ShellAssetBundle::register($this);
-$roles=$directory['roles'];$assigned=array_sum(array_column($roles,'userCount'));
-$latest='';foreach($roles as$role)$latest=max($latest,$role['updatedAt']);
-$latestLabel=$latest===''?'Нет данных':(new DateTimeImmutable($latest))->setTimezone(new DateTimeZone('Europe/Moscow'))->format('d.m.Y H:i');
-$labels=['access.administer'=>'Администрирование','objects.read'=>'Объекты','installers.read'=>'Монтажники','construction_control.read'=>'Стройконтроль','checklist.edit'=>'Чек-лист','otiz.manage'=>'ОТиЗ','management.read'=>'Контроль','assignment_order.prepare'=>'Распоряжение','assignment_order.confirm_registration'=>'Номер 1С ДО','installation.open'=>'Открытие работ','construction_control_engineer'=>'Инженер'];
+$roles = $directory['roles'];
 $parts=preg_split('/\s+/u',trim($identity->displayName),-1,PREG_SPLIT_NO_EMPTY)?:[];$initials='';foreach(array_slice($parts,0,2)as$part)$initials.=mb_strtoupper(mb_substr($part,0,1));
 $this->beginPage();
 ?><!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Роли · FMonitor 2.0</title><link rel="icon" type="image/svg+xml" href="/pilot/assets/favicon.svg"><script src="/pilot/assets/<?=Html::encode(\FMonitor2\YiiRuntime\Assets\AssetVersion::file('sidebar-bootstrap.js'))?>"></script><script src="/pilot/assets/<?=Html::encode(\FMonitor2\YiiRuntime\Assets\AssetVersion::file('field-offline-store.js'))?>" defer></script><script src="/pilot/assets/<?=Html::encode(\FMonitor2\YiiRuntime\Assets\AssetVersion::file('field-offline-lifecycle.js'))?>" defer></script><?php $this->head()?></head><body class="shlz-scope" data-authenticated-user-id="<?=(int)$identity->getId()?>"><?php $this->beginBody()?>
 <a class="fm2-skip shlz-link" href="#main-content">Перейти к содержанию</a><div class="fm2-shell"><aside class="fm2-sidebar"><div class="fm2-nav-body"><a class="fm2-logo" href="/pilot/objects" aria-label="FMonitor 2.0 — объекты монтажа"><svg class="fm2-logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect class="fm2-logo-rail" x="5" y="4" width="4" height="24"/><rect class="fm2-logo-rail" x="23" y="4" width="4" height="24"/><rect class="fm2-logo-progress" x="11" y="10" width="10" height="12"/></svg><span class="fm2-logo-name">FMonitor 2.0</span></a><?=MainNavigation::render($identity,"admin-roles")?></div><div class="fm2-sidebar-user"><span class="shlz-avatar shlz-avatar--32 fm2-sidebar-avatar" aria-hidden="true"><?=Html::encode($initials)?></span><span class="fm2-sidebar-user-copy"><strong><?=Html::encode($identity->displayName)?></strong><small><?=Html::encode($identity->email)?></small></span><form method="post" action="/pilot/logout" class="fm2-logout-form"><input type="hidden" name="<?=Html::encode(Yii::$app->request->csrfParam)?>" value="<?=Html::encode(Yii::$app->request->csrfToken)?>"><button class="fm2-logout" type="submit"><?=MainNavigation::icon('logout','fm2-user-logout-icon')?><span class="fm2-logout-text">Выйти</span></button></form></div><?=MainNavigation::collapseControl()?></aside>
-<div class="fm2-workspace"><main class="fm2-main" id="main-content" tabindex="-1"><div class="fm2-page-header"><div><h1>Роли</h1><p>Роли FMonitor и назначенные им полномочия</p></div><span class="fm2-result-count"><?=count($roles)?> ролей</span></div><section class="fm2-directory-summary fm2-role-summary"><div><strong><?=count($roles)?></strong><span>Всего ролей</span></div><div><strong><?=count(array_filter($roles,static fn($role)=>$role['active']))?></strong><span>Активные</span></div><div><strong><?=$assigned?></strong><span>Назначений</span></div><p><b>Снимок production:</b> <?=Html::encode($latestLabel)?><br><span>Права объединяются для всех назначенных ролей</span></p></section><section class="fm2-role-model-note"><strong>Как вычисляется доступ</strong><p>Пользователь получает объединение полномочий всех назначенных активных ролей. Название роли не участвует в проверке доступа.</p></section><section class="shlz-table-wrap fm2-list-surface fm2-role-surface"><table class="shlz-table fm2-role-table"><colgroup><col class="fm2-role-column"><col class="fm2-permissions-column"><col class="fm2-role-status-column"><col class="fm2-role-count-column"></colgroup><thead class="shlz-table__head"><tr class="shlz-table__row"><th class="shlz-table__cell" scope="col">Роль</th><th class="shlz-table__cell" scope="col">Полномочия</th><th class="shlz-table__cell" scope="col">Статус</th><th class="shlz-table__cell shlz-table__cell--numeric" scope="col">Пользователей</th></tr></thead><tbody><?php foreach($roles as$role):?><tr class="shlz-table__row"><td class="shlz-table__cell"><strong class="fm2-role-name"><?=Html::encode($role['name'])?></strong><small>ID <?=intval($role['id'])?></small></td><td class="shlz-table__cell"><div class="fm2-permission-list"><?php if($role['permissions']===[]):?><span class="shlz-table__empty">Интерактивных прав нет</span><?php else:foreach($role['permissions']as$permission):?><span class="shlz-tag fm2-permission-chip"><?=Html::encode($labels[$permission]??$permission)?></span><?php endforeach;endif?></div></td><td class="shlz-table__cell"><span class="fm2-employment fm2-employment--<?=$role['active']?'active':'dismissed'?>"><?=$role['active']?'Активна':'Архивная'?></span></td><td class="shlz-table__cell shlz-table__cell--numeric"><strong><?=intval($role['userCount'])?></strong></td></tr><?php endforeach?></tbody></table></section></main></div></div>
+<div class="fm2-workspace"><main class="fm2-main" id="main-content" tabindex="-1">
+  <div class="fm2-page-header"><div><h1>Роли</h1><p>Права всех активных ролей пользователя складываются.</p></div></div>
+  <section class="fm2-list-surface fm2-role-surface" aria-label="Список ролей">
+    <?php if (!$roles): ?><p class="fm2-role-body">Ролей пока нет.</p><?php endif ?>
+    <?php foreach ($roles as $role): ?>
+      <details class="fm2-role-entry">
+        <summary>
+          <span><strong class="fm2-role-name"><?= Html::encode($role['name']) ?></strong>
+            <?php if ($role['description'] !== ''): ?><span class="fm2-role-description"><?= Html::encode($role['description']) ?></span><?php endif ?>
+          </span>
+          <span class="fm2-employment fm2-employment--<?= $role['active'] ? 'active' : 'dismissed' ?>"><?= $role['active'] ? 'Активна' : 'Архивная' ?></span>
+          <span>Полномочий: <b><?= count($role['permissions']) ?></b></span>
+          <span>Пользователей: <b><?= (int)$role['userCount'] ?></b></span>
+        </summary>
+        <div class="fm2-role-body">
+          <a class="shlz-link" href="/pilot/admin/users?role=<?= (int)$role['id'] ?>">Пользователи с этой ролью</a>
+          <?php if (!$role['permissions']): ?><p>Полномочия не назначены.</p><?php endif ?>
+          <div class="fm2-role-groups">
+            <?php foreach (\FMonitor2\YiiRuntime\RolePermissionLabels::groups($role['permissions']) as $title => $labels): ?>
+              <section><h2><?= Html::encode($title) ?></h2><ul>
+                <?php foreach ($labels as $label): ?><li><?= Html::encode($label) ?></li><?php endforeach ?>
+              </ul></section>
+            <?php endforeach ?>
+          </div>
+        </div>
+      </details>
+    <?php endforeach ?>
+  </section>
+</main></div></div>
 <?php $this->endBody()?></body></html><?php $this->endPage()?>

@@ -18,7 +18,11 @@ try {
     await roles.goto(input.url+'/pilot/admin/roles');
     await roles.locator('.fm2-role-name').first().evaluate(el => el.textContent = 'ДлинноеНазвание'.repeat(8));
     await roles.setViewportSize({width:320,height:640});
-    check(await roles.locator('.fm2-role-surface').evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX === 'auto' && document.documentElement.scrollWidth <= innerWidth), 'long roles scroll only inside the table');
+    const disclosure = roles.locator('.fm2-role-surface summary').first();
+    await disclosure.focus();
+    await disclosure.press('Enter');
+    check(await roles.locator('.fm2-role-surface details[open] a[href^="/pilot/admin/users?role="]').first().isVisible(), 'role opens from keyboard and links to filtered users');
+    check(await roles.locator('.fm2-role-surface').evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth), 'long role names wrap without horizontal scrolling');
     await roles.close();
   }
   const geometry=await page.evaluate(()=>{
