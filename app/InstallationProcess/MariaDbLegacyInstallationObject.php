@@ -18,13 +18,31 @@ final class MariaDbLegacyInstallationObject
     /** @return array{address: string, entrance: string, objectRegistrationNumber: string, plannedStartDate: ?string, plannedFinishDate: ?string, ptoActDate: ?string} */
     public function getInstallationObjectSnapshot(int $installationObjectId): array
     {
+        return $this->snapshot($installationObjectId, false);
+    }
+
+    public function getCurrentOrderSnapshot(int $installationObjectId): array
+    {
+        return $this->snapshot($installationObjectId, true);
+    }
+
+    private function snapshot(int $installationObjectId, bool $currentOrder): array
+    {
         $nativePrefix=$this->processTablePrefix??$this->tablePrefix;
+        $details = 'm.ordadr_address,m.entrance,m.regnumber';
+        $join = '';
+        if ($currentOrder) {
+            $details = MariaDbEffectiveObjectDetails::sqlValue('address', 'm.ordadr_address').' AS ordadr_address,'
+                . MariaDbEffectiveObjectDetails::sqlValue('entrance', 'm.entrance').' AS entrance,'
+                . MariaDbEffectiveObjectDetails::sqlValue('regnumber', 'm.regnumber').' AS regnumber';
+            $join = " LEFT JOIN `{$nativePrefix}fm2_object_detail_edits` e ON e.object_id=m.id";
+        }
         $actualStart=MariaDbSchemaInspector::tableExists($this->connection,$nativePrefix.'fm2_installation_cases')
             ?",(SELECT c.actual_start_date FROM `{$nativePrefix}fm2_installation_cases` c WHERE c.legacy_installation_object_id=m.id ORDER BY c.id DESC LIMIT 1) actual_start_date"
             :",NULL actual_start_date";
         $statement = $this->connection->prepare(
-            'SELECT m.id,m.ordadr_address,m.entrance,m.regnumber,m.workdatestart,m.workdateendadjusted,m.plan_finish_date,m.ptoactdate '.$actualStart
-            . " FROM `{$this->tablePrefix}fm_maintable` m WHERE m.id=? LIMIT 1",
+            'SELECT m.id,'.$details.',m.workdatestart,m.workdateendadjusted,m.plan_finish_date,m.ptoactdate '.$actualStart
+            . " FROM `{$this->tablePrefix}fm_maintable` m{$join} WHERE m.id=? LIMIT 1",
         );
         $statement->bind_param('i', $installationObjectId);
         $statement->execute();

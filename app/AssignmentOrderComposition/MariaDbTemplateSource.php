@@ -33,7 +33,7 @@ final readonly class MariaDbTemplateSource
     }
     public function input(array $source,string $date):array
     {
-        $object=(new I\MariaDbLegacyInstallationObject($this->sql->db,$this->sql->prefix))->getInstallationObjectSnapshot($source['objectId']);
+        $object=(new I\MariaDbLegacyInstallationObject($this->sql->db,$this->sql->prefix))->getCurrentOrderSnapshot($source['objectId']);
         unset($object['normativePeriodDays']);
         foreach(['address','entrance','objectRegistrationNumber'] as $key)if(!is_string($object[$key]??null)||!SelectionScalar::text($object[$key],500))throw new \RuntimeException();
         foreach(['plannedStartDate','plannedFinishDate'] as $key)if($object[$key]!==null&&(!is_string($object[$key])||!SelectionScalar::date($object[$key])))throw new \RuntimeException();

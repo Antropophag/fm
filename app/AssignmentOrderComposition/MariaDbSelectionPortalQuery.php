@@ -34,7 +34,7 @@ final readonly class MariaDbSelectionPortalQuery implements AssignmentOrderSelec
                         'engineer'=>['userId'=>(int)$h['control_engineer_user_id'],'fullName'=>$h['control_engineer_fio_snapshot'],'position'=>$h['control_engineer_position_snapshot']],
                         'hasAcceptedOriginal'=>$latest->hasAcceptedOriginal];
                 }
-                $object=(new I\MariaDbLegacyInstallationObject($s->db,$s->prefix))->getInstallationObjectSnapshot($objectId);
+                $object=(new I\MariaDbLegacyInstallationObject($s->db,$s->prefix))->getCurrentOrderSnapshot($objectId);
                 $installers=$summary['installers']??[];
                 $engineers=[];$directory=new I\MariaDbProcessUserDirectory($s->db,$s->prefix,$s->prefix);
                 $ids=$s->rows('SELECT DISTINCT u.user_id FROM '.$s->table('fm2_pilot_users').' u JOIN '.$s->table('fm2_pilot_user_roles').' ur ON ur.user_id=u.user_id JOIN '.$s->table('fm2_pilot_roles')." r ON r.role_id=ur.role_id WHERE u.status=1 AND BINARY u.activation_state='active' AND r.status=1 AND BINARY r.code='construction_control_engineer' ORDER BY u.user_id");
