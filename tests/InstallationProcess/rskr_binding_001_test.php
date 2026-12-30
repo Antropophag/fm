@@ -16,6 +16,7 @@ try {
     $db->query('CREATE TEMPORARY TABLE bind_fm_maintable(id INT PRIMARY KEY, regnumber VARCHAR(30))');
     $db->query('CREATE TEMPORARY TABLE bind_fm2_object_detail_edits(object_id INT PRIMARY KEY, values_json LONGTEXT)');
     $db->query('CREATE TEMPORARY TABLE bind_fm2_address_import_objects(object_id INT,registration_number VARCHAR(30),unom VARCHAR(20))');
+    $db->query('CREATE TEMPORARY TABLE bind_fm2_pilot_object_details(object_id INT PRIMARY KEY,schema_version VARCHAR(80),content_sha256 CHAR(64),payload_json LONGTEXT)');
     $db->query("INSERT INTO bind_fm_maintable VALUES(1,'007'),(2,'007'),(3,'007')");
     $db->query("INSERT INTO bind_fm2_address_import_objects VALUES(1,'007','10'),(2,'007','20')");
     $history = new RskrHistoryApplication(new MariaDbRskrHistoryStore($db, 'bind_', 5, 'DEMO', '2035'));
@@ -35,6 +36,12 @@ try {
         return json_encode(['contract'=>'DEMO','year'=>'2035','action'=>$action,'rows'=>[$row]], JSON_THROW_ON_ERROR);
     };
     $store = new MariaDbRskrBindingStore($db,'bind_',5);
+    $save = static function(int $id, array $snapshot) use ($db): void {
+        $json = json_encode($snapshot, JSON_THROW_ON_ERROR);
+        $db->prepare("REPLACE INTO bind_fm2_pilot_object_details VALUES(?,'technical-object-detail-v1',?,?)")
+            ->execute([$id,hash('sha256',$json),$json]);
+    };
+    $save(1, ['schemaVersion'=>'technical-object-detail-v1','objectId'=>1,'fields'=>['floors'=>['raw'=>'9']]]);
     $first = $command(1,'10');
     $app = new RskrBindingApplication($store,'DEMO','2035',hash('sha256',$first));
     $apply = static fn(string $input) => $app->record($input)['results'][0]['status'];
@@ -70,6 +77,53 @@ try {
     assertSameValue('forbidden',$blocked->record($first)['results'][0]['status'],'inactive actor');
     assertSameValue('forbidden',(new RskrBindingApplication($store,'DEMO','2036'))->record($first)['status'],'foreign program');
     assertSameValue(6,(int)$db->query('SELECT COUNT(*) FROM bind_fm2_rskr_binding_events')->fetch_column(),'append only');
+
+    assertSameValue('revoked',$apply($command(1,'10',1,'revoke','transfer')),'release pilot key');
+    $db->query("UPDATE bind_fm2_rskr_observations SET evidence=JSON_SET(evidence,'$.facts.operations.progress',50) WHERE batch_id={$batch['batchId']} AND work_kind='replacement'");
+    $db->query('CREATE TEMPORARY TABLE fm_maintable LIKE bind_fm_maintable');
+    $db->query("INSERT INTO fm_maintable VALUES(4,' 007 '),(5,'007')");
+    $split = new MariaDbRskrBindingStore($db,'bind_',5,'');
+    $input = $command(4,'10');
+    $pilot = new RskrBindingApplication($split,'DEMO','2035',hash('sha256',$command(4,'10',1)));
+    $snapshot = ['schemaVersion'=>'technical-object-detail-v1','objectId'=>4,'contract'=>['number'=>'DEMO'],
+        'fields'=>['year'=>['raw'=>2035],'regnumber'=>['raw'=>'007'],'unom'=>['raw'=>'10']],
+        'addressIdentity'=>['unom'=>'10']];
+    foreach ([['schemaVersion'=>'other'], ['objectId'=>'4'], ['objectId'=>5], ['contract'=>['number'=>'demo']],
+        ['fields'=>['year'=>['raw'=>'2035']]], ['fields'=>['year'=>['raw'=>2036]]],
+        ['fields'=>['regnumber'=>['raw'=>7]]], ['fields'=>['regnumber'=>['raw'=>'7']]],
+        ['fields'=>['unom'=>['raw'=>10]]], ['fields'=>['unom'=>['raw'=>'11']]],
+        ['addressIdentity'=>null], ['addressIdentity'=>['unom'=>10]], ['addressIdentity'=>['unom'=>'11']]] as $patch) {
+        $save(4, array_replace_recursive($snapshot, $patch));
+        assertSameValue('key_mismatch',$pilot->record($input)['results'][0]['status'],'invalid pilot proof '.json_encode($patch));
+    }
+    $save(4, $snapshot);
+    $db->query("UPDATE bind_fm2_pilot_object_details SET content_sha256=REPEAT('0',64) WHERE object_id=4");
+    assertSameValue('key_mismatch',$pilot->record($input)['results'][0]['status'],'bad pilot digest');
+    $save(4, $snapshot);
+    $db->query("INSERT INTO bind_fm2_object_detail_edits VALUES(4,JSON_OBJECT('contractNumber','OTHER'))");
+    assertSameValue('key_mismatch',$pilot->record($command(4,'10',0,'confirm','checked'))['results'][0]['status'],'manual cannot override edited contract');
+    $db->query("UPDATE bind_fm2_object_detail_edits SET values_json=JSON_OBJECT('contractNumber','DEMO') WHERE object_id=4");
+    $db->query("INSERT INTO bind_fm2_address_import_objects VALUES(4,'007','11')");
+    assertSameValue('key_mismatch',$pilot->record($input)['results'][0]['status'],'contradictory import cannot be bypassed');
+    $db->query('DELETE FROM bind_fm2_address_import_objects WHERE object_id=4');
+    $db->query("UPDATE fm_maintable SET regnumber='7' WHERE id=4");
+    assertSameValue('key_mismatch',$pilot->record($input)['results'][0]['status'],'wrong current number');
+    $db->query("UPDATE bind_fm2_object_detail_edits SET values_json=JSON_OBJECT('regnumber','007') WHERE object_id=4");
+    $unapproved = $pilot->record($input)['results'][0];
+    assertSameValue('scope_unverified',$unapproved['reason'],'full pilot proof does not replace roster SHA');
+    assertSameValue(null,$pilot->resolve(4),'unapproved pilot binding hidden');
+    assertSameValue('auto',$pilot->record($command(4,'10',1))['results'][0]['status'],'approved pilot snapshot with separate legacy prefix');
+    assertSameValue('10',$pilot->resolve(4)['unom'],'snapshot resolves');
+    $save(5, ['objectId'=>5]+$snapshot);
+    assertSameValue(null,$pilot->resolve(4),'hidden duplicate pilot candidate');
+    $confirm = $command(4,'10',2,'confirm','checked');
+    assertSameValue('ambiguous',$pilot->record($confirm)['results'][0]['status'],'manual cannot override pilot duplicate');
+    $db->query("INSERT INTO bind_fm2_address_import_objects VALUES(4,'007','10')");
+    assertSameValue('ambiguous',$pilot->record($confirm)['results'][0]['status'],'mixed duplicate still ambiguous');
+    $db->query('DELETE FROM bind_fm2_pilot_object_details WHERE object_id=5');
+    assertSameValue('10',$pilot->resolve(4)['unom'],'matching sources count only once');
+    $save(4, ['contract'=>['number'=>'OTHER']]+$snapshot);
+    assertSameValue(null,$pilot->resolve(4),'import cannot bypass contradictory snapshot');
 } finally {
     $f->close();
 }
