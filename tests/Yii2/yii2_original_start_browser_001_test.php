@@ -4,7 +4,7 @@ require dirname(__DIR__).'/bootstrap.php';require __DIR__.'/PreopeningFixture.ph
 // ACTUAL-START-FROM-ORDER-001 A7/A9: native HTTP upload, lost response, real controls, independent DB assertions.
 $f=null;$process=null;
 try{
-    $f=new PreopeningFixture(dirname(__DIR__,2));$f->start();$cookies=[];
+    $f=new PreopeningFixture(dirname(__DIR__,2), seedNorm: true);$f->start();$cookies=[];
     assertSameValue(303,$f->login($cookies)['status'],'real login prerequisite');
     assertSameValue(303,$f->selection($cookies)['status'],'real composition prerequisite');
     $config=$f->artifacts.'/start-browser.json';
