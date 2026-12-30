@@ -1592,7 +1592,7 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 .fm2-role-add select:focus-visible { outline: 2px solid var(--fm2-focus-ring); outline-offset: 1px; }
 .fm2-main .fm2-invite-panel { margin-block-end: 16px; }
 .fm2-role-model-note.fm2-invite-panel > p { max-inline-size: 72ch; margin-block-end: 16px; }
-.fm2-invite-panel .fm2-auth-form { grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.2fr) auto; align-items: end; }
+.fm2-invite-panel .fm2-auth-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: end; }
 .fm2-invite-panel .shlz-field { min-inline-size: 0; }
 .fm2-invite-feedback { display: grid; gap: 10px; margin-block: 16px; padding: 16px 18px; background: #edf7f1; border-radius: var(--fm2-radius); }
 .fm2-invite-feedback--error { background: #fff1f0; }

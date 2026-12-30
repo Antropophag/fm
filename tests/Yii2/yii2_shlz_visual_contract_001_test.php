@@ -51,7 +51,11 @@ $check(str_contains($confirmation, "\$payment = \$action === 'payments';")
     'V04 shared payment confirmation uses public modal element');
 $check(preg_match('/\.fm2-otiz-archive\s+:is\(th,td\)[^{]*\{[^}]*text-overflow\s*:\s*ellipsis/s', $css) !== 1, 'V06 financial/history values are not irreversibly ellipsized');
 
-$tableViews = ['objects.php', 'construction-control.php', 'installers.php', 'users.php', 'roles.php', 'otiz.php', 'otiz-snapshot.php', '_otiz-snapshot-list.php', 'deadline-certificates.php'];
+$roles = (string) file_get_contents($root . '/app/YiiRuntime/Views/roles.php');
+$check(str_contains($roles, '<details class="fm2-role-entry"') && str_contains($roles, '<summary>')
+    && str_contains($roles, 'class="shlz-link"') && !str_contains($roles, '<table'),
+    'V01 roles use native keyboard disclosures and public links instead of a wide table');
+$tableViews = ['objects.php', 'construction-control.php', 'installers.php', 'users.php', 'otiz.php', 'otiz-snapshot.php', '_otiz-snapshot-list.php', 'deadline-certificates.php'];
 foreach ($tableViews as $view) {
     $source = (string) file_get_contents($root . '/app/YiiRuntime/Views/' . $view);
     foreach (['shlz-table-wrap', 'shlz-table__head', 'shlz-table__row', 'shlz-table__cell'] as $token) {
