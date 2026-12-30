@@ -77,9 +77,9 @@ final class MariaDbYiiLocalIdentityStore extends Component
     /** @return array{roles:list<array>} */
     public function roles(): array
     {
-        $roles=$this->db->createCommand('SELECT r.role_id,r.code,r.name,r.status,r.source_updated_at,COUNT(ur.user_id) user_count FROM '.$this->table('fm2_pilot_roles').' r LEFT JOIN '.$this->table('fm2_pilot_user_roles').' ur ON ur.role_id=r.role_id GROUP BY r.role_id,r.code,r.name,r.status,r.source_updated_at ORDER BY r.status DESC,r.name,r.role_id')->queryAll();
+        $roles=$this->db->createCommand('SELECT r.role_id,r.code,r.name,r.description,r.status,r.source_updated_at,COUNT(ur.user_id) user_count FROM '.$this->table('fm2_pilot_roles').' r LEFT JOIN '.$this->table('fm2_pilot_user_roles').' ur ON ur.role_id=r.role_id GROUP BY r.role_id,r.code,r.name,r.description,r.status,r.source_updated_at ORDER BY r.status DESC,r.name,r.role_id')->queryAll();
         $permissions=$this->db->createCommand('SELECT role_id,permission FROM '.$this->table('fm2_pilot_role_permissions').' ORDER BY role_id,permission')->queryAll();$byRole=[];foreach($permissions as$row)$byRole[(int)$row['role_id']][]=(string)$row['permission'];
-        return ['roles'=>array_map(static fn(array$r):array=>['id'=>(int)$r['role_id'],'code'=>(string)$r['code'],'name'=>(string)$r['name'],'active'=>(int)$r['status']===1,'userCount'=>(int)$r['user_count'],'updatedAt'=>(string)$r['source_updated_at'],'permissions'=>$byRole[(int)$r['role_id']]??[]],$roles)];
+        return ['roles'=>array_map(static fn(array$r):array=>['id'=>(int)$r['role_id'],'code'=>(string)$r['code'],'name'=>(string)$r['name'],'description'=>(string)$r['description'],'active'=>(int)$r['status']===1,'userCount'=>(int)$r['user_count'],'updatedAt'=>(string)$r['source_updated_at'],'permissions'=>$byRole[(int)$r['role_id']]??[]],$roles)];
     }
 
     private function identity(array $row): YiiLocalIdentity { $id=(int)$row['user_id'];$version=(int)$row['session_version'];return new YiiLocalIdentity($id,(string)$row['full_name'],(string)$row['email'],hash_hmac('sha256',$id.':'.$version,$this->identityKey)); }
