@@ -28,6 +28,10 @@ $f=null;try{$f=new PreopeningFixture(dirname(__DIR__,2));$f->start();$p=$f->p;if
  $contractCard($f->request('GET', '/pilot/objects/4512', [], $actor), 'ПЗЛД-000013-25');
  $actorName=(string)$f->db->query("SELECT full_name FROM {$p}fm2_pilot_users WHERE user_id=18")->fetch_column();$before=$f->facts();$csrf=$f->token($actor);$result=$f->form('/pilot/objects/4512/details',['_csrf'=>$csrf,'requestId'=>'22222222-2222-4222-8222-222222222451','expectedRevision'=>'0','zavnumber'=>'00123-А','contractNumber'=>'ПЗЛД-14/25 & 15','floors'=>'12','pitmaterial'=>'9'],$actor);assertSameValue([303,'/pilot/objects/4512#history'],[$result['status'],$result['headers']['location'][0]??null],'INTENDED_RED canonical POST success');
  $reload=$f->request('GET','/pilot/objects/4512',[],$actor);foreach(['00123-А','Данные объекта изменены','Заводской номер','Не указано',$actorName]as$text)assertSameValue(true,str_contains($reload['body'],$text),'A8/A13 reload history '.$text);assertSameValue(1,(int)$f->db->query("SELECT COUNT(*) FROM {$p}fm2_object_detail_edit_events")->fetch_column(),'one event');
+ $empty = $f->form('/pilot/objects/4512/details', [
+     '_csrf'=>$csrf, 'requestId'=>'22222222-2222-4222-8222-222222222450', 'expectedRevision'=>'1',
+ ], $actor);
+ assertSameValue(400, $empty['status'], 'server rejects an empty object details command');
  $edited = $contractCard($reload, 'ПЗЛД-14/25 & 15');
  assertSameValue(true, str_contains($edited->evaluate('string(//*[@id="object-panel-history"])'), 'Договор: ПЗЛД-000013-25 → ПЗЛД-14/25 & 15'), 'contract change preserves original number in history');
  $retry = $f->form('/pilot/objects/4512/contract-norm', [
