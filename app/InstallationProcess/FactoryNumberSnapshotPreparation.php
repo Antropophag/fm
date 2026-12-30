@@ -42,7 +42,7 @@ final class FactoryNumberSnapshotPreparation
             $objects[]=array_replace($prior,['objectId'=>$id,'houseId'=>$houseId,'houseReference'=>$reference,'houseEvidenceStatus'=>$reference===null?'unresolved':'known_fias',
                 'readableAddress'=>$address,'registrationNumber'=>$reg,'entrance'=>$this->nullable($o['entrance']??null),'factoryNumber'=>$o['factoryNumber']??null,
                 'capacityKg'=>$this->positiveInt($o['capacityKg']??null),'speedMps'=>$speed,'stopsCount'=>FactoryNumberTargetValue::stopsCount($o['stopsCount']??null),'floors'=>$o['floors']??null,'detailsRevision'=>$o['detailsRevision']??0,
-                'plannedStartDate'=>$o['plannedStartDate']??null,'program'=>(string)($payload['fields']['year']??$prior['program']??'')]);
+                'actualStartDate'=>$o['actualStartDate']??null,'plannedStartDate'=>$o['plannedStartDate']??null,'program'=>(string)($payload['fields']['year']??$prior['program']??'')]);
             unset($payload);
         }
         ksort($houses,SORT_STRING);usort($objects,static fn($a,$b)=>$a['objectId']<=>$b['objectId']);

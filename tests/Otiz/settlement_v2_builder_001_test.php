@@ -2,6 +2,32 @@
 declare(strict_types=1);require dirname(__DIR__).'/bootstrap.php';require dirname(__DIR__).'/Yii2/InspectionFixture.php';
 use FMonitor2\YiiRuntime\Controllers\OtizSettlementV2Controller;use FMonitor2\Otiz\OtizSettlementV2DraftBuilder;
 $f=null;$yii=null;try{$f=new InspectionFixture(dirname(__DIR__,2));$f->open();\FMonitor2\Tests\Support\OtizContractFixture::seed($f->http,4);$h=$f->http;$db=$h->db;$p=$h->p;$payload=json_decode($db->query("SELECT payload_json FROM {$p}fm2_pilot_object_details WHERE object_id=4512")->fetch_column(),true,flags:JSON_THROW_ON_ERROR);$payload["fields"]["pitmaterial"]=["raw"=>"41","display"=>"41","provenance"=>["sourceTable"=>"fm_maintable","sourceColumn"=>"pitmaterial","legacyCode"=>"41"]];$payload["fields"]["lift_type"]=["raw"=>"1","display"=>"пассажирский"];$card=json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);$db->prepare("UPDATE {$p}fm2_pilot_object_details SET payload_json=?,content_sha256=? WHERE object_id=4512")->execute([$card,hash("sha256",$card)]);$db->query("UPDATE {$p}fm_maintable SET plan_finish_date='2026-09-05' WHERE id=4512");$page=$f->page();$csrf=InspectionFixture::csrf($page);$op=InspectionFixture::operation();$op['deviceTime']='2026-09-03T10:00:00+03:00';InspectionFixture::result($f->send($op,$csrf),200,'accepted');$db->query("UPDATE {$p}fm2_checklist_operations SET server_received_at='2026-09-03T11:00:00+03:00'");if(!class_exists(OtizSettlementV2DraftBuilder::class)){fwrite(STDERR,"INTENDED_RED: canonical OTIZ v2 draft builder is absent\n");exit(1);}$env=['host'=>getenv('FMONITOR_TEST_DB_HOST')?:'127.0.0.1','port'=>(int)(getenv('FMONITOR_TEST_DB_PORT')?:23306),'user'=>getenv('FMONITOR_TEST_DB_ADMIN_USER')?:'root','password'=>getenv('FMONITOR_TEST_DB_ADMIN_PASSWORD')?:'fmonitor2_test_root_local'];$yii=new yii\db\Connection(['dsn'=>'mysql:host='.$env['host'].';port='.$env['port'].';dbname='.$h->database,'username'=>$env['user'],'password'=>$env['password'],'charset'=>'utf8mb4']);$yii->open();$builder=new OtizSettlementV2DraftBuilder($yii,$p,$p);try{$builder->build(73,'2026-09-03');throw new TestFailure('unauthorized builder accepted');}catch(DomainException$e){assertSameValue('FORBIDDEN',$e->getMessage(),'builder authorizes before source reads');}$built=$builder->build(96,'2026-09-03');assertSameValue(['2026-09-03','canonical'],[$built['reportDate'],$built['sourceMode']],'draft is server-built from canonical sources');assertSameValue(1,count($built['objects']),'reachable native fixture produces exact object');$object=$built['objects'][0];assertSameValue(4512,$object['objectId'],'canonical native object identity');assertSameValue(true,count($object['entitlements'])>0,'reachable canonical fixture produces entitlement');foreach($object['entitlements']as$e)assertSameValue(true,in_array($e['kind'],['progress','pto','declaration'],true)&&$e['sourceKind']!=='snapshot_pool'&&isset($e['sourceId'],$e['sourceRevision'],$e['recognitionDate'],$e['grossCents']),'entitlement derives canonical source/version/date');foreach($object['recipients']as$r)assertSameValue(false,str_starts_with((string)$r['employeeId'],'OBJECT-')||str_starts_with((string)$r['tabNumber'],'OBJECT-'),'builder never invents recipient identity');if(!$object['recipients']&&array_sum(array_column($object['entitlements'],'grossCents'))>0)assertSameValue('blocked',$object['calculationState'],'positive right without recipient is blocked');assertSameValue(false,array_key_exists('clientTotals',$built),'client cannot supply totals');
+// #476: new calculations use the current card, independently of the selection scope.
+assertSameValue('ready', $object['calculationState'], 'eligible object before card edits');
+$inputs = new FMonitor2\Otiz\MariaDbNativePremiumInputs($db, $p, null, static fn() => '2026-09-04T12:00:00+03:00');
+$baseline = $inputs->forDate('2026-09-03')[0];
+$saveDetails = $db->prepare("INSERT INTO {$p}fm2_object_detail_edits(object_id,revision,values_json,updated_at_utc,updated_by_user_id)
+    VALUES(4512,1,?,UTC_TIMESTAMP(),18) ON DUPLICATE KEY UPDATE revision=revision+1, values_json=VALUES(values_json)");
+foreach ([
+    [[], 'Вымышленный объект', 'TEST-4512'],
+    [['address'=>'Тверская, 27'], 'Тверская, 27', 'TEST-4512'],
+    [['regnumber'=>'Р-1234'], 'Вымышленный объект', 'Р-1234'],
+    [['address'=>'Тверская, 27', 'regnumber'=>'Р-1234'], 'Тверская, 27', 'Р-1234'],
+] as [$edits, $address, $regnumber]) {
+    if ($edits) $saveDetails->execute([json_encode($edits, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);
+    foreach ([null, [4512]] as $ids) {
+        $row = $inputs->forDate('2026-09-03', $ids)[0];
+        assertSameValue([4512, $address, $regnumber], [$row['id'], $row['address'], $row['reg']], 'current native input details');
+        foreach (['issues', 'operands', 'team'] as $key) {
+            assertSameValue($baseline[$key], $row[$key], 'card details do not change input '.$key);
+        }
+    }
+    $draft = $builder->build(96, '2026-09-03')['objects'][0];
+    assertSameValue([4512, $address, $regnumber], [$draft['objectId'], $draft['address'], $draft['regnumber']], 'new draft details');
+    foreach (['calculationState', 'fundCents', 'entitlements', 'recipients'] as $key) {
+        assertSameValue($object[$key], $draft[$key], 'card details do not change '.$key);
+    }
+}
 // Root oracle: employment as of Moscow date, not latest/current or UTC date prefix.
 $unknownTabs=array_map('intval',array_column($object['recipients'],'employeeId'));foreach($unknownTabs as$tab){$db->prepare("UPDATE {$p}fm2_workforce_catalog SET workforce_source_updated_at='2026-10-20T12:00:00+00:00' WHERE installer_tab_id=?")->execute([$tab]);$db->prepare("DELETE FROM {$p}fm2_workforce_observations WHERE employee_number=?")->execute([$tab]);}$unknownBuilt=$builder->build(96,'2026-09-03');foreach($unknownBuilt['objects'][0]['recipients']as$r){assertSameValue('unknown',$r['employment'],'no eligible historical evidence remains unknown');assertSameValue(null,$r['employmentEvidence']['observedAt']??null,'missing observation is not invented');}
 

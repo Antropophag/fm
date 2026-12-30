@@ -64,7 +64,7 @@ final class ObjectQueueController extends PilotController
             if ($chart !== '') throw new BadRequestHttpException();
             throw $error;
         }
-        if (SearchSuggestions::requested()) return SearchSuggestions::response(mb_strlen(trim($query)) < 2 ? [] : SearchSuggestions::objects($result['objects']));
+        if (SearchSuggestions::requested()) return SearchSuggestions::response(mb_strlen(trim($query)) < 2 ? [] : SearchSuggestions::objects($result['objects'], useObjectIdAbove: 120));
         $candidate = $request->get('inspectionScheduled', '');
         $notice = is_string($candidate) && self::validDate($candidate) ? $candidate : '';
         return $this->render('@app/app/YiiRuntime/Views/objects', $result + [

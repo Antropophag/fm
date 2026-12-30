@@ -19,6 +19,7 @@ final class InstallationProcess
             'field' => match ($reason) {
                 'stops_required' => 'stops',
                 'capacity_required' => 'weight',
+                'cargo_lift_not_allowed' => 'lift_type',
                 'shaft_coefficient_unresolved' => 'pitmaterial',
                 'contract_norm_required' => 'contractNormDays',
                 default => null,

@@ -9,7 +9,7 @@ namespace FMonitor2\InstallationProcess;
  */
 final class FactoryNumberMatchApplication
 {
-    public const MATCHING_RULES_VERSION='factory-number-match-runtime-v7';
+    public const MATCHING_RULES_VERSION='factory-number-match-runtime-v8';
     public const SYNTAX_RULES_VERSION='factory-local-address-syntax-v1';
     private array $syntaxCache;
     private array $newSyntaxCache=[];
@@ -134,7 +134,11 @@ final class FactoryNumberMatchApplication
         $unitNumbers = [];
         $numberUnits = [];
         $linked = [];
+        $targetCounts = $orderCounts = $addressConflicts = [];
         foreach ($objects as $objectIndex => $object) {
+            $key = $this->entranceKey($object['entrance']);
+            $house = serialize($object['houseId']);
+            if ($key !== null) $targetCounts[$house][$key] = 1 + ($targetCounts[$house][$key] ?? 0);
             $stops = FactoryNumberTargetValue::stopsCount($object['stopsCount']);
             if ($object['stopsCount'] !== $stops) {
                 $objects[$objectIndex]['stopsCount'] = $stops;
@@ -163,6 +167,19 @@ final class FactoryNumberMatchApplication
         $broadUnknownCandidates = [];
         foreach ($sourceRows as $rowIndex => $sourceRow) {
             $row = $rows[$rowIndex];
+            $qualified = $row['active'] === true && $row['orderQualified'] === true;
+            $conflict = $qualified && FactoryNumberAssignmentEvidence::addressConflict($row);
+            // A disputed order can also belong to the delivery entrance. Veto that
+            // group without transferring the survey or turning it into another order.
+            if ($conflict && is_string($row['orderAddress'] ?? null)) {
+                $delivery = $this->parseSyntax($row['orderAddress']);
+                if ($delivery !== null) {
+                    $deliveryKey = $delivery['entranceKind'] === 'entrance' ? $this->entranceKey($delivery['entrance']) : null;
+                    foreach ($this->matchingHouses($delivery, $houseIndexes['exact']) as $house) {
+                        $addressConflicts[serialize($house['id'])][$deliveryKey ?? '*'] = true;
+                    }
+                }
+            }
             $houseIds = $sourceRow['houseId'] !== null ? [$sourceRow['houseId']] : ($ambiguousHouseMatches[$rowIndex] ?? []);
             if ($houseIds === []) {
                 if ($row['active'] !== false && $sourceRow['addressStatus'] !== 'no_target') {
@@ -177,7 +194,16 @@ final class FactoryNumberMatchApplication
                 $houseKey = serialize($houseId);
                 $rowsByHouse[$houseKey][] = $rowIndex;
                 if (isset($sourceRow['entranceKey'])) {
-                    $rowsByEntrance[$houseKey][$sourceRow['entranceKey']][] = $rowIndex;
+                    $key = $sourceRow['entranceKey'];
+                    $rowsByEntrance[$houseKey][$key][] = $rowIndex;
+                    if ($qualified) {
+                        if ($conflict) {
+                            $addressConflicts[$houseKey][$key] = true;
+                        }
+                        if ($sourceRow['addressStatus'] === 'matched' && !$sourceRow['houseReferenceConflict']) {
+                            $orderCounts[$houseKey][$key] = 1 + ($orderCounts[$houseKey][$key] ?? 0);
+                        }
+                    }
                 } else {
                     $unknownByHouse[$houseKey][] = $rowIndex;
                 }
@@ -231,6 +257,7 @@ final class FactoryNumberMatchApplication
                 continue;
             }
             $entries = $matrix[$objectIndex] ?? [];
+            $selectedIndex = null;
             $candidates = array_column($entries, 'candidate');
             usort($candidates, static fn (array $a, array $b): int => [(string) $a['unitId'], (string) $a['surveyId']] <=> [(string) $b['unitId'], (string) $b['surveyId']]);
             $houseKey = serialize($object['houseId']);
@@ -249,7 +276,6 @@ final class FactoryNumberMatchApplication
             } elseif ($entries !== []) {
                 $possible = array_filter($entries, static fn (array $entry): bool => $entry['edge'] !== 'contradicted');
                 $proven = array_filter($entries, static fn (array $entry): bool => $entry['edge'] === 'proven');
-                $selectedIndex = null;
                 if (count($possible) === 1 && count($proven) === 1) {
                     $rowIndex = array_key_first($proven);
                     if (($sourceDegree[$rowIndex] ?? 0) === 1) {
@@ -285,6 +311,13 @@ final class FactoryNumberMatchApplication
             unset($publicCandidate);
             $result['numberMissing']=FactoryNumberTargetValue::isMissing($object['factoryNumber']??null);
             $result['numberProposal']=null;
+            $key = $this->entranceKey($object['entrance']);
+            $groupReason = match (true) {
+                $key === null => 'entrance_unknown',
+                isset($addressConflicts[$houseKey][$key]) || isset($addressConflicts[$houseKey]['*']) => 'order_address_conflict',
+                ($targetCounts[$houseKey][$key] ?? 0) !== ($orderCounts[$houseKey][$key] ?? 0) => 'entrance_count_mismatch',
+                default => null,
+            };
             if(!$result['numberMissing']){
                 $result['status']='target_already_filled';
                 // Verify the exact stored number, independently of candidates for the entrance.
@@ -300,8 +333,10 @@ final class FactoryNumberMatchApplication
                     !isset($sourceRows[$index]['entranceKey']) || $this->entranceKey($object['entrance']) === null => 'entrance_unknown',
                     !isset($entries[$index]) => 'entrance_conflict',
                     !$rows[$index]['active'] || !$rows[$index]['orderQualified'] => 'order_not_qualified',
-                    $entries[$index]['edge'] === 'proven' && !isset($identityConflictByHouse[$houseKey]) => 'matched',
-                    default => 'equipment_review',
+                    $entries[$index]['edge'] !== 'proven' || isset($identityConflictByHouse[$houseKey]) => 'equipment_review',
+                    $groupReason !== null => $groupReason,
+                    $selectedIndex !== $index => 'ambiguous_equipment',
+                    default => FactoryNumberAssignmentEvidence::dateReason($object, $rows[$index]) ?? 'matched',
                 };
                 unset($result['qualifiedUnitId']);
             }elseif(count($result['candidates'])===1 && !isset($possibleOwnerWithoutStops[array_key_first($entries)])){
@@ -311,6 +346,23 @@ final class FactoryNumberMatchApplication
                 }
             }
             if(count(array_filter($result['candidates'],static fn($c)=>$c['houseReferenceConflict']??false))>0){$result['status']='address_reference_conflict';unset($result['qualifiedUnitId']);$result['numberProposal']=null;}
+            // Do not filter the candidate matrix by dates, occupancy or group size:
+            // removing a possible competitor could make a different pair appear unique.
+            if ($result['numberMissing'] && $result['numberProposal'] !== null
+                && ($groupReason !== null || isset($linked[$result['numberProposal']['factoryNumber']])
+                    || FactoryNumberAssignmentEvidence::dateReason($object, $rows[array_key_first($entries)]) !== null)) {
+                $result['numberProposal'] = null;
+            }
+            if ($result['numberMissing'] && $result['status'] === 'qualified_unique') {
+                $chosen = $rows[$selectedIndex];
+                $reason = $groupReason ?? FactoryNumberAssignmentEvidence::dateReason($object, $chosen);
+                if (isset($linked[$chosen['factoryNumber']])) $reason = 'number_in_use';
+                if ($reason !== null) {
+                    $result['status'] = $reason;
+                    $result['numberProposal'] = null;
+                    unset($result['qualifiedUnitId']);
+                }
+            }
             $results[] = $result;
         }
 

@@ -41,7 +41,11 @@ foreach ([null, '', 0, '1.5', true, 201] as $stops) {
 assertSameValue('capacity_required', InstallationReadiness::technicalReason(['stops' => ['raw' => 9]]), 'Capacity precedes premium and material checks');
 assertSameValue('capacity_required', InstallationReadiness::technicalReason(['weight' => ['raw' => '630 кг']] + $fields), 'Capacity must be numeric kilograms');
 assertSameValue('premium_norm_unresolved', InstallationReadiness::technicalReason(['stops' => ['raw' => 31]] + $fields), 'A valid stop count can lack a premium norm');
-assertSameValue('premium_norm_unresolved', InstallationReadiness::technicalReason([
+assertSameValue(null, InstallationReadiness::technicalReason(['lift_type' => $registry->snapshot('lift_type', '1')] + $fields), 'Explicit passenger type qualifies');
+foreach ([$registry->snapshot('lift_type', '2'), ['display' => 'cargo'], ['raw' => '2']] as $type) {
+    assertSameValue('cargo_lift_not_allowed', InstallationReadiness::technicalReason(['lift_type' => $type] + $fields), 'Cargo type blocks even with a matching passenger rate');
+}
+assertSameValue('cargo_lift_not_allowed', InstallationReadiness::technicalReason([
     'stops' => ['raw' => 9], 'weight' => ['raw' => 2500], 'lift_type' => ['display' => 'Грузовой'],
 ]), 'A cargo-only norm cannot qualify FKR equipment, even before checking shaft material');
 assertSameValue('shaft_coefficient_unresolved', InstallationReadiness::technicalReason(['pitmaterial' => $registry->snapshot('pitmaterial', '9')] + $fields), 'An unresolved material reference is not a coefficient');

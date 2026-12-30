@@ -31,6 +31,7 @@ foreach ([
     // Floors remain populated when the imported stop count is absent.
     ['stops_required', 'stops', null, '8'],
     ['capacity_required', 'weight', null, '630'],
+    ['cargo_lift_not_allowed', 'lift_type', 'Грузовой', '1'],
     ['premium_norm_unresolved', 'stops', '31', '9'],
     ['premium_norm_unresolved', 'weight', '510', '630'],
     ['shaft_coefficient_unresolved', 'pitmaterial', 'Неизвестный материал', '41'],

@@ -9,6 +9,7 @@ function factoryFixture(): array
             'complete'=>true,'qualified'=>true,'scopeVersion'=>'all-orders-v1','rows'=>[
                 ['surveyId'=>'survey-1','orderId'=>'order-1','unitId'=>'unit-1','factoryNumber'=>'00123.26',
                     'rawAddress'=>'г Москва, ул Тестовая, д 10, корп 1, стр 2, подъезд 1а',
+                    'orderAddress'=>'г Москва, ул Тестовая, д 10, корп 1, стр 2, подъезд 1а','acceptanceDate'=>null,
                     'active'=>true,'orderQualified'=>true,'capacityRef'=>'capacity-400','speedRef'=>'speed-1','stopsRef'=>'stops-9'],
             ]],
         'targets'=>['catalogRevision'=>'catalog-1','complete'=>true,'houses'=>[

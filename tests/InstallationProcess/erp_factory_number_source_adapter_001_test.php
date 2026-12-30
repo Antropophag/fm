@@ -1,11 +1,17 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use FMonitor2\InstallationProcess\{ErpFactoryNumberCatalogQueries,FactoryNumberCatalogSnapshot,NativeErpFactoryNumberCatalogSource};
+use FMonitor2\InstallationProcess\{ErpFactoryNumberCatalogQueries,FactoryNumberCatalogSnapshot,FactoryNumberSnapshotPreparation,NativeErpFactoryNumberCatalogSource};
 
 $survey=array_fill_keys(['survey_id','number','deleted','test_order','posted','modified_at','address','separate_address','entrance','address_ref','capacity_ref','speed_ref','stops_ref','contract_ref','model_ref','project','shaft_width','shaft_depth','rise','tflex_key','in_period'],null);$survey['in_period']=1;$survey['survey_id']='survey-1';$survey['number']='123.19';$survey['address']='Москва, ул Тестовая, д 1';
-$order=array_fill_keys(['erp_id','number','deleted','posted','status_ref','status_label','order_date','shipment_at','planned_production_at','contract_ref','address','address_fields','address_value','order_type'],null);$order['erp_id']='order-1';$order['number']='123.19';
-$line=['order_id'=>'order-1','line_id'=>'line-1','item_id'=>null,'characteristic_id'=>null,'quantity'=>'1','cancelled'=>0,'cancellation_reason_ref'=>null,'line_number'=>1,'line_code'=>null];
+$order=array_fill_keys(['erp_id','number','deleted','posted','status_ref','status_label','order_date','shipment_at','planned_production_at','acceptance_date','contract_ref','address','address_fields','address_value','order_type'],null);
+$survey=array_replace($survey,['deleted'=>0,'test_order'=>0,'posted'=>1]);
+$order=array_replace($order,[
+    'erp_id'=>'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','number'=>'123.19','deleted'=>0,'posted'=>1,
+    'status_ref'=>'8f438fb5-fbd9-cb9f-4711-d9e217f46797','order_type'=>'ЛифтовоеОборудование',
+    'acceptance_date'=>'2024-02-29','address'=>'Москва, ул Тестовая, д 2',
+]);
+$line=['order_id'=>$order['erp_id'],'line_id'=>'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','item_id'=>null,'characteristic_id'=>null,'quantity'=>'1','cancelled'=>0,'cancellation_reason_ref'=>null,'line_number'=>1,'line_code'=>null];
 $model=array_fill_keys(['id','name','erp_name','capacity_ref','speed_ref'],null);$model['id']='model-1';$calls=[];
 $transport=static function(string$sql,array$params,array$options)use(&$calls,$survey,$order,$line,$model):array{$calls[]=[$sql,$params,$options];return match($sql){ErpFactoryNumberCatalogQueries::surveyCount()=>[['n'=>'1']],ErpFactoryNumberCatalogQueries::ordersCount(),ErpFactoryNumberCatalogQueries::orderLinesCount()=>[['n'=>1]],ErpFactoryNumberCatalogQueries::survey()=>[$survey],ErpFactoryNumberCatalogQueries::orders()=>[$order],ErpFactoryNumberCatalogQueries::orderLines()=>[$line],ErpFactoryNumberCatalogQueries::models()=>[$model],default=>throw new RuntimeException()};};
 $source=new NativeErpFactoryNumberCatalogSource($transport,static fn()=>'2026-12-14T12:00:00Z');$first=$source->fetch();$second=$source->fetch();
@@ -13,6 +19,30 @@ assertSameValue(['complete',false,'unknown',1,1,1],[$first['status'],$first['qua
 assertSameValue($first['fingerprint'],$second['fingerprint'],'unchanged source has stable content fingerprint');
 foreach($calls as[$sql,$params,$options]){assertSameValue($sql===ErpFactoryNumberCatalogQueries::models()?[]:['[]'],$params,'only the scoped queries bind linked numbers');assertSameValue(true,$options['readOnly'],'transport forced read-only');assertSameValue(false,preg_match('/\b(?:INSERT|UPDATE|DELETE|MERGE|EXEC(?:UTE)?)\b/iu',$sql)===1,'source query is read-only');}
 assertSameValue(true,str_contains(ErpFactoryNumberCatalogQueries::survey(),'BI_DОпросный_листID')&&str_contains(ErpFactoryNumberCatalogQueries::orders(),'BI_DЗаказКлиентаID'),'owned queries use surveyed catalog and orders');
+
+assertSameValue(true,str_contains(ErpFactoryNumberCatalogQueries::orders(),'CONVERT(varchar(10),s.shlz_ДатаАктаПриемкиОборудования,23) acceptance_date'),'order acceptance calendar date in ISO format');
+assertSameValue(true,str_contains(ErpFactoryNumberCatalogQueries::orders(),'s.АдресДоставки address,'),'delivery address, not structured address metadata');
+
+$builder=new FactoryNumberCatalogSnapshot();
+$input=['source'=>$builder->source($first,[]),'targets'=>['objects'=>[],'houses'=>[]]];
+$input=(new FactoryNumberSnapshotPreparation())->prepare($input,[],[],[],$first['orders']);
+$proven=$input['source']['rows'][0];
+assertSameValue([true,$survey['address'],$order['address'],'2024-02-29'],[$proven['orderQualified'],$proven['rawAddress'],$proven['orderAddress'],$proven['acceptanceDate']],'distinct survey and proven order facts reach preview input');
+$competing=$first;
+array_unshift($competing['orders'],array_replace($order,['erp_id'=>'cccccccc-cccc-4ccc-8ccc-cccccccccccc','deleted'=>1,'address'=>'other','acceptance_date'=>'2023-01-01']));
+$chosen=$builder->source($competing,[])['rows'][0];
+assertSameValue([$order['address'],'2024-02-29'],[$chosen['orderAddress'],$chosen['acceptanceDate']],'never use a different order with the same number');
+$competing['orders'][0]['deleted']=0;
+$ambiguous=$builder->source($competing,[])['rows'][0];
+assertSameValue([false,null,null],[$ambiguous['orderQualified'],$ambiguous['orderAddress'],$ambiguous['acceptanceDate']],'ambiguous order yields no delivery facts');
+foreach([null,'0001-01-01','2025-02-29','2024-02-29bad'] as $date){
+    $missing=$first;
+    $missing['orders'][0]['acceptance_date']=$date;
+    $missing['orders'][0]['address']='   ';
+    if($date===null)unset($missing['orders'][0]['acceptance_date'],$missing['orders'][0]['address']);
+    $unknown=$builder->source($missing,$input['source'])['rows'][0];
+    assertSameValue([true,null,null],[$unknown['orderQualified'],$unknown['orderAddress'],$unknown['acceptanceDate']],'no invented or inherited facts for old or empty order fields');
+}
 
 // The transport inserts TOP after the first SELECT. Count and stream queries must scope the same numbers.
 foreach(['survey','orders','orderLines'] as $name){
