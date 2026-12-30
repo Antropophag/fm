@@ -41,7 +41,7 @@ final class FactoryNumberSnapshotPreparation
             $speed=$o['speedMps']??null;$speed=match((string)$speed){'44'=>'1.0','134'=>'1.6',default=>$speed===null?null:(string)$speed};
             $objects[]=array_replace($prior,['objectId'=>$id,'houseId'=>$houseId,'houseReference'=>$reference,'houseEvidenceStatus'=>$reference===null?'unresolved':'known_fias',
                 'readableAddress'=>$address,'registrationNumber'=>$reg,'entrance'=>$this->nullable($o['entrance']??null),'factoryNumber'=>$o['factoryNumber']??null,
-                'capacityKg'=>$this->positiveInt($o['capacityKg']??null),'speedMps'=>$speed,'stopsCount'=>$this->positiveInt($o['stopsCount']??null),'floors'=>$o['floors']??null,'detailsRevision'=>$o['detailsRevision']??0,
+                'capacityKg'=>$this->positiveInt($o['capacityKg']??null),'speedMps'=>$speed,'stopsCount'=>FactoryNumberTargetValue::stopsCount($o['stopsCount']??null),'floors'=>$o['floors']??null,'detailsRevision'=>$o['detailsRevision']??0,
                 'plannedStartDate'=>$o['plannedStartDate']??null,'program'=>(string)($payload['fields']['year']??$prior['program']??'')]);
             unset($payload);
         }

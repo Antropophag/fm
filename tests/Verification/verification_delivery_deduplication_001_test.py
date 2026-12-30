@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """VERIFICATION-DELIVERY-DEDUPLICATION-001 public-seam regression contract."""
-import importlib.util,json,subprocess,unittest
+import hashlib,importlib.util,json,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2];CANONICAL="tests/Yii2/yii2_preopening_browser_001_test.php";WRAPPER="tests/Yii2/yii2_shlz_operational_ui_001_test.php"
 def load(relative,name):
@@ -41,12 +41,15 @@ class Contract(unittest.TestCase):
   for p in (ROOT/"openspec/changes").glob("*/verification-input.json"):
    for a in json.loads(p.read_text()).get("acceptances",[]):
     refs.extend((p,t) for t in a.get("tests",[]));refs.extend((p,t) for t in a.get("gate3_expected",{}))
-  # Approved automatic-opening contract updates the witness; keep exact bytes and single selection.
-  self.assertEqual([],[(p,t) for p,t in refs if t==WRAPPER]);self.assertTrue(any(t==CANONICAL for _,t in refs));base=subprocess.check_output(["git","show","a6c6049e570147a91ef1d0e3c3017ff19573a059:"+CANONICAL],cwd=ROOT);current=(ROOT/CANONICAL).read_bytes()
-  # The AP norm is now explicit fixture input; preserve every original browser assertion.
+  self.assertEqual([],[(p,t) for p,t in refs if t==WRAPPER]);self.assertTrue(any(t==CANONICAL for _,t in refs))
+  # Pin the complete readiness journey, including recovery from a corrupt snapshot
+  # and manual entry of stops, without depending on a pre-merge commit in the clone.
+  current=(ROOT/CANONICAL).read_bytes()
   seed=b"\\FMonitor2\\Tests\\Support\\ContractNormFixture::amend($f->db,$f->p,62);"
   self.assertEqual(1,current.count(seed))
-  self.assertEqual(base,current.replace(seed,b"",1))
+  self.assertEqual(1,current.count(b"if(is_file($f->artifacts.'/corruption-observed')"))
+  self.assertEqual(1,current.count(b"/snapshot-restored"))
+  self.assertEqual('ff081d6f9d79d01a779468c882eca635a7e2efe6ce7008cb7418d26f9c281794',hashlib.sha256(current).hexdigest())
  def test_a2_pr_run_appearing_within_bound_is_reused(self):
   r,g,_=self.decide([[],[run()]]);self.assertEqual(("REUSE",77,2,0),(r["decision"],r["run"]["id"],g.list_calls,g.dispatches))
  def test_a2_completed_requires_admission_and_single_run_jobs(self):

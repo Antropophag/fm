@@ -6,11 +6,13 @@ use FMonitor2\Tests\Support\SelectedOriginalFixture as F;
 use FMonitor2\AssignmentOrderComposition as C;
 use FMonitor2\AssignmentOrderOriginal as O;
 use FMonitor2\InstallationProcess as I;
-$f=new F('ma_');
+$f=new F('ma_', seedStops: false);
 try {
     $f->selection->db->query('UPDATE ma_fm_maintable SET id=94512 WHERE id=4512');
     $f->selection->db->query('UPDATE ma_fm2_installation_cases SET legacy_installation_object_id=94512 WHERE id=4512');
     $f->selection->db->query('UPDATE ma_fm2_control_engineer_assignments SET object_id=94512 WHERE installation_case_id=4512');
+    \FMonitor2\Tests\Support\ObjectStopsFixture::seed($f->selection->db, 'ma_', 94512);
+    \FMonitor2\Tests\Support\ObjectStopsFixture::norm($f->selection->db, 'ma_', 94512);
     $selected=$f->selection->app()->selectAssignmentOrderComposition(FMonitor2\Tests\Support\SelectionNativeFixture::command(1,0,7001,94512));
     assertSameValue('selected',$selected->status()->value,'selected');
     assertSameValue(true,I\AssignmentOrderApplicationSchemaMigration::isReady($f->selection->db,'ma_'),'application schema');

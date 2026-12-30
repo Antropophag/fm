@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace FMonitor2\YiiRuntime\Controllers;
 
 use FMonitor2\YiiRuntime\PreopeningResources;
+use FMonitor2\YiiRuntime\ViewSupport;
 use Yii;
 use yii\filters\VerbFilter;
 use yii\web\Response;
@@ -59,9 +60,11 @@ final class AssignmentOrderTemplateController extends PreopeningController
 
     private function templateFailure(array $result,int $objectId): Response|string
     {
-        if (($result['reasonCode'] ?? null) === 'contract_norm_missing') {
-            Yii::$app->response->headers->set('X-Template-Error', 'contract_norm_missing');
-            return $this->pageError(422, 'Чтобы сформировать шаблон, укажите договорный норматив замены лифта из адресного перечня АП.', '/pilot/objects/'.$objectId.'/assignment-order/selection', 'Вернуться к распоряжению');
+        $reason = $result['reasonCode'] ?? '';
+        $message = ViewSupport::readinessMessages()[$reason] ?? null;
+        if ($message !== null) {
+            Yii::$app->response->headers->set('X-Template-Error', $reason);
+            return $this->pageError(422, $message, '/pilot/objects/'.$objectId, 'К карточке объекта');
         }
         return $this->domain($result);
     }

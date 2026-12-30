@@ -64,11 +64,12 @@ final readonly class MariaDbYiiObjectCard
             if ($detailValid) {
                 try {
                     $detail = json_decode($row['detail_payload'], true, 512, JSON_THROW_ON_ERROR);
-                    $detailValid = $this->validDetails($detail, $row['detail_schema'], $objectId);
+                    $detailValid = InstallationReadiness::validDetails($detail, $row['detail_schema'], $objectId);
                 } catch (\JsonException) {
                     $detailValid = false;
                 }
             }
+            $evidenceValid = $detailValid;
             $edits=$row['edit_values']===null?[]:json_decode((string)$row['edit_values'],true,512,JSON_THROW_ON_ERROR);if($edits!==[]&&!is_array($detail)){$detail=['schemaVersion'=>'technical-object-detail-v1','objectId'=>$objectId,'fields'=>[]];$detailValid=true;}
             foreach(['floors','stops','weight','speed','pittype','pitmaterial','lift_type','paired']as$field)if(array_key_exists($field,$edits)){$value=$edits[$field];$display=in_array($field,['pittype','pitmaterial','lift_type'],true)&&$value!==null?ObjectDetailsReferenceCatalogue::display($field,(string)$value):(is_bool($value)?($value?'Да':'Нет'):$value);$detail['fields'][$field]=['raw'=>$value,'display'=>$display,'source'=>'manual'];}
             foreach(['address'=>'ordadr_address','entrance'=>'entrance','regnumber'=>'regnumber','zavnumber'=>'zavnumber']as$field=>$column)if(array_key_exists($field,$edits))$row[$column]=$edits[$field];
@@ -91,6 +92,7 @@ final readonly class MariaDbYiiObjectCard
                 'activeCaseProvenance' => null,
                 'dataOrigin' => $row['migration_category'] === 'native_candidate' ? 'migration_native' : 'native',
                 'objectDetails' => $detailValid ? $detail : null,
+                'objectDetailsEvidenceValid' => $evidenceValid,
                 'objectDetailsStatus' => $row['detail_payload'] === null ? 'unavailable' : ($detailValid ? 'available' : 'corrupt'),
                 'events' => [],
                 'hasPtoAct' => (bool) $row['has_pto'] || $this->optionalLegacyDate($row['ptoactdate']) !== null,
@@ -127,22 +129,6 @@ final readonly class MariaDbYiiObjectCard
             "SELECT 1 FROM `{$table}` WHERE installation_case_id=:case LIMIT 1",
             [':case' => $caseId],
         )->queryScalar();
-    }
-
-    private function validDetails(mixed $detail, mixed $schema, int $objectId): bool
-    {
-        if ($schema !== 'technical-object-detail-v1' || !is_array($detail)
-            || ($detail['schemaVersion'] ?? null) !== $schema
-            || ($detail['objectId'] ?? null) !== $objectId
-            || !is_array($detail['fields'] ?? null)) {
-            return false;
-        }
-        foreach ($detail['fields'] as $field) {
-            if (!is_array($field) || (!array_key_exists('raw', $field) && !array_key_exists('display', $field))) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private function optionalLegacyDate(mixed $value): ?string

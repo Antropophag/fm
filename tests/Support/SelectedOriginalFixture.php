@@ -10,9 +10,9 @@ final class SelectedOriginalFixture implements O\AssignmentOrderOriginalClock
     public readonly SelectionNativeFixture $selection;
     public string $control='';public string $privateRoot='';public string $safeLog='';
     public int $clockCalls=0;private bool $ownsControl=false;
-    public function __construct(public readonly string $prefix = '', ?\Closure $beforeRegistry = null)
+    public function __construct(public readonly string $prefix = '', ?\Closure $beforeRegistry = null, bool $seedStops = true)
     {
-        $this->selection=new SelectionNativeFixture($prefix, $beforeRegistry);
+        $this->selection=new SelectionNativeFixture($prefix, $beforeRegistry, $seedStops);
         try {
             $db=$this->selection->db;
             I\OriginalAttemptAuditSchemaMigration::apply($db,$prefix);

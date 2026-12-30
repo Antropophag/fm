@@ -9,6 +9,7 @@ use FMonitor2\InstallationProcess\MariaDbInstallationProcessEnvironment;
 use FMonitor2\InstallationProcess\MariaDbWorkforceCatalog;
 use FMonitor2\InstallationProcess\ProductionProcessSchemaMigration;
 use FMonitor2\InstallationProcess\WorkforceCatalogSchemaMigration;
+use FMonitor2\Tests\Support\ObjectStopsFixture;
 
 // Specification: WORKFORCE-CATALOG-001 v0.1.
 
@@ -46,7 +47,7 @@ function workforceDatabaseState(mysqli $connection): array
     return $state;
 }
 
-function expectedWorkforceProjection(): array
+function expectedWorkforceProjection(array $normPayload): array
 {
     return [
         'installationObjectId'=>4512,'processState'=>'assignment_order_prepared',
@@ -62,10 +63,13 @@ function expectedWorkforceProjection(): array
         ]],
         'assignments'=>[['role'=>'installer','tabId'=>1042,'assignmentOrderVersion'=>1,'status'=>'preliminary'],['role'=>'control_engineer','userId'=>73,'assignmentOrderVersion'=>1,'status'=>'preliminary']],
         'openTasks'=>[],'installationOpened'=>false,'checklistAvailable'=>false,
-        'events'=>[['type'=>'assignment_order_prepared','occurredAt'=>'2026-08-26T21:30:00+00:00','actorId'=>18,'payload'=>[
-            'assignmentOrderVersion'=>1,'assignmentOrderDate'=>'2026-08-27','installerTabIds'=>[1042],'controlEngineerUserId'=>73,'organizationType'=>'individual',
-            'artifactSha256'=>['order'=>'71656f4e5ff9503697a22a0cbbe44f7ddf626aa6293bc646eb0fb601216337c4','appendix'=>'6b662f08f20c3e5aab3c12ffa19dbccf7dfd38e3c2aaaea481be4fb077282fe7'],
-        ]]],
+        'events'=>[
+            ['type'=>'contract_norm_recorded','occurredAt'=>'2026-08-20T09:00:00Z','actorId'=>18,'payload'=>$normPayload],
+            ['type'=>'assignment_order_prepared','occurredAt'=>'2026-08-26T21:30:00+00:00','actorId'=>18,'payload'=>[
+                'assignmentOrderVersion'=>1,'assignmentOrderDate'=>'2026-08-27','installerTabIds'=>[1042],'controlEngineerUserId'=>73,'organizationType'=>'individual',
+                'artifactSha256'=>['order'=>'71656f4e5ff9503697a22a0cbbe44f7ddf626aa6293bc646eb0fb601216337c4','appendix'=>'6b662f08f20c3e5aab3c12ffa19dbccf7dfd38e3c2aaaea481be4fb077282fe7'],
+            ]],
+        ],
     ];
 }
 
@@ -158,6 +162,10 @@ try {
     } catch (InvalidArgumentException) {
     }
 
+    ObjectStopsFixture::seed($connection, $prefix);
+    ObjectStopsFixture::norm($connection, $prefix);
+    $normPayload = json_decode($connection->query("SELECT payload_json FROM {$prefix}fm2_process_events WHERE event_type='contract_norm_recorded'")->fetch_column(), true, flags: JSON_THROW_ON_ERROR);
+
     $workforce=new MariaDbWorkforceCatalog($connection,$prefix);
     $facts=new class($workforce) {
         public function __construct(private readonly object $workforce) {}
@@ -179,7 +187,7 @@ try {
     $connection=workforceConnection($database);
     $forbidden=new class{public function __call(string $name,array $arguments):never{throw new LogicException("External fact {$name} must not be read on reload.");}};
     $reloaded=new InstallationProcess(new MariaDbInstallationProcessEnvironment($connection,$forbidden,$prefix));
-    assertSameValue(expectedWorkforceProjection(),$reloaded->getInstallationObjectProcess(4512),'Complete inherited projection must retain the original workforce snapshot after catalog mutation and reconnect.');
+    assertSameValue(expectedWorkforceProjection($normPayload),$reloaded->getInstallationObjectProcess(4512),'Complete inherited projection must retain the original workforce snapshot after catalog mutation and reconnect.');
 
     echo "PASS: WORKFORCE-CATALOG-001 production workforce catalog\n";
 } finally {

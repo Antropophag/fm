@@ -13,6 +13,7 @@ use FMonitor2\InstallationProcess\ProductionInstallationProcessConfig;
 use FMonitor2\InstallationProcess\ProductionInstallationProcessFactory;
 use FMonitor2\InstallationProcess\ProductionProcessSchemaMigration;
 use FMonitor2\InstallationProcess\WorkforceCatalogSchemaMigration;
+use FMonitor2\Tests\Support\ObjectStopsFixture;
 
 // Specification: ARTIFACT-STORE-001 v0.3.
 
@@ -48,7 +49,10 @@ try{
     $connection->query("INSERT INTO `{$processPrefix}fm2_workforce_catalog` VALUES(1042,'Иванов Иван Иванович','Электромеханик по лифтам','employed','2024-02-01',NULL,'one_c_zup_via_bitrix','2026-08-26T18:00:00+03:00')");
     $connection->query("INSERT INTO `{$processPrefix}fm2_process_user_capabilities` VALUES(18,'assignment_order.prepare',NULL),(19,'installation.open',NULL),(73,'construction_control_engineer','Инженер строительного контроля')");
     $connection->query("INSERT INTO `{$processPrefix}fm2_installation_cases`(legacy_installation_object_id,process_state,created_at,updated_at,lock_version) VALUES(4512,'needs_assignment_order','2026-08-20T09:00:00+03:00','2026-08-20T09:00:00+03:00',1),(4513,'needs_assignment_order','2026-08-20T09:00:00+03:00','2026-08-20T09:00:00+03:00',1),(4514,'needs_assignment_order','2026-08-20T09:00:00+03:00','2026-08-20T09:00:00+03:00',1),(4515,'needs_assignment_order','2026-08-20T09:00:00+03:00','2026-08-20T09:00:00+03:00',1)");
-    foreach([4512,4513,4514,4515]as$object)$normPayloads[$object]=\FMonitor2\Tests\Support\ContractNormFixture::legacyFact($connection,$processPrefix,$object);
+    foreach ([4512, 4513, 4514, 4515] as $object) {
+        ObjectStopsFixture::seed($connection, $processPrefix, $object);
+        $normPayloads[$object] = \FMonitor2\Tests\Support\ContractNormFixture::legacyFact($connection, $processPrefix, $object);
+    }
     $clock=new class implements Clock{public function now():string{return '2026-08-26T21:30:00+00:00';}};
     $config=new ProductionInstallationProcessConfig($processPrefix,$legacyPrefix,$artifactRoot);$process=ProductionInstallationProcessFactory::create($connection,$config,$clock);
     $prepare=['accepted'=>true,'assignmentOrderVersion'=>1,'status'=>'prepared','assignmentOrderDate'=>'2026-08-27','organizationType'=>'individual'];assertSameValue($prepare,$process->prepareAssignmentOrder(4512,[1042],73,18),'Prepare must store the production PDF artifact.');

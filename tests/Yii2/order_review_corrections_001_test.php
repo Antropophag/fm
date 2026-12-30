@@ -61,4 +61,4 @@ $tests=[
     assertSameValue(403,$f->request('GET','/pilot/objects/4512',[],$cookies)['status'],'actual access denial remains403');
  },
 ];
-$failed=0;foreach($tests as $name=>$test){$f=null;try{$f=new PreopeningFixture(dirname(__DIR__,2));$test($f);echo "PASS $name\n";}catch(Throwable $error){$failed++;echo "FAIL $name: {$error->getMessage()}\n";}finally{if($f)$f->close();}}exit($failed?1:0);
+$failed=0;foreach($tests as $name=>$test){$f=null;try{$f=new PreopeningFixture(dirname(__DIR__,2), seedNorm: true);$test($f);echo "PASS $name\n";}catch(Throwable $error){$failed++;echo "FAIL $name: {$error->getMessage()}\n";}finally{if($f)$f->close();}}exit($failed?1:0);

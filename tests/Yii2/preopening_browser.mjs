@@ -12,6 +12,16 @@ try {
  await page.goto(c.origin+'/pilot/login');await page.locator('[name=email]').fill(c.email);await page.locator('[name=email]').locator('xpath=ancestor::form').locator('button[type=submit]').click();await page.locator('[name=password]').fill(c.password);
  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/pilot/login')&&r.status()===303),page.locator('[name=password]').locator('xpath=ancestor::form').locator('button[type=submit]').click()]);
  const card=await page.goto(c.origin+'/pilot/objects/4512');check(card.status()===200,'INTENDED_RED Yii preopening browser card');
+ check((await page.getByRole('status').allTextContents()).some(x=>x.includes('повреждена')),'corrupt technical state visible');
+ const nextAction=page.locator('.fm2-next-action');
+ check((await nextAction.innerText()).includes('Не удалось проверить исходные данные объекта'),'corrupt evidence blocks opening');
+ fs.writeFileSync(c.artifacts+'/corruption-observed','ok');
+ const restoreDeadline=Date.now()+5000;
+ while(!fs.existsSync(c.artifacts+'/snapshot-restored')&&Date.now()<restoreDeadline)await new Promise(resolve=>setTimeout(resolve,20));
+ check(fs.existsSync(c.artifacts+'/snapshot-restored'),'valid snapshot restored before manual edits');
+ await page.reload();
+ check(!(await page.getByRole('status').allTextContents()).some(x=>x.includes('повреждена')),'restored technical state visible');
+ check((await nextAction.innerText()).includes('Укажите количество остановок'),'missing stops explained before opening');
  const stylesheets=await page.locator('link[rel=stylesheet]').evaluateAll(links=>links.filter(link=>new URL(link.href).origin===location.origin).map(link=>({url:link.href,loaded:link.sheet!==null})));
  check(stylesheets.length>0&&stylesheets.every(sheet=>sheet.loaded),'all declared stylesheets actually loaded: '+JSON.stringify(stylesheets));
  const policy=card.headers()['content-security-policy'];const directives=new Map(policy.split(';').map(x=>x.trim().split(/\s+/)).filter(x=>x[0]).map(([key,...values])=>[key,values]));for(const key of ['script-src','connect-src'])check(JSON.stringify(directives.get(key))===JSON.stringify(["'self'"]),'exact '+key+' policy');for(const forbidden of ['unsafe-inline','unsafe-eval','blob:','worker-src'])check(!policy.includes(forbidden),'no broadened CSP '+forbidden);
@@ -27,6 +37,40 @@ try {
  check(await installerDialog.locator('[data-installer-more]').isHidden(), 'empty state has no pagination');
  await installerDialog.locator('[data-dialog-apply]').click();
  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/assignment-order/selection')&&r.request().method()==='POST'&&r.status()===303),selection.getByRole('button',{name:'Сохранить состав',exact:true}).click()]);await page.waitForURL(c.origin+'/pilot/objects/4512/assignment-order/selection');
+ await fillDate(page,'appendixStartDate','2026-09-03');
+ const blockedTemplate = page.waitForResponse(r => r.url().endsWith('/template') && r.request().method() === 'POST');
+ await page.getByRole('button', {name:'Сформировать шаблон', exact:true}).click();
+ const rejectedTemplate = await blockedTemplate;
+ check(rejectedTemplate.status() === 422 && rejectedTemplate.headers()['x-template-error'] === 'stops_required', 'template rejected without stops');
+ check((await page.locator('[data-template-error]').innerText()).includes('количество остановок'), 'template explains missing stops');
+ await page.locator('a[href$="/originals/submit"]').first().click();
+ const blockedForm = page.locator('[data-original-upload-form]');
+ await blockedForm.locator('[name=original]').setInputFiles({name:'signed.pdf', mimeType:'application/pdf', buffer:Buffer.from(c.pdf,'base64')});
+ await blockedForm.locator('[name=externalDocumentNumber]').fill('1C-DO-4512');
+ await fillDate(blockedForm,'appendixStartDate','2026-09-03');
+ const blockedUpload = page.waitForResponse(r => r.url().endsWith('/originals') && r.request().method() === 'POST');
+ await blockedForm.locator('[data-original-submit]').click();
+ const rejectedUpload = await blockedUpload;
+ check(rejectedUpload.status() === 422 && (await rejectedUpload.json()).reasonCode === 'stops_required', 'original rejected without stops');
+ await blockedForm.locator('[data-original-status]').filter({hasText:'количество остановок'}).waitFor();
+ await page.goto(c.origin+'/pilot/objects/4512');
+ await page.locator('[data-object-details-edit]').click();
+ const details = page.locator('[data-object-details-dialog]');
+ await details.locator('[name=stops]').fill('12');
+ await details.locator('[name=weight]').fill('510');
+ const saveDetails=()=>Promise.all([page.waitForNavigation(),details.getByRole('button',{name:'Сохранить',exact:true}).click()]);
+ await saveDetails();
+ check((await nextAction.innerText()).includes('нет нормы премии пассажирского лифта'),'valid counts with unsupported capacity do not enable opening');
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:900});
+  check(await nextAction.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'readiness warning wraps at '+width);
+  await nextAction.screenshot({path:c.artifacts+'/readiness-'+width+'.png'});
+ }
+ await page.locator('[data-object-details-edit]').click();
+ await details.locator('[name=weight]').fill('630');
+ await saveDetails();
+ check((await nextAction.innerText()).includes('Подготовить распоряжение ФН81'), 'manual stops and corrected capacity clear the warning');
+ await page.locator('.fm2-next-action a[href$="/assignment-order/selection"]').click();
  await fillDate(page,'appendixStartDate','2026-09-03');
  const templateRequests=[];context.on('request',r=>{if(r.url().endsWith('/template'))templateRequests.push(r.method());});
  const downloadEvent=page.waitForEvent('download',{timeout:10000}).catch(()=>null);
@@ -61,7 +105,8 @@ try {
  await page.goto(originalUrl);await page.locator('a[href$="/originals/history"]').first().click();await page.getByRole('heading',{name:'История оригинала ФН81',exact:true}).waitFor();
  for(const [revision,encoded] of [[firstReceipt.currentRevisionId,c.pdf],[corrected.currentRevisionId,c.pdf2]]){const [download]=await Promise.all([page.waitForEvent('download'),page.locator('.shlz-file-row__actions a[href$="/'+revision+'/download"]').click()]);check(download.suggestedFilename()==='assignment-order-original.pdf','safe downloaded filename');const file=await download.path();check(fs.readFileSync(file).equals(Buffer.from(encoded,'base64')),'browser exact historical bytes');}
  await page.goto(c.origin+'/pilot/objects/4512');
- check(await page.getByRole('heading',{level:1}).isVisible(),'object identity heading visible');check((await page.getByRole('heading',{level:1}).innerText()).includes('Очень длинный адрес'),'long address rendered');check(await page.locator('.fm2-registration').getByText('Регистрационный номер',{exact:true}).isVisible(),'registration identity visible');check(await page.locator('.shlz-status').first().isVisible(),'business status visible');check(await page.locator('.fm2-next-action .shlz-button--primary:visible').count()===0,'working FKR card has no forbidden checklist command');for(const name of ['Сроки и готовность','Команда','Документы','История'])check(await page.getByRole('tab',{name,exact:true}).count()===1,'semantic tab '+name);await page.getByRole('tab',{name:'Команда',exact:true}).click();check(await page.getByText('Инженер строительного контроля',{exact:true}).first().isVisible(),'engineer context visible');await page.getByRole('tab',{name:'Сроки и готовность',exact:true}).click();check((await page.getByRole('status').allTextContents()).some(x=>x.includes('повреждена')),'corrupt technical state visible');
+ check(await page.getByRole('heading',{level:1}).isVisible(),'object identity heading visible');check((await page.getByRole('heading',{level:1}).innerText()).includes('Очень длинный адрес'),'long address rendered');check(await page.locator('.fm2-registration').getByText('Регистрационный номер',{exact:true}).isVisible(),'registration identity visible');check(await page.locator('.shlz-status').first().isVisible(),'business status visible');check(await page.locator('.fm2-next-action .shlz-button--primary:visible').count()===0,'working FKR card has no forbidden checklist command');for(const name of ['Сроки и готовность','Команда','Документы','История'])check(await page.getByRole('tab',{name,exact:true}).count()===1,'semantic tab '+name);await page.getByRole('tab',{name:'Команда',exact:true}).click();check(await page.getByText('Инженер строительного контроля',{exact:true}).first().isVisible(),'engineer context visible');await page.getByRole('tab',{name:'Сроки и готовность',exact:true}).click();
+ check(await page.locator('.fm2-static-passport .fm2-fact').filter({hasText:'Количество остановок'}).locator('dd').innerText()==='12','saved stops remain visible after opening');
  check(await page.locator('[name=action][value=open_confirmed]').count()===0,'opened card no repeated opening form');await page.setViewportSize({width:1440,height:1000});check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'desktop overflow');await page.screenshot({path:c.artifacts+'/preopening-desktop.png',fullPage:true});
  await page.setViewportSize({width:390,height:844});check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile overflow');await page.screenshot({path:c.artifacts+'/preopening-mobile.png',fullPage:true});
  c.email='engineer.preopening@shlz.ru';

@@ -51,6 +51,7 @@ $configConstructor=(new ReflectionMethod(ProductionInstallationProcessConfig::cl
 $database='t_pc001_'.bin2hex(random_bytes(6)); $token=bin2hex(random_bytes(3)); $processPrefix="pc001_{$token}_"; $legacyPrefix="pc001_legacy_{$token}_";
 $admin=compositionConnection();$admin->query("CREATE DATABASE `{$database}` DEFAULT CHARSET=utf8mb4");$admin->close();$connection=compositionConnection($database);
 try {
+    \FMonitor2\Tests\Support\ObjectStopsFixture::seed($connection, $processPrefix);
     ProductionProcessSchemaMigration::apply($connection,$processPrefix); WorkforceCatalogSchemaMigration::apply($connection,$processPrefix); ProcessUserCapabilitiesSchemaMigration::apply($connection,$processPrefix); ProcessCommandCapabilitiesSchemaMigration::apply($connection,$processPrefix);
     $connection->query("CREATE TABLE `{$legacyPrefix}fm_maintable` (id BIGINT UNSIGNED NOT NULL PRIMARY KEY,ordadr_address VARCHAR(500) NOT NULL,entrance VARCHAR(80) NOT NULL,regnumber VARCHAR(120) NOT NULL,workdatestart VARCHAR(40),workdateendadjusted VARCHAR(40),plan_finish_date VARCHAR(40),workdatefinish VARCHAR(40),ptoactdate VARCHAR(40)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $connection->query("CREATE TABLE `{$legacyPrefix}users_roles` (id BIGINT UNSIGNED NOT NULL PRIMARY KEY,name VARCHAR(300) NOT NULL,status INT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");

@@ -6,7 +6,7 @@ require __DIR__.'/PreopeningFixture.php';
 // YII2-INSTALLER-DIRECTORY-ASSIGNMENTS-001 A1-A5: real native workflow then real Yii directory HTTP.
 $f=null;
 try {
-    $f=new PreopeningFixture(dirname(__DIR__,2));$f->countDirectoryQueries=true;
+    $f=new PreopeningFixture(dirname(__DIR__,2), seedNorm: true);$f->countDirectoryQueries=true;
     $f->insert($f->p.'fm2_pilot_role_permissions',['role_id'=>1,'permission'=>'installers.read']);
     $f->start();
     $denied=[];assertSameValue(303,$f->login($denied,95)['status'],'plausible user login');

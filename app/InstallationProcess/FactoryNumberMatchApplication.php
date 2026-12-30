@@ -9,7 +9,7 @@ namespace FMonitor2\InstallationProcess;
  */
 final class FactoryNumberMatchApplication
 {
-    public const MATCHING_RULES_VERSION='factory-number-match-runtime-v6';
+    public const MATCHING_RULES_VERSION='factory-number-match-runtime-v7';
     public const SYNTAX_RULES_VERSION='factory-local-address-syntax-v1';
     private array $syntaxCache;
     private array $newSyntaxCache=[];
@@ -134,7 +134,11 @@ final class FactoryNumberMatchApplication
         $unitNumbers = [];
         $numberUnits = [];
         $linked = [];
-        foreach ($objects as $object) {
+        foreach ($objects as $objectIndex => $object) {
+            $stops = FactoryNumberTargetValue::stopsCount($object['stopsCount']);
+            if ($object['stopsCount'] !== $stops) {
+                $objects[$objectIndex]['stopsCount'] = $stops;
+            }
             if (!FactoryNumberTargetValue::isMissing($object['factoryNumber'])) {
                 $linked[trim((string) $object['factoryNumber'])] = [];
             }
@@ -188,6 +192,7 @@ final class FactoryNumberMatchApplication
 
         $matrix = [];
         $sourceDegree = [];
+        $possibleOwnerWithoutStops = [];
         foreach ($objects as $objectIndex => $object) {
             $houseKey = serialize($object['houseId']);
             $entranceKey = $this->entranceKey($object['entrance']);
@@ -208,15 +213,23 @@ final class FactoryNumberMatchApplication
                     !$exact || $candidate['houseReferenceConflict'] => 'possible_unknown',
                     default => $this->equipmentEdge($object, $candidate),
                 };
-                $matrix[$objectIndex][$rowIndex] = ['candidate' => $candidate, 'edge' => $edge];
+                // A lift without stops cannot receive a proposal, but can still own the ERP row.
                 if ($edge !== 'contradicted') {
                     $sourceDegree[$rowIndex] = ($sourceDegree[$rowIndex] ?? 0) + 1;
+                    if ($object['stopsCount'] === null) $possibleOwnerWithoutStops[$rowIndex] = true;
+                }
+                if ($object['stopsCount'] !== null) {
+                    $matrix[$objectIndex][$rowIndex] = ['candidate' => $candidate, 'edge' => $edge];
                 }
             }
         }
 
         $results = [];
         foreach ($objects as $objectIndex => $object) {
+            if ($object['stopsCount'] === null) {
+                $results[] = FactoryNumberTargetValue::stopsRequired($object);
+                continue;
+            }
             $entries = $matrix[$objectIndex] ?? [];
             $candidates = array_column($entries, 'candidate');
             usort($candidates, static fn (array $a, array $b): int => [(string) $a['unitId'], (string) $a['surveyId']] <=> [(string) $b['unitId'], (string) $b['surveyId']]);
@@ -291,7 +304,7 @@ final class FactoryNumberMatchApplication
                     default => 'equipment_review',
                 };
                 unset($result['qualifiedUnitId']);
-            }elseif(count($result['candidates'])===1){
+            }elseif(count($result['candidates'])===1 && !isset($possibleOwnerWithoutStops[array_key_first($entries)])){
                 $proposal=$result['candidates'][0];
                 if(!isset($withdrawnSurveys[(string)$proposal['surveyId']])&&!($proposal['houseReferenceConflict']??false)&&($proposal['addressMatch']??null)==='same_entrance'&&is_string($proposal['factoryNumber'])&&preg_match('/^[0-9]+\.[0-9]{2}$/D',$proposal['factoryNumber'])){
                     $result['numberProposal']=['factoryNumber'=>$proposal['factoryNumber'],'surveyId'=>$proposal['surveyId'],'status'=>'review'];
@@ -714,19 +727,12 @@ final class FactoryNumberMatchApplication
     {
         if(($candidate['_active']??null)===false)return 'contradicted';
         $unknown = false;
-        foreach (['capacityKg', 'speedMps'] as $field) {
+        foreach (['capacityKg', 'speedMps', 'stopsCount'] as $field) {
             if (($object[$field] ?? null) === null || $candidate[$field] === null) {
                 $unknown = true;
             } elseif (!$this->valuesEqual($field, $object[$field], $candidate[$field])) {
                 return 'contradicted';
             }
-        }
-        if (($object['stopsCount'] ?? null) !== null && $candidate['stopsCount'] !== null
-            && $object['stopsCount'] !== $candidate['stopsCount']) {
-            return 'contradicted';
-        }
-        if (($object['stopsCount'] ?? null) !== null && $candidate['stopsCount'] === null) {
-            $unknown = true;
         }
         return $unknown ? 'possible_unknown' : 'proven';
     }
@@ -775,16 +781,13 @@ final class FactoryNumberMatchApplication
             $fm = $object[$field] ?? null;
             $raw = $candidate['rawRefs'][$reference];
             $source = $candidate[$field];
-            if ($field === 'stopsCount' && $fm === null && $source !== null) {
-                continue;
-            }
-            if (($field === 'capacityKg' || $field === 'speedMps') && $fm === null && $raw === null) {
+            if ($fm === null && $raw === null) {
                 $result[] = ['field' => $field, 'fm' => null, 'source' => null, 'state' => 'missing_both'];
                 continue;
             }
             if ($raw !== null && $source === null) {
                 $result[] = ['field' => $field, 'fm' => $fm, 'source' => $raw, 'state' => 'unknown_unmapped'];
-            } elseif ($fm === null && $source !== null && $field !== 'stopsCount') {
+            } elseif ($fm === null && $source !== null) {
                 $result[] = ['field' => $field, 'fm' => null, 'source' => $source, 'state' => 'missing_in_fm'];
             } elseif ($fm !== null && $raw === null) {
                 $result[] = ['field' => $field, 'fm' => $fm, 'source' => null, 'state' => 'missing_in_1c'];

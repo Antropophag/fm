@@ -25,6 +25,9 @@ final class MariaDbFactoryNumberLinkStore
             $run=$this->one("SELECT manifest_json FROM `{$this->p}fm2_factory_match_runs` WHERE run_id=?",[$head['run_id']]);$manifest=$run===null?[]:json_decode($run['manifest_json'],true,64,JSON_THROW_ON_ERROR);$envelope=$manifest['envelope']??[];
             if(!$this->freshQualifiedEnvelope($envelope,$now,($manifest['previewSourceStatus']??null)==='ready'))return$this->rollback(['status'=>'skipped','reasonCode'=>'candidate_not_ready']);
             [$target,$result]=$this->publicationRows($head['run_id'],$c->objectId);
+            if ($target !== null && !ObjectDetailsFieldRegistry::validStops($target['stopsCount'] ?? null)) {
+                return $this->rollback(['status'=>'skipped', 'reasonCode'=>'stops_required']);
+            }
             if($target===null||$result===null||($result['status']??null)!=='qualified_unique'||!is_string($result['qualifiedUnitId']??null)){return $this->rollback(['status'=>'skipped','reasonCode'=>'candidate_not_ready']);}
             $candidate=null;foreach($result['candidates']??[]as$row)if(($row['unitId']??null)===$result['qualifiedUnitId']){$candidate=$row;break;}
             if(!is_array($candidate)||!is_string($candidate['factoryNumber']??null)||preg_match('/^[0-9]+\.[0-9]{2}$/D',$candidate['factoryNumber'])!==1)return$this->rollback(['status'=>'skipped','reasonCode'=>'candidate_not_ready']);
@@ -35,6 +38,9 @@ final class MariaDbFactoryNumberLinkStore
             if(array_key_exists('zavnumber',$values)&&$values['zavnumber']===null)return$this->rollback(['status'=>'skipped','reasonCode'=>'manual_hold']);
             if($revision!==$c->expectedDetailsRevision||(int)($target['detailsRevision']??-1)!==$c->expectedDetailsRevision)return$this->rollback(['status'=>'conflict','reasonCode'=>'input_changed','revision'=>$revision]);
             $details=MariaDbEffectiveObjectDetails::create($this->db,$this->p,$this->p)->read($c->objectId);$effective=['address'=>$details['address']['value']??null,'registrationNumber'=>$details['regnumber']['value']??null,'entrance'=>$details['entrance']['value']??null,'factoryNumber'=>$details['zavnumber']['value']??null,'capacityKg'=>$details['weight']['value']??null,'speedMps'=>$details['speed']['value']??null,'stopsCount'=>$details['stops']['value']??null];
+            if (!ObjectDetailsFieldRegistry::validStops($effective['stopsCount'])) {
+                return $this->rollback(['status'=>'skipped', 'reasonCode'=>'stops_required']);
+            }
             if(!$this->sameTarget($target,$effective))return$this->rollback(['status'=>'conflict','reasonCode'=>'input_changed']);
             if(!FactoryNumberTargetValue::isMissing($effective['factoryNumber']))return$this->rollback(['status'=>'skipped','reasonCode'=>'already_linked']);
             $duplicate=$this->one("SELECT m.id object_id FROM `{$this->p}fm_maintable` m LEFT JOIN `{$this->p}fm2_object_detail_edits` e ON e.object_id=m.id WHERE m.id<>? AND BINARY (CASE WHEN JSON_CONTAINS_PATH(e.values_json,'one','$.zavnumber') THEN NULLIF(JSON_UNQUOTE(JSON_EXTRACT(e.values_json,'$.zavnumber')),'null') ELSE m.zavnumber END)=BINARY ? ORDER BY m.id LIMIT 1 FOR UPDATE",[$c->objectId,$number]);
@@ -66,7 +72,16 @@ final class MariaDbFactoryNumberLinkStore
         if((int)($result['objectId']??0)!==$object||!is_array($result['fm']??null))return[null,null];
         return[$result['fm'],$result];
     }
-    private function sameTarget(array$t,array$e):bool{foreach(['readableAddress'=>'address','registrationNumber'=>'registrationNumber','entrance'=>'entrance','capacityKg'=>'capacityKg','stopsCount'=>'stopsCount']as$left=>$right)if((string)($t[$left]??'')!==(string)($e[$right]??''))return false;if($this->speed($t['speedMps']??null)!==$this->speed($e['speedMps']??null))return false;return FactoryNumberTargetValue::isMissing($t['factoryNumber']??null)&&FactoryNumberTargetValue::isMissing($e['factoryNumber']??null);}
+    private function sameTarget(array $target, array $effective): bool
+    {
+        foreach (['readableAddress'=>'address','registrationNumber'=>'registrationNumber','entrance'=>'entrance','capacityKg'=>'capacityKg'] as $left=>$right) {
+            if ((string)($target[$left] ?? '') !== (string)($effective[$right] ?? '')) return false;
+        }
+        return (int)$target['stopsCount'] === (int)$effective['stopsCount']
+            && $this->speed($target['speedMps'] ?? null) === $this->speed($effective['speedMps'] ?? null)
+            && FactoryNumberTargetValue::isMissing($target['factoryNumber'] ?? null)
+            && FactoryNumberTargetValue::isMissing($effective['factoryNumber'] ?? null);
+    }
     private function speed(mixed$v):string{$s=(string)($v??'');$s=match($s){'44'=>'1.0','134'=>'1.6',default=>$s};if(!str_contains($s,'.'))return$s;return rtrim(rtrim($s,'0'),'.');}
     private function freshQualifiedEnvelope(array$e,string$now,bool$publishedReady):bool
     {

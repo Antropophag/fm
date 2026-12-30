@@ -24,7 +24,7 @@ try {
  $f->db->query("UPDATE {$p}fm2_migration_classification_provenance SET category='excluded' WHERE legacy_object_id=451300");assertSameValue([],$owner->read(9101,'451300','',1)['objects'],'excluded provenance not admitted');
  $f->close();$f=null;
  // Native lineage comes from already-approved public selection and original commands.
- $original=new FMonitor2\Tests\Support\SelectedOriginalFixture();$db=$original->selection->db;
+ $original=new FMonitor2\Tests\Support\SelectedOriginalFixture(seedStops: false);$db=$original->selection->db;
  // Complete synthetic active identities before the current schema validates them.
  $fixtureHash=password_hash('Synthetic coherent lineage 2026!',PASSWORD_ARGON2ID);$seed=$db->prepare("INSERT INTO fm2_pilot_auth_credentials(user_id,email_normalized,password_hash,password_set_at,updated_at) SELECT u.user_id,LOWER(TRIM(u.email)),?,u.source_updated_at,u.source_updated_at FROM fm2_pilot_users u LEFT JOIN fm2_pilot_auth_credentials c ON c.user_id=u.user_id WHERE u.activation_state='active' AND c.user_id IS NULL");$seed->execute([$fixtureHash]);$seed->close();
  $migration=FMonitor2\InstallationProcess\CanonicalMigrationApplication::run($db,'',FMonitor2\InstallationProcess\ProductionPilotMigrationCatalogue::migrations());assertSameValue(0,$migration['exitCode'],'canonical v24 native fixture');

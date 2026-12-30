@@ -44,7 +44,7 @@ try {
 foreach([false,true] as $correct) {
     $f=null;
     try {
-        $f=new PreopeningFixture(dirname(__DIR__,2));$f->start();$cookies=[];$f->login($cookies);assertSameValue(303,$f->selection($cookies)['status'],'native selection');
+        $f=new PreopeningFixture(dirname(__DIR__,2), seedNorm: true);$f->start();$cookies=[];$f->login($cookies);assertSameValue(303,$f->selection($cookies)['status'],'native selection');
         $metadata=array_replace($f->metadata($cookies),['appendixStartDate'=>'2026-09-03']);
         $response=$f->upload($cookies,$metadata);assertSameValue(201,$response['status'],'initial compound upload');$original=json_decode($response['body'],true,512,JSON_THROW_ON_ERROR);
         $applications=$f->rows('fm2_assignment_order_applications');$oldOriginals=$f->rows('fm2_assignment_order_original_revisions');$firstCase=$f->rows('fm2_installation_cases')[0];
@@ -78,7 +78,7 @@ foreach([false,true] as $correct) {
     } finally {if($f instanceof PreopeningFixture)$f->close();}
 }
 $f=null;try{
- $f=new PreopeningFixture(dirname(__DIR__,2));$f->start();$cookies=[];$f->login($cookies);$f->selection($cookies);$raw=$f->nativeOriginal();$metadata=array_replace($f->metadata($cookies,'22222222-2222-4222-8222-000000000080'),['mode'=>'correction','rootOriginalId'=>$raw->rootOriginalId(),'targetRevisionId'=>$raw->currentRevisionId(),'expectedCurrentRevisionId'=>$raw->currentRevisionId(),'correctionReason'=>'Stale selection']);
+ $f=new PreopeningFixture(dirname(__DIR__,2), seedNorm: true);$f->start();$cookies=[];$f->login($cookies);$f->selection($cookies);$raw=$f->nativeOriginal();$metadata=array_replace($f->metadata($cookies,'22222222-2222-4222-8222-000000000080'),['mode'=>'correction','rootOriginalId'=>$raw->rootOriginalId(),'targetRevisionId'=>$raw->currentRevisionId(),'expectedCurrentRevisionId'=>$raw->currentRevisionId(),'correctionReason'=>'Stale selection']);
  // Setup a signed-document binding for the lower-level native original while keeping this case unopened.
  $revision=$f->rows('fm2_assignment_order_original_revisions')[0];
  $f->insert($f->p.'fm2_assignment_order_original_starts',['request_id'=>$revision['request_id'],'installation_case_id'=>6101,'object_id'=>4512,'assignment_order_id'=>81,'actor_user_id'=>18,'mode'=>'initial','document_date'=>$revision['document_date'],'appendix_start_date'=>'2026-09-02','external_document_number'=>'FIXTURE-1C-DO','pdf_sha256'=>$revision['pdf_sha256'],'byte_size'=>(int)$revision['byte_size'],'semantic_fingerprint'=>str_repeat('b',64),'created_at_utc'=>'2026-09-01 09:00:00.000000']);

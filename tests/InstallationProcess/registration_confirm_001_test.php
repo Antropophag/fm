@@ -21,6 +21,29 @@ $environment->setRenderedArtifacts([
     ['type'=>'order','filename'=>'assignment-order-4512-v1.pdf','mediaType'=>'application/pdf','bytes'=>'ORDER-PREPARE-002 example A order document'],
     ['type'=>'appendix','filename'=>'assignment-order-4512-v1-appendix.pdf','mediaType'=>'application/pdf','bytes'=>'ORDER-PREPARE-002 example A appendix'],
 ]);
+$readinessFailures = [
+    'stops_required' => 'stops',
+    'capacity_required' => 'weight',
+    'premium_norm_unresolved' => null,
+    'shaft_coefficient_unresolved' => 'pitmaterial',
+    'contract_norm_required' => 'contractNormDays',
+    'object_evidence_invalid' => null,
+];
+foreach ($readinessFailures as $reason => $field) {
+    $blocked = clone $environment;
+    if ($reason === 'stops_required') unset($blocked->objectStops[4512]);
+    else $blocked->readinessReasons[4512] = $reason;
+    $rejected = (new InstallationProcess($blocked))->prepareAssignmentOrder(4512, [1042], 73, 18);
+    assertSameValue([false, strtoupper($reason), $field], [$rejected['accepted'], $rejected['violations'][0]['code'], $rejected['violations'][0]['field']], "$reason prevents preparation.");
+    assertSameValue(0, $blocked->getRenderCallCount(), 'No artifact is rendered on rejection.');
+    $state = $blocked->getInstallationObjectProcess(4512);
+    assertSameValue([], $state['assignmentOrders'], 'No order is prepared.');
+    assertSameValue([[
+        'type' => 'assignment_order_prepare_rejected', 'occurredAt' => '2026-08-26T21:30:00+00:00', 'actorId' => 18,
+        'payload' => ['reasonCodes' => [strtoupper($reason)], 'missingFields' => $field === null ? [] : [$field], 'installerCount' => 1, 'controlEngineerProvided' => true],
+    ]], $state['events'], 'Only the preparation rejection is recorded.');
+}
+
 $process=new InstallationProcess($environment);
 assertSameValue(['accepted'=>true,'assignmentOrderVersion'=>1,'status'=>'prepared','assignmentOrderDate'=>'2026-08-27','organizationType'=>'individual'],$process->prepareAssignmentOrder(4512,[1042],73,18),'Fixture must establish the approved prepared version.');
 
@@ -31,6 +54,17 @@ $environment->forbidInstallationObjectSnapshotReads();
 $environment->forbidInstallerSnapshotReads();
 $environment->forbidEngineerSnapshotReads();
 $environment->forbidRendering();
+
+$prepared = $environment->loadInstallationObjectProcessAtRevision(4512);
+foreach ($readinessFailures as $reason => $field) {
+    if ($reason === 'stops_required') $environment->objectStops[4512] = 0;
+    else $environment->readinessReasons[4512] = $reason;
+    $rejected = $process->confirmOrderRegistration(4512, 1, '12-Р', 'manual', 18);
+    assertSameValue([false, strtoupper($reason), $field], [$rejected['accepted'], $rejected['violations'][0]['code'], $rejected['violations'][0]['field']], "$reason prevents registration of a prepared order.");
+    assertSameValue($prepared, $environment->loadInstallationObjectProcessAtRevision(4512), 'Rejected registration leaves the prepared version unchanged.');
+    $environment->objectStops[4512] = 9;
+    unset($environment->readinessReasons[4512]);
+}
 
 assertSameValue([
     'accepted'=>true,'assignmentOrderVersion'=>1,'status'=>'registered','registrationNumber'=>'12-Р','registeredAt'=>'2026-08-28T12:15:30+03:00','registrationActorType'=>'user','registrationActorId'=>18,'registrationSource'=>'manual','externalRegistrationId'=>null,'processState'=>'assignment_order_prepared',

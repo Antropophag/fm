@@ -59,7 +59,7 @@ final readonly class MariaDbConfirmedOriginalOpening
             $committing=true;if(!$s->db->commit())throw new \RuntimeException();$owned=false;return$result;
         }catch(\Throwable $e){
             if($owned)try{$s->db->rollback();}catch(\Throwable){$committing=true;}
-            $allowed=['invalid_command','authorization_denied','object_not_found','original_changed','original_requires_reapplication','application_changed','target_not_current','already_open','request_id_conflict','actual_start_before_order_or_future','completion_document_exists','object_completed','object_has_pto_act','installer_not_employed','control_engineer_required','control_engineer_not_eligible','document_date_in_future'];
+            $allowed=[...\FMonitor2\InstallationProcess\InstallationReadiness::REASONS,'invalid_command','authorization_denied','object_not_found','original_changed','original_requires_reapplication','application_changed','target_not_current','already_open','request_id_conflict','actual_start_before_order_or_future','completion_document_exists','object_completed','object_has_pto_act','installer_not_employed','control_engineer_required','control_engineer_not_eligible','document_date_in_future'];
             return$failure($committing?'persistence_outcome_unknown':(in_array($e->getMessage(),$allowed,true)?$e->getMessage():'dependency_unavailable'));
         }
     }

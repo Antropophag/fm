@@ -12,7 +12,7 @@ final class ObjectRegisterPagingFixture
 
     public function __construct(public readonly string $prefix)
     {
-        $this->original=new SelectedOriginalFixture($prefix);
+        $this->original=new SelectedOriginalFixture($prefix, seedStops: false);
         $this->db=$this->original->selection->db;
         try{self::seed($this->original,$prefix,1);}catch(\Throwable $error){$this->close();throw $error;}
     }

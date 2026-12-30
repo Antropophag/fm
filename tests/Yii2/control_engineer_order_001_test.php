@@ -6,7 +6,7 @@ use FMonitor2\InstallationProcess\MariaDbControlEngineerAssignmentReader;
 
 $f=null;
 try {
-    $f=new PreopeningFixture(dirname(__DIR__,2));$p=$f->p;
+    $f=new PreopeningFixture(dirname(__DIR__,2), seedNorm: true);$p=$f->p;
     $f->insert($p.'fm2_pilot_users',['user_id'=>74,'full_name'=>'Инженер нового распоряжения','email'=>'order-engineer@example.test','status'=>1,'activation_state'=>'active','session_version'=>1,'source_updated_at'=>'2026-09-15T09:00:00+03:00']);
     $f->insert($p.'fm2_pilot_user_roles',['user_id'=>74,'role_id'=>2,'origin'=>'fixture','assigned_at'=>'2026-09-15T09:00:00+03:00']);
     $reader=new MariaDbControlEngineerAssignmentReader($f->db,$p);

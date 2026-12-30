@@ -5,6 +5,73 @@ require_once dirname(__DIR__,2).'/app/AssignmentOrderOriginal/AssignmentOrderOri
 use FMonitor2\Tests\Support\OriginalStartFixture as F;
 use FMonitor2\AssignmentOrderComposition as C;
 use FMonitor2\AssignmentOrderOriginal as O;
+use FMonitor2\InstallationProcess as I;
+use FMonitor2\Tests\Support\ContractNormFixture;
+
+function assertStartBlocked(F $f, string $reason): void
+{
+    $before = $f->snapshot();
+    $result = $f->owner()->submit($f->command(), 4512, '2026-09-20', '1C-DO-START');
+    assertSameValue(['rejected', $reason, false, null, null],
+        [$result['status'], $result['reasonCode'], $result['retryable'], $result['original'], $result['opening']], "signed upload: $reason");
+    assertSameValue([], $f->rows('fm2_assignment_order_original_starts'), "$reason: no start intent");
+    assertSameValue([], $f->rows('fm2_assignment_order_original_requests'), "$reason: no receipt");
+    assertSameValue($before, $f->snapshot(), "$reason: no original, file or opening facts");
+}
+
+function assertStartRestored(F $f, string $reason): void
+{
+    $result = $f->owner()->submit($f->command(), 4512, '2026-09-20', '1C-DO-START');
+    assertSameValue(['accepted', 'working', 1], [$result['status'], $f->case()['process_state'], $f->openingCount()],
+        "$reason: the same upload opens work once after correction");
+    echo "PASS signed upload blocked and restored: $reason\n";
+}
+
+foreach ([
+    // Floors remain populated when the imported stop count is absent.
+    ['stops_required', 'stops', null, '8'],
+    ['capacity_required', 'weight', null, '630'],
+    ['premium_norm_unresolved', 'stops', '31', '9'],
+    ['premium_norm_unresolved', 'weight', '510', '630'],
+    ['shaft_coefficient_unresolved', 'pitmaterial', 'Неизвестный материал', '41'],
+] as [$reason, $field, $imported, $correction]) {
+    $f = new F();
+    try {
+        $snapshot = json_decode($f->rows('fm2_pilot_object_details')[0]['payload_json'], true, flags: JSON_THROW_ON_ERROR);
+        if ($imported === null) unset($snapshot['fields'][$field]);
+        else $snapshot['fields'][$field] = ['raw'=>$imported, 'display'=>$imported];
+        $json = json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $f->db->prepare('UPDATE start_fm2_pilot_object_details SET payload_json=?,content_sha256=? WHERE object_id=4512')
+            ->execute([$json, hash('sha256', $json)]);
+        assertStartBlocked($f, $reason);
+
+        $f->db->query('ALTER TABLE start_fm_maintable ADD zavnumber VARCHAR(120)');
+        I\FactoryNumberReconciliationSchemaMigration::apply($f->db, F::PREFIX);
+        ContractNormFixture::grants($f->db, F::PREFIX);
+        $editor = I\ProductionObjectDetailsEditFactory::create($f->db, F::PREFIX, static fn()=>'2026-09-05T09:00:00Z');
+        $edit = $editor->edit(new I\ObjectDetailsEditCommand('11111111-2222-4333-8444-555555555555', 4512, 18, 0, [$field=>$correction]));
+        assertSameValue('applied', $edit['status'], "manual correction of $field");
+        assertStartRestored($f, $reason);
+    } finally { $f->close(); }
+}
+
+$f = new F(seedNorm: false);
+try {
+    assertStartBlocked($f, 'contract_norm_required');
+    ContractNormFixture::record($f->db, F::PREFIX);
+    assertStartRestored($f, 'contract_norm_required');
+} finally { $f->close(); }
+
+$f = new F();
+try {
+    $f->db->query("INSERT INTO start_fm2_object_detail_edits VALUES (4512,1,JSON_OBJECT('stops',8,'weight',630,'pitmaterial','41'),NOW(),18)");
+    $f->db->query("UPDATE start_fm2_pilot_object_details SET content_sha256=REPEAT('0',64) WHERE object_id=4512");
+    assertStartBlocked($f, 'object_evidence_invalid');
+    $f->db->query('DELETE FROM start_fm2_pilot_object_details WHERE object_id=4512');
+    assertStartBlocked($f, 'object_evidence_invalid');
+    FMonitor2\Tests\Support\ObjectStopsFixture::seed($f->db, F::PREFIX);
+    assertStartRestored($f, 'object_evidence_invalid');
+} finally { $f->close(); }
 
 // ACTUAL-START-FROM-ORDER-001 A1–A6/A9. Expected dates come from owner examples, not production projections.
 foreach (['2026-09-20','2026-09-01'] as $date) {

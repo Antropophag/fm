@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
+use FMonitor2\InstallationProcess\InstallationReadiness;
 use FMonitor2\InstallationProcess\ObjectDetailsEditCommand;
 use FMonitor2\InstallationProcess\ObjectDetailsFieldRegistry;
 
@@ -26,6 +27,25 @@ assertSameValue(['value'=>'7','raw'=>'7','display'=>'7','unit'=>null,'referenceL
 assertSameValue(['value'=>'9','raw'=>'9','display'=>'9','unit'=>null,'referenceLabel'=>'9'],$registry->snapshot('pitmaterial','9'),'unresolved material code remains truthful raw display');
 assertSameValue(['zavnumber'=>null],$registry->normalizePatch(['zavnumber'=>'']),'explicit nullable clear');
 assertSameValue(['zavnumber'=>'0'],$registry->normalizePatch(['zavnumber'=>'0']),'factory zero stored as exact identity; consumers exclude it');
+
+$fields = [
+    'stops' => ['raw' => '9'],
+    'weight' => ['raw' => '630'],
+    'pitmaterial' => ['display' => 'Кирпич'],
+];
+assertSameValue(null, InstallationReadiness::technicalReason($fields), 'FKR passenger norm needs neither an explicit lift type nor contract data in the UI');
+assertSameValue('stops_required', InstallationReadiness::technicalReason(['floors' => ['raw' => 9]]), 'Floors cannot substitute stops, even when capacity is also missing');
+foreach ([null, '', 0, '1.5', true, 201] as $stops) {
+    assertSameValue('stops_required', InstallationReadiness::technicalReason(['stops' => ['raw' => $stops]] + $fields), 'Stops follow the card editor rules');
+}
+assertSameValue('capacity_required', InstallationReadiness::technicalReason(['stops' => ['raw' => 9]]), 'Capacity precedes premium and material checks');
+assertSameValue('capacity_required', InstallationReadiness::technicalReason(['weight' => ['raw' => '630 кг']] + $fields), 'Capacity must be numeric kilograms');
+assertSameValue('premium_norm_unresolved', InstallationReadiness::technicalReason(['stops' => ['raw' => 31]] + $fields), 'A valid stop count can lack a premium norm');
+assertSameValue('premium_norm_unresolved', InstallationReadiness::technicalReason([
+    'stops' => ['raw' => 9], 'weight' => ['raw' => 2500], 'lift_type' => ['display' => 'Грузовой'],
+]), 'A cargo-only norm cannot qualify FKR equipment, even before checking shaft material');
+assertSameValue('shaft_coefficient_unresolved', InstallationReadiness::technicalReason(['pitmaterial' => $registry->snapshot('pitmaterial', '9')] + $fields), 'An unresolved material reference is not a coefficient');
+assertSameValue(null, InstallationReadiness::technicalReason(['pitmaterial' => $registry->snapshot('pitmaterial', 'metal_mesh')] + $fields), 'Resolved manual shaft material qualifies');
 
 $command=new ObjectDetailsEditCommand('22222222-2222-4222-8222-222222222222',4512,18,0,['address'=>'Новый адрес']);
 assertSameValue([4512,18,0,['address'=>'Новый адрес']],[$command->objectId,$command->actorId,$command->expectedRevision,$command->patch],'typed public command');
