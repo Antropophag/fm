@@ -245,6 +245,13 @@ if(detailsDialog&&detailsTrigger){
     }
   };
   const close=()=>{reset();detailsDialog.close();};
+  detailsForm?.addEventListener('submit',event=>{
+    // Constructing FormData runs the same unchanged-field filter as the actual POST.
+    const patch=new FormData(detailsForm);
+    for(const name of persistedValues.keys())if(patch.has(name))return;
+    event.preventDefault();
+    close();
+  });
   detailsTrigger.addEventListener('click',()=>{
     detailsDialog.showModal();
     detailsDialog.querySelector('.shlz-modal__body').scrollTop = 0;
