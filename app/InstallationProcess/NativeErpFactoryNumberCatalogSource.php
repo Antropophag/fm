@@ -92,5 +92,5 @@ final class NativeErpFactoryNumberCatalogSource
         try{new \DateTimeImmutable($value);return true;}catch(\Throwable){return false;}
     }
     private function surveyKeys():array{return['survey_id','number','deleted','test_order','posted','modified_at','address','separate_address','entrance','address_ref','capacity_ref','speed_ref','stops_ref','contract_ref','model_ref','project','shaft_width','shaft_depth','rise','tflex_key','in_period'];}
-    private function orderKeys():array{return['erp_id','number','deleted','posted','status_ref','status_label','order_date','shipment_at','planned_production_at','contract_ref','address','address_fields','address_value','order_type'];}
+    private function orderKeys():array{return['erp_id','number','deleted','posted','status_ref','status_label','order_date','shipment_at','planned_production_at','acceptance_date','contract_ref','address','address_fields','address_value','order_type'];}
 }

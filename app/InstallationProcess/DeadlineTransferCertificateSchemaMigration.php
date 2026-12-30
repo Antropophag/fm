@@ -7,7 +7,10 @@ final class DeadlineTransferCertificateSchemaMigration
  public static function apply(\mysqli$db,string$p):array{
   if(preg_match('/^[A-Za-z0-9_]{0,25}$/D',$p)!==1)throw new \InvalidArgumentException('INVALID_TABLE_PREFIX');$missing=[];
   foreach(self::TABLES as$s){$n=$p.'fm2_deadline_certificate_'.$s;if(!self::exists($db,$n))$missing[]=$s;elseif(!self::compatible($db,$p,$s))return['applied'=>false,'schemaVersion'=>26,'reason'=>'SCHEMA_MIGRATION_CONFLICT'];}
-  foreach($missing as$s)$db->query(self::ddl($p,$s));self::grants($db,$p);return['applied'=>$missing!==[],'schemaVersion'=>26,'tablesCreated'=>array_map(fn($s)=>$p.'fm2_deadline_certificate_'.$s,$missing)];}
+  foreach($missing as$s)$db->query(self::ddl($p,$s));
+  // Seed defaults on installation only; replay must respect later role edits.
+  if($missing!==[])self::grants($db,$p);
+  return['applied'=>$missing!==[],'schemaVersion'=>26,'tablesCreated'=>array_map(fn($s)=>$p.'fm2_deadline_certificate_'.$s,$missing)];}
  public static function isCompleteCompatible(\mysqli$db,string$p):bool{foreach(self::TABLES as$s)if(!self::exists($db,$p.'fm2_deadline_certificate_'.$s)||!self::compatible($db,$p,$s))return false;return true;}
  private static function exists(\mysqli$db,string$n):bool{$q=$db->prepare('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?');$q->execute([$n]);return(bool)$q->get_result()->fetch_column();}
  private static function compatible(\mysqli$db,string$p,string$s):bool{

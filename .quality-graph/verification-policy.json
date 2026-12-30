@@ -826,6 +826,23 @@
       ]
     },
     {
+      "name": "role-definition-events-schema",
+      "patterns": [
+        "app/IdentityAccess/MariaDbRoleDefinitions.php",
+        "app/InstallationProcess/DeadlineTransferCertificateSchemaMigration.php",
+        "app/InstallationProcess/RoleDefinitionEventsSchemaMigration.php",
+        "app/RuntimeRestore/RuntimeRecoverySchemaV53.php"
+      ],
+      "verifiers": [
+        "tests/InstallationProcess/deadline_transfer_certificate_schema_001_test.php",
+        "tests/InstallationProcess/role_definition_events_schema_001_test.php",
+        "tests/Yii2/role_definitions_001_test.php"
+      ],
+      "consumers": [
+        "canonical-migration-frontier"
+      ]
+    },
+    {
       "name": "canonical-migration-frontier",
       "patterns": [
         "app/InstallationProcess/CanonicalMigrationApplication.php",
@@ -1368,6 +1385,7 @@
       "patterns": [
         "app/InstallationProcess/ErpFactoryNumberCatalogSource.php",
         "app/InstallationProcess/FactoryNumberMatchApplication.php",
+        "app/InstallationProcess/FactoryNumberAssignmentEvidence.php",
         "app/InstallationProcess/FactoryNumberExistingIssues.php",
         "app/Jobs/ErpFactoryNumberCandidateJobHandler.php",
         "app/YiiRuntime/Controllers/ObjectCardController.php",

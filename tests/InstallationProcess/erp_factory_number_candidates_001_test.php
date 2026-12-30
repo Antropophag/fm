@@ -62,11 +62,16 @@ assertSameValue(['stops_required', false, false, null],
 $x['targets']['objects'][0]['factoryNumber'] = null;
 $x['targets']['objects'][] = array_replace($x['targets']['objects'][0], ['objectId'=>2, 'stopsCount'=>9]);
 $x['targets']['objects'][0]['capacityKg'] = 630;
+assertSameValue('entrance_count_mismatch', objectResult($app->preview($x), 2)['status'], 'even the excluded lift counts toward the entrance inventory');
+$x['source']['rows'][]=array_replace($x['source']['rows'][0],['surveyId'=>'survey-2','orderId'=>'order-2','unitId'=>'unit-2','factoryNumber'=>'00124.26','capacityRef'=>'capacity-630']);
 assertSameValue('qualified_unique', objectResult($app->preview($x), 2)['status'], 'a known capacity mismatch still rules out an excluded lift');
+$x['source']['rows'][1]['capacityRef']='capacity-400';
+$x['source']['rows'][1]['stopsRef']='stops-12';
 $x['targets']['objects'][0]['capacityKg'] = 400;
 $x['targets']['objects'][0]['stopsCount'] = '12';
 assertSameValue('qualified_unique', objectResult($app->preview($x), 2)['status'], 'different stops resolve the competing lift');
 array_pop($x['targets']['objects']);
+array_pop($x['source']['rows']);
 $x['targets']['objects'][0]['stopsCount'] = '9';
 $r = objectResult($app->preview($x));
 assertSameValue(['qualified_unique', '00123.26'], [$r['status'], $r['numberProposal']['factoryNumber']], 'entering stops restores ordinary matching');
@@ -91,7 +96,7 @@ $x=factoryFixture();$x['targets']['catalogRevision']='catalog-2';assertSameValue
 // Queue is discrepancy-first, not a list that loses contradicted candidate edges.
 $x=factoryFixture();$other=$x['targets']['houses'][0];$other['id']='house-9';$other['house']='90';$other['fiasId']='99999999-9999-4999-8999-999999999999';$x['targets']['houses'][]=$other;
 $o=$x['targets']['objects'][0];$o['objectId']=99;$o['houseId']='house-9';$x['targets']['objects'][]=$o;
-$row=$x['source']['rows'][0];$row['surveyId']='survey-99';$row['orderId']='order-99';$row['unitId']='unit-99';$row['factoryNumber']='99999.26';$row['rawAddress']='г Москва, ул Тестовая, д 90, корп 1, стр 2, подъезд 1а';$row['capacityRef']='capacity-630';$x['source']['rows'][]=$row;
+$row=$x['source']['rows'][0];$row['surveyId']='survey-99';$row['orderId']='order-99';$row['unitId']='unit-99';$row['factoryNumber']='99999.26';$row['orderAddress']=$row['rawAddress']='г Москва, ул Тестовая, д 90, корп 1, стр 2, подъезд 1а';$row['capacityRef']='capacity-630';$x['source']['rows'][]=$row;
 $r=$app->preview($x);assertSameValue([99,1],array_column($r['objects'],'objectId'),'known discrepancy sorts before matched even when ID/address later');
 $x['source']['rows'][1]['capacityRef']='capacity-400';assertSameValue('qualified_unique',objectResult($app->preview($x),99)['status'],'observed upstream correction resolves; no local1C overlay');
 assertSameValue(0,$app->preview($x)['paidRequests'],'all equipment rematching free');
@@ -102,7 +107,7 @@ foreach(['region'=>'78','city'=>'Казань','street'=>'Другая','house'=
     assertSameValue(false,$r['sourceRows'][0]['method']==='local_exact','local exact requires '.$field);
     assertSameValue(false,objectResult($r)['status']==='qualified_unique','no qualified match across '.$field);
 }
-$x=factoryFixture();$x['source']['rows'][0]['rawAddress']='  Г МОСКВА, УЛ ТЕСТОВАЯ, Д 10, КОРП 1, СТР 2, ПОДЪЕЗД 1А  ';
+$x=factoryFixture();$x['source']['rows'][0]['orderAddress']=$x['source']['rows'][0]['rawAddress']='  Г МОСКВА, УЛ ТЕСТОВАЯ, Д 10, КОРП 1, СТР 2, ПОДЪЕЗД 1А  ';
 assertSameValue('qualified_unique',objectResult($app->preview($x))['status'],'documented case/outer whitespace normalization');
 $x=factoryFixture();$x['source']['rows'][0]['rawAddress']='Московская обл, г Москва, ул Тестовая, д 10, корп 1, стр 2, подъезд 1а';
 assertSameValue(false,objectResult($app->preview($x))['status']==='qualified_unique','conflicting region cannot be ignored');
@@ -139,7 +144,7 @@ $x=factoryFixture();
 foreach([9=>'conflict',8=>'dictionary',7=>'fm_missing',6=>'source_missing',5=>'ambiguous'] as $id=>$kind){
     $house=$x['targets']['houses'][0];$house['id']='house-'.$id;$house['house']=(string)($id*10);$house['fiasId']=sprintf('%08d-aaaa-4aaa-8aaa-aaaaaaaaaaaa',$id);$x['targets']['houses'][]=$house;
     $object=$x['targets']['objects'][0];$object['objectId']=$id;$object['houseId']=$house['id'];if($kind==='fm_missing')$object['speedMps']=null;$x['targets']['objects'][]=$object;
-    $row=$x['source']['rows'][0];$row['surveyId']='survey-'.$id;$row['orderId']='order-'.$id;$row['unitId']='unit-'.$id;$row['factoryNumber']='0000'.$id.'.26';$row['rawAddress']='г Москва, ул Тестовая, д '.($id*10).', корп 1, стр 2, подъезд 1а';
+    $row=$x['source']['rows'][0];$row['surveyId']='survey-'.$id;$row['orderId']='order-'.$id;$row['unitId']='unit-'.$id;$row['factoryNumber']='0000'.$id.'.26';$row['orderAddress']=$row['rawAddress']='г Москва, ул Тестовая, д '.($id*10).', корп 1, стр 2, подъезд 1а';
     if($kind==='conflict')$row['capacityRef']='capacity-630';if($kind==='dictionary')$row['capacityRef']='unmapped';if($kind==='source_missing')$row['speedRef']=null;$x['source']['rows'][]=$row;
     if($kind==='ambiguous'){$row['surveyId']='survey-'.$id.'b';$row['orderId']='order-'.$id.'b';$row['unitId']='unit-'.$id.'b';$row['factoryNumber']='00015.26';$x['source']['rows'][]=$row;}
 }
@@ -168,15 +173,15 @@ $x=factoryFixture();$o=$x['targets']['objects'][0];$o['objectId']=2;$o['capacity
 $row=$x['source']['rows'][0];$row['surveyId']='survey-2';$row['orderId']='order-2';$row['unitId']='unit-2';$row['factoryNumber']='00124.26';$row['capacityRef']='capacity-630';$x['source']['rows'][]=$row;
 $r=$app->preview($x);assertSameValue(['qualified_unique','qualified_unique'],array_column($r['objects'],'status'),'INTENDED_RED ERP-FACTORY-NUMBER-CANDIDATES-001 separable graph must resolve 400 and630');
 assertSameValue(['unit-1','unit-2'],array_column($r['objects'],'qualifiedUnitId'),'mutual unique graph selects each independently proven unit');
-$x['source']['rows']=[$x['source']['rows'][0]];$r=$app->preview($x);assertSameValue('qualified_unique',objectResult($r,1)['status'],'known630 target does not compete for400 source');assertSameValue('parameter_conflict',objectResult($r,2)['status'],'unmatched630 target remains visible as discrepancy');
-$x=factoryFixture();$x['source']['rows'][]=$row;$r=$app->preview($x);assertSameValue('qualified_unique',objectResult($r)['status'],'known630 source does not compete for400 target');assertSameValue('unit-1',objectResult($r)['qualifiedUnitId'],'selected proven unit explicit rather than first in shortlist');
+$x['source']['rows']=[$x['source']['rows'][0]];$r=$app->preview($x);assertSameValue('entrance_count_mismatch',objectResult($r,1)['status'],'missing order for 630 blocks incomplete group');assertSameValue('parameter_conflict',objectResult($r,2)['status'],'unmatched630 target remains visible as discrepancy');
+$x=factoryFixture();$x['source']['rows'][]=$row;$r=$app->preview($x);assertSameValue('entrance_count_mismatch',objectResult($r)['status'],'extra 630 order blocks incomplete group');assertSameValue(false,isset(objectResult($r)['qualifiedUnitId']),'no selected unit for incomplete group');
 $x=factoryFixture();$o=$x['targets']['objects'][0];$o['objectId']=2;$o['capacityKg']=null;$x['targets']['objects'][]=$o;$r=$app->preview($x);assertSameValue('ambiguous_equipment',objectResult($r,1)['status'],'unknown target competitor prevents artificial unique pair');
 
 // Unknown source address/entrance is retained as a possible competitor, not dropped.
 $x=factoryFixture();$row=$x['source']['rows'][0];$row['surveyId']='survey-2';$row['unitId']='unit-2';$row['orderId']='order-2';$row['factoryNumber']='00124.26';$row['rawAddress']='г Москва, ул Тестовая, д 10, корп 1, стр 2, лифт 1а';$x['source']['rows'][]=$row;
 $r=$app->preview($x);assertSameValue(false,objectResult($r)['status']==='qualified_unique','unresolved lift marker remains possible competitor');
 assertSameValue(['1а','lift',$row['rawAddress']],[$r['sourceRows'][1]['entrance'],$r['sourceRows'][1]['entranceKind'],$r['sourceRows'][1]['rawAddress']],'preserve original and full source lift kind');
-$x['source']['rows'][1]['rawAddress']='не удалось разобрать';$r=$app->preview($x);assertSameValue('qualified_unique',objectResult($r)['status'],'unparsed source without house evidence stays review-only and does not poison known house');
+$x['source']['rows'][1]['orderAddress']=$x['source']['rows'][1]['rawAddress']='не удалось разобрать';$r=$app->preview($x);assertSameValue('qualified_unique',objectResult($r)['status'],'unparsed source without house evidence stays review-only and does not poison known house');
 assertSameValue('unparsed',$r['sourceRows'][1]['addressStatus'],'unknown source visible');
 
 // Mandatory values are mandatory on BOTH sides, including missing on both sides.
@@ -194,7 +199,7 @@ foreach([
  ['10а','1',null,'г Москва, ул Тестовая, д 10а, корп 1, подъезд 1а'],
  ['10-12',null,'2','г Москва, ул Тестовая, д 10-12, стр 2, подъезд 1а'],
 ] as [$house,$corpus,$building,$raw]){
- $x=factoryFixture();$x['targets']['houses'][0]['house']=$house;$x['targets']['houses'][0]['corpus']=$corpus;$x['targets']['houses'][0]['building']=$building;$x['source']['rows'][0]['rawAddress']=$raw;
+ $x=factoryFixture();$x['targets']['houses'][0]['house']=$house;$x['targets']['houses'][0]['corpus']=$corpus;$x['targets']['houses'][0]['building']=$building;$x['source']['rows'][0]['orderAddress']=$x['source']['rows'][0]['rawAddress']=$raw;
  assertSameValue('qualified_unique',objectResult($app->preview($x))['status'],'opaque house and explicit absent qualifiers '.$house);
 }
 $x=factoryFixture();$x['targets']['houses'][0]['corpus']=null;$x['targets']['houses'][0]['building']='1';$x['source']['rows'][0]['rawAddress']='г Москва, ул Тестовая, д 10, корп 1, подъезд 1а';assertSameValue(false,objectResult($app->preview($x))['status']==='qualified_unique','корпус1 never equals строение1');

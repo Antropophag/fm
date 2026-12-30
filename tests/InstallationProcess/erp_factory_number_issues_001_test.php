@@ -42,5 +42,15 @@ try {
     $result=$read->read(18,$f->scope,$filter);
     assertSameValue(['unknown'=>1],$result['issueCounts'],'unmapped reference is not a proven difference');
     assertSameValue(['capacityKg'=>[400,null]],$result['rows'][0]['unknown'],'state which parameter cannot be compared');
+    $input['source']['rows'][0]['capacityRef']='capacity-400';
+    $input['source']['rows'][1]['orderAddress']=$input['source']['rows'][0]['rawAddress'];
+    $publish($input,4);
+    $result=$read->read(18,$f->scope,$filter);
+    assertSameValue(['unknown'=>2],$result['issueCounts'],'both entrances in the address conflict require review');
+    $issues = array_column($result['rows'], null, 'objectId');
+    foreach ([4512=>'00123.26', 4513=>'00124.26'] as $id=>$number) {
+        assertSameValue(['order_address_conflict',$number], [$issues[$id]['check'],$issues[$id]['fm']['factoryNumber']],
+            'address veto flags the existing number without replacing it: '.$id);
+    }
     echo "ERP-FACTORY-ISSUES PASS\n";
 } finally { $f->close(); }

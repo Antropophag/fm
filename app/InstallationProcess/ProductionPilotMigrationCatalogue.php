@@ -60,6 +60,7 @@ final class ProductionPilotMigrationCatalogue
             50=>ControlListEventsSchemaMigration::class,
             51=>RskrHistorySchemaMigration::class,
             52=>RskrBindingSchemaMigration::class,
+            53=>RoleDefinitionEventsSchemaMigration::class,
         ];
     }
 }

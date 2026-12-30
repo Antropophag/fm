@@ -33,7 +33,7 @@ final class SearchSuggestions
         return $response;
     }
 
-    public static function objects(array $rows): array
+    public static function objects(array $rows, ?int $useObjectIdAbove = null): array
     {
         $suggestions = [];
         foreach ($rows as $row) {
@@ -41,7 +41,12 @@ final class SearchSuggestions
             $address = trim((string) ($row['address'] ?? ''));
             $entrance = trim((string) ($row['entrance'] ?? ''));
             $label = implode(' · ', array_filter([$registration, $address, $entrance === '' ? '' : 'подъезд '.$entrance]));
-            $suggestions[] = ['value' => $registration !== '' ? $registration : $address, 'label' => $label];
+            $value = $registration !== '' ? $registration : $address;
+            // Only opt in where ID search is supported. Truncating a house number changes the match.
+            if ($useObjectIdAbove !== null && mb_strlen($value) > $useObjectIdAbove) {
+                $value = (string) $row['id'];
+            }
+            $suggestions[] = ['value' => $value, 'label' => $label];
         }
         return $suggestions;
     }

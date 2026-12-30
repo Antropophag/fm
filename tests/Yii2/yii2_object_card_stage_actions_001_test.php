@@ -67,6 +67,7 @@ try {
     $checkBlocked('stops_required', 'Укажите количество остановок в карточке объекта');
     foreach ([
         ['weight', null, 'capacity_required', 'Укажите грузоподъёмность лифта'],
+        ['lift_type', 'Грузовой', 'cargo_lift_not_allowed', 'Для грузового лифта нельзя выпустить распоряжение'],
         ['weight', '510', 'premium_norm_unresolved', 'нет нормы премии пассажирского лифта'],
         ['pitmaterial', '9', 'shaft_coefficient_unresolved', 'Проверьте материал шахты'],
         [null, null, 'contract_norm_required', 'Укажите договорный норматив монтажа'],

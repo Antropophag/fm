@@ -34,14 +34,32 @@ const{chromium}=require(moduleRoot);
     await page.setViewportSize(viewport);
     await trigger.click();await dialog.click({position:{x:2,y:2}});const backdropClosed=!(await dialog.isVisible());
     await trigger.click();
-    let submitted=null;page.on('request',candidate=>{if(candidate.method()==='POST'&&candidate.url().endsWith('/pilot/objects/4512/details'))submitted=new URLSearchParams(candidate.postData()||'');});
+    const submissions=[];
+    page.on('request',request=>{
+      if(request.method()==='POST'&&request.url().endsWith('/pilot/objects/4512/details')){
+        submissions.push(new URLSearchParams(request.postData()||''));
+      }
+    });
+    const cardUrl=page.url();
+    for(const reverted of [false,true]){
+      if(reverted){
+        await contract.fill(number+'1');
+        await contract.fill(number);
+      }
+      await dialog.getByRole('button',{name:'Сохранить'}).click();
+      if(submissions.length||page.url()!==cardUrl||await dialog.isVisible()){
+        throw new Error('Unchanged Save must close the editor without POST or navigation; reverted='+reverted);
+      }
+      await trigger.click();
+    }
     await dialog.getByRole('combobox',{name:/Материал шахты/}).click();
     await dialog.getByRole('option',{name:materialLabel,exact:true}).click();
     await dialog.getByRole('button',{name:'Сохранить'}).click();
     await page.waitForLoadState('domcontentloaded');
     const validationOpen=await dialog.isVisible();let savedHistory=false;
     if(!validationOpen){await page.getByRole('tab',{name:'История'}).click();savedHistory=await page.getByText(new RegExp(`Материал шахты:.*${materialLabel}`)).count()>0;}
-    if(submitted===null)throw new Error('details POST was not observed');
+    if(submissions.length!==1)throw new Error('expected exactly one details POST');
+    const [submitted]=submissions;
     const patchKeys=[...submitted.keys()].filter(key=>!['_csrf','requestId','expectedRevision'].includes(key)).sort();
     process.stdout.write(JSON.stringify({groups,hasKshah,closeTarget:!!box&&box.width>=40&&box.height>=40,cancelClosed,escapeClosed,backdropClosed,initialFocus,savedHistory,validationOpen,patchKeys}));
   }finally{await browser.close();}

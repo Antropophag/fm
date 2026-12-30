@@ -63,8 +63,7 @@ trait MariaDbNativePremiumInputsValues
         $cap = filter_var($f["weight"]["raw"] ?? null, FILTER_VALIDATE_INT, [
             "options" => ["min_range" => 1],
         ]);
-        $text = mb_strtolower((string) ($f["lift_type"]["display"] ?? ""), "UTF-8");
-        $type = str_contains($text, "груз") || $text === "cargo" ? "cargo" : (str_contains($text, "пассаж") || $text === "passenger" ? "passenger" : null);
+        $type = NativePremiumNorms::liftType((string) ($f['lift_type']['display'] ?? ''));
         $n = new NativePremiumNorms();
         $premium = $stops === false || $cap === false ? null : $n->premiumCents($type, (int) $stops, (int) $cap);
         $shaft = $n->shaftBasisPoints((string) ($f["pitmaterial"]["display"] ?? ""));

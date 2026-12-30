@@ -40,6 +40,7 @@ $tests['effective technical details required only for new PDF']=static function(
     foreach ([
         'stops_required'=>['stops'=>null],
         'capacity_required'=>['weight'=>null],
+        'cargo_lift_not_allowed'=>['lift_type'=>'2'],
         'premium_norm_unresolved'=>['weight'=>510],
         'shaft_coefficient_unresolved'=>['pitmaterial'=>'9'],
     ] as $reason=>$values) {

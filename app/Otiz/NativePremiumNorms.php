@@ -55,6 +55,14 @@ final class NativePremiumNorms
 
     public function shaftRules(): array { return self::SHAFT; }
 
+    public static function liftType(string $display): ?string
+    {
+        $text = mb_strtolower($display, 'UTF-8');
+        if (str_contains($text, 'груз') || $text === 'cargo') return 'cargo';
+        if (str_contains($text, 'пассаж') || $text === 'passenger') return 'passenger';
+        return null;
+    }
+
     public function premiumCents(?string $type, int $stops, int $capacity): ?int
     {
         if ($type === null && $capacity >= 240 && $capacity <= 1600) $type = 'passenger';
