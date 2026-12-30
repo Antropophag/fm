@@ -9,9 +9,14 @@ use Yii;
 final class RskrView
 {
     public const FILTERS = [''=>'Все объекты', 'remarks'=>'Есть замечания', 'incomplete'=>'Неполные данные ПСД'];
+    private const MAX_OBJECTS = 20000;
     private array $cache = [];
 
-    private function __construct(private MariaDbRskrProjection $projection, private array $allowed, private bool $diagnostics, private string $contract) {}
+    /**
+     * @param array<int,array{projection:MariaDbRskrProjection,contract:string,diagnostics:bool}> $scopes
+     * @param array<int,int> $allowed ID объекта → индекс единственной разрешённой области.
+     */
+    private function __construct(private array $scopes, private array $allowed) {}
 
     public static function forActor(int $actor): ?self
     {
@@ -22,23 +27,58 @@ final class RskrView
             || !Yii::$app->canonicalAccess->checkAccess($actor,'objects.read')) return null;
         $raw = @file_get_contents($file, false, null, 0, 1048577);
         if (!$raw || strlen($raw) > 1048576) return null;
-        $scope = json_decode($raw,true,8);
-        $grant = $scope['users'][$actor] ?? null;
-        $ids = $grant['objects'] ?? null;
-        if (($scope['enabled'] ?? null) !== true || !is_string($scope['contract'] ?? null) || trim($scope['contract']) === ''
-            || !is_string($scope['year'] ?? null) || !preg_match('/^20[0-9]{2}$/D',$scope['year'])
-            || !is_array($ids) || !array_is_list($ids) || !$ids || count($ids) > 20000) return null;
-        foreach ($ids as $id) if (!is_int($id) || $id < 1) return null;
-        $reader = new MariaDbRskrProjection(Yii::$app->db, (string)getenv('FMONITOR_PROCESS_TABLE_PREFIX'), $scope['contract'], $scope['year'], (string)getenv('FMONITOR_LEGACY_TABLE_PREFIX'));
-        return new self($reader, array_fill_keys($ids,true), ($grant['diagnostics'] ?? false) === true, $scope['contract']);
+        $config = json_decode($raw,false,8);
+        if (($config->enabled ?? null) !== true) return null;
+        if (property_exists($config,'scopes')) {
+            if (!is_array($config->scopes) || array_diff(array_keys((array)$config),['enabled','scopes'])) return null;
+            $programs = $config->scopes;
+        } else {
+            unset($config->enabled);
+            $programs = [$config];
+        }
+
+        $seen = $scopes = $allowed = [];
+        foreach ($programs as $index=>$program) {
+            if (!self::validProgram($program) || isset($seen[$program->contract][$program->year])) return null;
+            $seen[$program->contract][$program->year] = true;
+            $grant = $program->users->{$actor} ?? null;
+            if (!$grant) continue;
+            if (count($allowed) + count($grant->objects) > self::MAX_OBJECTS) return null;
+            foreach ($grant->objects as $id) {
+                if (isset($allowed[$id])) return null;
+                $allowed[$id] = $index;
+            }
+            $scopes[$index] = [
+                'projection'=>new MariaDbRskrProjection(Yii::$app->db, (string)getenv('FMONITOR_PROCESS_TABLE_PREFIX'),
+                    $program->contract, $program->year, (string)getenv('FMONITOR_LEGACY_TABLE_PREFIX')),
+                'contract'=>$program->contract, 'diagnostics'=>$grant->diagnostics ?? false,
+            ];
+        }
+        return $allowed ? new self($scopes,$allowed) : null;
+    }
+
+    private static function validProgram(mixed $program): bool
+    {
+        if (!is_string($program->contract ?? null) || trim($program->contract) === ''
+            || !is_string($program->year ?? null) || !preg_match('/^20[0-9]{2}$/D',$program->year)
+            || !is_object($program->users ?? null) || !(array)$program->users
+            || array_diff(array_keys((array)$program),['contract','year','users'])) return false;
+        foreach ((array)$program->users as $user=>$grant) {
+            if (!is_int($user) || $user < 1 || !is_array($grant->objects ?? null) || !$grant->objects
+                || count($grant->objects) > self::MAX_OBJECTS || array_diff(array_keys((array)$grant),['objects','diagnostics'])
+                || (property_exists($grant,'diagnostics') && !is_bool($grant->diagnostics))) return false;
+            foreach ($grant->objects as $id) if (!is_int($id) || $id < 1) return false;
+        }
+        return true;
     }
 
     public function card(int $id): ?array
     {
         if (!isset($this->allowed[$id])) return null;
+        $scope = $this->scopes[$this->allowed[$id]];
         try {
-            $row = $this->projection->read([$id], $this->diagnostics)[$id] ?? [];
-            if (!empty($row['design']) || !empty($row['replacement'])) $row['contract'] = $this->contract;
+            $row = $scope['projection']->read([$id], $scope['diagnostics'])[$id] ?? [];
+            if (!empty($row['design']) || !empty($row['replacement'])) $row['contract'] = $scope['contract'];
             return $row;
         } catch (\Throwable) {
             return ['unavailable'=>true];
@@ -48,10 +88,12 @@ final class RskrView
     public function read(array $ids): array
     {
         $selected = array_intersect_key($this->allowed, array_fill_keys($ids,true));
-        $missing = array_keys(array_diff_key($selected,$this->cache));
-        if ($missing) {
+        $groups = [];
+        foreach (array_diff_key($selected,$this->cache) as $id=>$index) $groups[$index][] = $id;
+        foreach ($groups as $index=>$missing) {
+            $scope = $this->scopes[$index];
             try {
-                $this->cache += $this->projection->read($missing, $this->diagnostics, false);
+                $this->cache += $scope['projection']->read($missing, $scope['diagnostics'], false);
             } catch (\Throwable) {
                 $this->cache += array_fill_keys($missing, ['unavailable'=>true]);
             }
