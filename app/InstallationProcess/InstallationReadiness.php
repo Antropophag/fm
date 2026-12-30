@@ -10,6 +10,7 @@ final class InstallationReadiness
         'stops_required',
         'object_evidence_invalid',
         'capacity_required',
+        'cargo_lift_not_allowed',
         'premium_norm_unresolved',
         'shaft_coefficient_unresolved',
         'contract_norm_required',
@@ -22,7 +23,7 @@ final class InstallationReadiness
         $edits = json_decode($row['values_json'] ?? '{}', true);
         $fields = is_array($snapshot['fields'] ?? null) ? $snapshot['fields'] : [];
         $registry = new ObjectDetailsFieldRegistry();
-        foreach (['stops', 'weight', 'pitmaterial'] as $name) {
+        foreach (['stops', 'weight', 'pitmaterial', 'lift_type'] as $name) {
             if (is_array($edits) && array_key_exists($name, $edits)) {
                 $value = $edits[$name];
                 $fields[$name] = $registry->snapshot($name, is_scalar($value) ? $value : null, false);
@@ -56,6 +57,12 @@ final class InstallationReadiness
             || filter_var($capacity, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
             return 'capacity_required';
         }
+        $lift = $fields['lift_type'] ?? [];
+        $type = $lift['display'] ?? $lift['raw'] ?? '';
+        if (in_array($lift['raw'] ?? null, [2, '2'], true)
+            || (is_string($type) && NativePremiumNorms::liftType(trim($type)) === 'cargo')) {
+            return 'cargo_lift_not_allowed';
+        }
         $norms = new NativePremiumNorms();
         if ($norms->premiumCents('passenger', (int) $stops, (int) $capacity) === null) {
             return 'premium_norm_unresolved';
@@ -73,6 +80,7 @@ final class InstallationReadiness
             'stops_required' => 'Укажите количество остановок в карточке объекта.',
             'object_evidence_invalid' => 'Не удалось проверить исходные данные объекта. Обратитесь к администратору.',
             'capacity_required' => 'Укажите грузоподъёмность лифта в килограммах в карточке объекта.',
+            'cargo_lift_not_allowed' => 'Для грузового лифта нельзя выпустить распоряжение и открыть работы по программе ФКР. Проверьте тип лифта в карточке объекта.',
             'premium_norm_unresolved' => 'Для этого количества остановок и грузоподъёмности нет нормы премии пассажирского лифта. Проверьте оба значения в карточке объекта.',
             'shaft_coefficient_unresolved' => 'Не удалось определить коэффициент материала шахты. Проверьте материал шахты в карточке объекта.',
             'contract_norm_required' => 'Укажите договорный норматив монтажа в карточке объекта.',
