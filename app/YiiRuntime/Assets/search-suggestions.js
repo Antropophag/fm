@@ -1,4 +1,4 @@
-(() => {
+function mountSuggestions(signal) {
   "use strict";
   const selectors = [
     'form[action="/pilot/objects"] input[type="search"][name="q"]',
@@ -152,8 +152,11 @@
     form.addEventListener("change", (event) => { if (event.target !== input) close(); });
     form.addEventListener("submit", close);
     input.addEventListener("blur", () => setTimeout(() => { if (!popup.contains(document.activeElement)) close(); }, 0));
-    addEventListener("resize", () => { if (!popup.hidden) position(); });
-    addEventListener("scroll", () => { if (!popup.hidden) position(); }, true);
-    addEventListener("pagehide", close, { once: true });
+    addEventListener("resize", () => { if (!popup.hidden) position(); }, {signal});
+    addEventListener("scroll", () => { if (!popup.hidden) position(); }, {capture: true, signal});
+    addEventListener("pagehide", close, { once: true, signal });
+    signal?.addEventListener('abort', () => { close(); popup.remove(); });
   }
-})();
+}
+if (globalThis.fm2Screens) fm2Screens.register('search-suggestions.js', mountSuggestions);
+else mountSuggestions();

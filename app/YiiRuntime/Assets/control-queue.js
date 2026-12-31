@@ -1,4 +1,4 @@
-(() => {
+function mountControlQueue(signal) {
   "use strict";
   const e = document.querySelector("[data-control-queue]");
   if (!e) return;
@@ -165,6 +165,7 @@
       const response = await fetch(form.action, {
         method:'POST', body:data, headers:{Accept:'application/json'}, redirect:'error', cache:'no-store',
       });
+      if (!form.isConnected) return;
       if (response.status === 409) {
         if (canRefresh()) await refresh(new URL(location.href), false);
         else location.reload();
@@ -277,12 +278,13 @@
     if (['ownership','query'].some(key => (values.get(key) || '') !== (url.searchParams.get(key) || ''))) return;
     event.preventDefault();
     refresh(url, true);
-  });
-  window.addEventListener('pagehide', cancelRead);
+  }, {signal});
+  signal?.addEventListener('abort', () => { clearTimeout(timer); cancelRead(); });
+  window.addEventListener('pagehide', cancelRead, {signal});
   window.addEventListener('popstate', () => {
     cancelRead();
     if (rendered !== location.pathname + location.search) location.reload();
-  });
+  }, {signal});
   p.addEventListener("formdata", (event) => {
     if (o.value.trim() === "") event.formData.delete(o.name);
   });
@@ -321,7 +323,7 @@
       try {
         if (globalThis.FMonitorFieldLifecycle?.ready)
           await globalThis.FMonitorFieldLifecycle.ready;
-        if (e.hidden || document.querySelector("[data-field-identity-alert]"))
+        if (signal?.aborted || e.hidden || document.querySelector("[data-field-identity-alert]"))
           return;
         await globalThis.FMonitorField?.syncPending(Number(e.dataset.userId));
         await showLocalStatus(e);
@@ -340,7 +342,7 @@
   window.addEventListener("pageshow", () => {
     o.disabled = false;
     runLifecycle();
-  });
+  }, {signal});
   const networkNotice = document.createElement('p');
   networkNotice.className = 'shlz-alert';
   networkNotice.setAttribute('role', 'status');
@@ -354,12 +356,14 @@
     for (const link of e.querySelectorAll('a.fm2-control-address')) link.inert = offline;
   }
   updateNetworkActions();
-  window.addEventListener('offline', updateNetworkActions);
-  window.addEventListener('online', updateNetworkActions);
-  window.addEventListener("online", runLifecycle);
-  window.addEventListener("focus", runLifecycle);
+  window.addEventListener('offline', updateNetworkActions, {signal});
+  window.addEventListener('online', updateNetworkActions, {signal});
+  window.addEventListener("online", runLifecycle, {signal});
+  window.addEventListener("focus", runLifecycle, {signal});
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") runLifecycle();
-  });
+  }, {signal});
   runLifecycle();
-})();
+}
+if (globalThis.fm2Screens) fm2Screens.register('control-queue.js', mountControlQueue);
+else mountControlQueue();

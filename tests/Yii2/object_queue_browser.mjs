@@ -122,18 +122,14 @@ try {
  await page.emulateMedia({reducedMotion:'reduce'});
  const users=nav.getByRole('link',{name:'Пользователи',exact:true});
  const feedback=await users.evaluate(el=>{
-  // Observe after the application click handler, without leaving the test page.
-  let result;
-  window.addEventListener('click',event=>{
-   result=!event.defaultPrevented&&!['progress','wait'].includes(getComputedStyle(el).cursor)&&el.hasAttribute('data-fm2-pending')&&!el.hasAttribute('aria-current')&&getComputedStyle(el,'::after').animationName==='none';
-   event.preventDefault();
-  },{once:true});
+  // Observe the pending state and cancel before the response can commit.
   el.click();
-  return result;
+  const pending=!['progress','wait'].includes(getComputedStyle(el).cursor)&&el.hasAttribute('data-fm2-pending')&&!el.hasAttribute('aria-current')&&getComputedStyle(el,'::after').animationName==='none';
+  window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+  return pending;
  });
  check(feedback,'pending link respects reduced motion and current page');
- await page.keyboard.press('Escape');
- check(await users.getAttribute('data-fm2-pending')===null,'escape clears pending navigation');
+ check(await users.getAttribute('data-fm2-pending')===null && new URL(page.url()).pathname==='/pilot/objects','escape cancels pending navigation');
  await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/pilot/admin/users'&&r.status()===200),users.click()]);
  await page.waitForURL(c.origin+'/pilot/admin/users');
  await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/pilot/admin/roles'&&r.status()===200),page.getByRole('navigation',{name:'Основная навигация'}).getByRole('link',{name:'Роли',exact:true}).click()]);

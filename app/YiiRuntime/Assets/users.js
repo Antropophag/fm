@@ -1,5 +1,5 @@
 import {enhanceFormControls} from '/pilot/assets/navigation.js';
-(()=>{
+function mountUsers() {
   const inviteForm=document.querySelector('[data-invite-form]');
   inviteForm?.addEventListener('submit',event=>{if(inviteForm.dataset.pending==='true'){event.preventDefault();return;}inviteForm.dataset.pending='true';const submit=inviteForm.querySelector('button[type="submit"]');if(submit)submit.disabled=true;});
   const invitation=document.querySelector('[data-invitation-url]'),copy=document.querySelector('[data-invitation-copy]'),status=document.querySelector('[data-invitation-copy-status]');
@@ -16,4 +16,6 @@ import {enhanceFormControls} from '/pilot/assets/navigation.js';
   }catch(error){if(error.name!=='AbortError')location.assign(link.href);}}));
   dialog?.querySelectorAll('[data-user-editor-close], [data-user-editor-done]').forEach(button=>button.addEventListener('click',close));
   dialog?.addEventListener('cancel',event=>{event.preventDefault();close();});dialog?.addEventListener('click',event=>{if(event.target===dialog)close();});
-})();
+}
+if (globalThis.fm2Screens) fm2Screens.register('users.js', mountUsers);
+else mountUsers();

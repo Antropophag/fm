@@ -1,8 +1,9 @@
 import { DatePickerController } from "/pilot/assets/shlz-behaviors.js";
 
-(() => {
+function mountInspection(signal) {
   const dialog = document.querySelector("[data-inspection-dialog]");
   if (!dialog) return;
+  signal?.addEventListener('abort', () => picker?.destroy());
   const form = dialog.querySelector("[data-inspection-form]"),
     dateHost = form.querySelector("[data-inspection-date-picker]"),
     picker = dateHost
@@ -77,8 +78,8 @@ import { DatePickerController } from "/pilot/assets/shlz-behaviors.js";
     event.preventDefault();
     open(button);
   }
-  document.addEventListener('click', activateInspection);
-  document.addEventListener('keydown', activateInspection);
+  document.addEventListener('click', activateInspection, {signal});
+  document.addEventListener('keydown', activateInspection, {signal});
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.("[data-inspection-schedule]");
     if (!button || button.disabled) return;
@@ -87,7 +88,7 @@ import { DatePickerController } from "/pilot/assets/shlz-behaviors.js";
       "/pilot/objects/" + button.dataset.objectId + "/inspection-schedule";
     dialog.showModal();
     focusDate();
-  });
+  }, {signal});
   const close = () => {
     dialog.close();
     trigger?.focus();
@@ -134,4 +135,6 @@ import { DatePickerController } from "/pilot/assets/shlz-behaviors.js";
       form.requestSubmit(submit);
     }
   });
-})();
+}
+if (globalThis.fm2Screens) fm2Screens.register('inspection-schedule.js', mountInspection);
+else mountInspection();

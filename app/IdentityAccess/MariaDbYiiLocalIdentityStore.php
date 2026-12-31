@@ -60,8 +60,28 @@ final class MariaDbYiiLocalIdentityStore extends Component
 
     public function grants(int $userId, string $permission): bool
     {
-        $value=$this->db->createCommand('SELECT 1 FROM '.$this->table('fm2_pilot_users').' u JOIN '.$this->table('fm2_pilot_user_roles').' ur ON ur.user_id=u.user_id JOIN '.$this->table('fm2_pilot_roles').' r ON r.role_id=ur.role_id JOIN '.$this->table('fm2_pilot_role_permissions')." rp ON rp.role_id=r.role_id WHERE u.user_id=:id AND u.status=1 AND BINARY u.activation_state=BINARY 'active' AND r.status=1 AND BINARY rp.permission=BINARY :permission LIMIT 1",[':id'=>$userId,':permission'=>$permission])->queryScalar();
-        return $value !== false;
+        return $this->db->createCommand(
+            'SELECT 1' . $this->activeGrantSource() . ' AND BINARY rp.permission=BINARY :permission LIMIT 1',
+            [':id' => $userId, ':permission' => $permission],
+        )->queryScalar() !== false;
+    }
+
+    /** @return list<string> */
+    public function activePermissions(int $userId): array
+    {
+        return $this->db->createCommand(
+            'SELECT DISTINCT BINARY rp.permission' . $this->activeGrantSource(),
+            [':id' => $userId],
+        )->queryColumn();
+    }
+
+    private function activeGrantSource(): string
+    {
+        return ' FROM ' . $this->table('fm2_pilot_users') . ' u'
+            . ' JOIN ' . $this->table('fm2_pilot_user_roles') . ' ur ON ur.user_id=u.user_id'
+            . ' JOIN ' . $this->table('fm2_pilot_roles') . ' r ON r.role_id=ur.role_id'
+            . ' JOIN ' . $this->table('fm2_pilot_role_permissions') . ' rp ON rp.role_id=r.role_id'
+            . " WHERE u.user_id=:id AND u.status=1 AND BINARY u.activation_state=BINARY 'active' AND r.status=1";
     }
 
     /** @return list<string> */

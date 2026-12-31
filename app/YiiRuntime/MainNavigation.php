@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FMonitor2\YiiRuntime;
 
+use FMonitor2\IdentityAccess\YiiCanonicalAccessChecker;
 use RuntimeException;
 use yii\helpers\Html;
 
@@ -13,6 +14,9 @@ final class MainNavigation
     {
         $actorId = (int) $identity->id;
         $access = \Yii::$app->canonicalAccess;
+        if ($access instanceof YiiCanonicalAccessChecker) {
+            $access = $access->forNavigation($actorId);
+        }
         $groups = [
             'Монтаж' => [
                 ['objects.read', 'objects', '/pilot/objects', 'Объекты монтажа', 'docs'],

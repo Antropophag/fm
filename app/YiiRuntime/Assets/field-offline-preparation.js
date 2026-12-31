@@ -1,4 +1,4 @@
-(() => {
+function mountPreparation(signal) {
   "use strict";
   const queue = document.querySelector("[data-control-queue]"),
     shell = document.querySelector("[data-offline-shell]");
@@ -509,11 +509,13 @@
       document.querySelector("[data-offline-login]").hidden = error.code === "WORKER_UPDATE_REQUIRED";
     }
   }
-  window.addEventListener("pagehide", () => {
+  const cancelPreparation = () => {
     cancelAttempt(activeAttempt);
     cancelAttempt(completedAttempt);
-  });
-  Store?.onActorChange?.((change) => {
+  };
+  window.addEventListener("pagehide", cancelPreparation, {signal});
+  signal?.addEventListener('abort', cancelPreparation);
+  const unsubscribe = Store?.onActorChange?.((change) => {
     if (Number(change.activeUserId) !== userId || change.tombstoned) {
       (queue || shell).hidden = true;
       const notice = document.createElement("p");
@@ -524,6 +526,7 @@
       (queue || shell).before(notice);
     }
   });
+  if (unsubscribe) signal?.addEventListener('abort', unsubscribe);
   if (shell) {
     (async () => {
       await Store.open();
@@ -539,4 +542,6 @@
       document.querySelector("[data-offline-login]").hidden = false;
     });
   } else prepare();
-})();
+}
+if (globalThis.fm2Screens) fm2Screens.register('field-offline-preparation.js', mountPreparation);
+else mountPreparation();

@@ -15,6 +15,7 @@ final class CompletionRegisterAssetBundle extends \yii\web\AssetBundle
     public function init(): void
     {
         parent::init();
+        $this->css = [AssetVersion::file('completion-register.css')];
         $this->js = [AssetVersion::file('object-queue.js')];
     }
 }

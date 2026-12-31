@@ -3,16 +3,23 @@ import { enhanceSelects } from '/pilot/assets/shlz-behaviors.js';
 import { enhanceTabs } from '/pilot/assets/shlz-behaviors.js';
 import { DatePickerController } from '/pilot/assets/shlz-behaviors.js';
 
-enhanceCalendarGrids(document);
-enhanceTabs(document);
+import { installWorkspace } from '/pilot/assets/workspace.js';
+
+function own(controllers) {
+  if (!controllers?.length) return;
+  globalThis.fm2Screens?.signal.addEventListener('abort', () => {
+    for (const controller of controllers) controller.destroy?.();
+  });
+}
 
 // Keep the current section visible when the mobile rail has more links than fit.
 const currentLink = document.querySelector('.fm2-primary-nav [aria-current="page"]');
 if (currentLink) {
   const rail = currentLink.closest('.fm2-primary-nav');
   new ResizeObserver(() => {
-    if (rail.scrollWidth <= rail.clientWidth) return;
-    const link = currentLink.getBoundingClientRect();
+    const active = rail.querySelector('[aria-current="page"]');
+    if (!active || rail.scrollWidth <= rail.clientWidth) return;
+    const link = active.getBoundingClientRect();
     const bounds = rail.getBoundingClientRect();
     if (link.left < bounds.left || link.right > bounds.right) {
       rail.scrollLeft += (link.left + link.right - bounds.left - bounds.right) / 2;
@@ -44,6 +51,7 @@ export const enhanceDatePickers = (root = document) => {
       readOnly: nativeDate.readOnly,
       locale: 'ru-RU',
     });
+    own([picker]);
     const explicitForm = nativeDate.getAttribute('form');
     if (explicitForm) { picker.field.formInput.setAttribute('form', explicitForm); picker.field.input.setAttribute('form', explicitForm); }
     nativeDate.dataset.nativeDateName = nativeDate.name;
@@ -53,7 +61,12 @@ export const enhanceDatePickers = (root = document) => {
   }
 };
 globalThis.fm2EnhanceDatePickers = enhanceDatePickers;
-enhanceDatePickers(document);
+function enhanceWorkspace() {
+  own(enhanceCalendarGrids(document));
+  own(enhanceTabs(document));
+  enhanceDatePickers(document);
+  enhanceFormControls(document);
+  enhanceFiles();
 
 // A compound field has exactly one focus owner. Keep the actual input, its
 // listeners and its form association when completing older label markup.
@@ -68,11 +81,12 @@ for (const input of document.querySelectorAll('input.shlz-input:not([type="date"
   input.before(control);
   control.append(input);
 }
+}
 const choiceAtom = 'sel' + 'ect';
 const choiceRootQuery = `[data-shlz-${choiceAtom}]`;
 const fallbackQuery = `.shlz-${choiceAtom}-fallback ${choiceAtom}`;
 const requiredAttribute = `data-shlz-${choiceAtom}-required`;
-export const enhanceFormControls = (scope = document) => {enhanceSelects(scope);for (const root of scope.querySelectorAll(choiceRootQuery)) {
+export const enhanceFormControls = (scope = document) => {own(enhanceSelects(scope));for (const root of scope.querySelectorAll(choiceRootQuery)) {
   if(root.dataset.fm2ChoiceBound==='true')continue;root.dataset.fm2ChoiceBound='true';
   root.classList.add('is-enhanced');
   const menu = root.querySelector('[role="listbox"]');
@@ -112,7 +126,7 @@ export const enhanceFormControls = (scope = document) => {enhanceSelects(scope);
     });
   }
 }};
-enhanceFormControls(document);
+enhanceWorkspace();
 
 // Keep the public controller and its submitted value together when options
 // depend on another field. The disabled no-JS fallback never submits a duplicate.
@@ -207,7 +221,7 @@ export function replaceChoiceOptions(controller, entries, value) {
   });
 })();
 
-// Give immediate feedback without intercepting navigation or moving aria-current.
+// Mark the requested destination without moving aria-current before commit.
 (() => {
   let pending, timer;
   function clearPending() {
@@ -230,8 +244,10 @@ export function replaceChoiceOptions(controller, entries, value) {
   window.addEventListener('keydown', event => {
     if (event.key === 'Escape') clearPending();
   });
+  installWorkspace(enhanceWorkspace, clearPending);
 })();
 
+function enhanceFiles() {
 document.querySelectorAll('.fm2-file-input').forEach(input => {
   const name = input.closest('.fm2-file-control')?.querySelector('[data-file-name]');
   if (!name) return;
@@ -239,3 +255,4 @@ document.querySelectorAll('.fm2-file-input').forEach(input => {
     name.textContent = input.files?.[0]?.name || 'Файл не выбран';
   });
 });
+}
