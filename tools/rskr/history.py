@@ -15,6 +15,25 @@ from operations import OperationsFacts
 
 
 STATUS = {'точная': 'exact', 'неоднозначная': 'ambiguous', 'отсутствует': 'missing'}
+V3 = 'rskr-plan-08-05-tmc/v3'
+
+
+def positions(plan, houses, works, contract, year):
+    result = preview(plan, houses, works, contract, year)
+    objects = {row.line: row for row in plan}
+    ids = {row.line: row.work_id for row in works}
+    rows = []
+    for entry in result['позиции']:
+        obj = objects[entry['перечень']]
+        row = dict(line=obj.line, reg=obj.reg, unom=obj.unom,
+                   kind='design' if entry['работа'] == DESIGN else 'replacement',
+                   status=STATUS[entry['статус']])
+        if row['status'] == 'exact':
+            row.update(line08=entry['08'], line05=entry['05'], workId=ids[entry['05']])
+        else:
+            row['reason'] = entry['причина']
+        rows.append(row)
+    return rows
 
 
 def prepare(contract, year, snapshot, plan_file, report08, report05, tmc=None,
@@ -38,27 +57,15 @@ def prepare(contract, year, snapshot, plan_file, report08, report05, tmc=None,
     plan = read(plan_file, PLAN, 'plan')
     houses = read(report08, '08', '08')
     works = read(report05, '05', '05')
-    result = preview(plan, houses, works, contract, year)
+    rows = positions(plan, houses, works, contract, year)
     if facts:
         read(tmc, 'ТМЦ', 'tmc')
-    objects = {row.line: row for row in plan}
-    ids = {row.line: row.work_id for row in works}
-    rows = []
-    for entry in result['позиции']:
-        obj = objects[entry['перечень']]
-        row = dict(line=obj.line, reg=obj.reg, unom=obj.unom,
-                   kind='design' if entry['работа'] == DESIGN else 'replacement',
-                   status=STATUS[entry['статус']])
-        if row['status'] == 'exact':
-            row.update(line08=entry['08'], line05=entry['05'], workId=ids[entry['05']])
-            if facts:
+        for row in rows:
+            if row['status'] == 'exact':
                 row['facts'] = facts.for_row(contract, row)
-        else:
-            row['reason'] = entry['причина']
-        rows.append(row)
     version = 'rskr-plan-08-05-tmc/v2' if facts else 'rskr-plan-08-05/v1'
     if operations:
-        version = 'rskr-plan-08-05-tmc/v3'
+        version = V3
         if control:
             read(control, '01', '01')
         if documents:
