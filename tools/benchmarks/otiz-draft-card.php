@@ -1,0 +1,68 @@
+<?php
+declare(strict_types=1);
+// Isolated HTTP comparison; never accepts a database, calculation or cookie from argv.
+require dirname(__DIR__,2).'/tests/bootstrap.php';
+require dirname(__DIR__,2).'/tests/Yii2/PreopeningFixture.php';
+use FMonitor2\Otiz\{OtizDisplayProjection,OtizSettlementV2};
+
+$f = new PreopeningFixture(dirname(__DIR__,2));
+$dir = realpath(sys_get_temp_dir()).'/draft-'.bin2hex(random_bytes(8));
+mkdir($dir,0700);
+try {
+    $settings = ['FMONITOR_OTIZ_DISPLAY_DIR'=>$dir,'FMONITOR_OTIZ_DISPLAY_KEY'=>bin2hex(random_bytes(32))];
+    foreach ($settings as $key=>$value) putenv("$key=$value");
+    $f->start($settings,replaceExisting:true);
+    $cookies=[];
+    $f->login($cookies,96);
+    $e=$f->environment();
+    $yii=new yii\db\Connection(['dsn'=>'mysql:host='.$e['FMONITOR_DB_HOST'].';port='.$e['FMONITOR_DB_PORT'].';dbname='.$f->database,
+        'username'=>$e['FMONITOR_DB_USER'],'password'=>$e['FMONITOR_DB_PASSWORD'],'charset'=>'utf8mb4']);
+    $owner=new OtizSettlementV2($yii,$f->p,static fn()=>'2026-09-27T12:00:00+03:00',static fn()=>'allow');
+    $objects=[];
+    for ($i=1;$i<=211;$i++) {
+        $people=[];
+        for ($j=0;$j<($i<=21?2:1);$j++) $people[]=['employeeId'=>"E$j",'tabNumber'=>"00$j",'name'=>"Test $j",'weight'=>1,'employment'=>'employed'];
+        $objects[]=['objectId'=>$i,'regnumber'=>"TEST-$i",'fundCents'=>10000000,'kssBp'=>10000,'recipients'=>$people,
+            'entitlements'=>[['sourceKind'=>'fixture','sourceId'=>"item-$i",'sourceRevision'=>'1','kind'=>'progress','recognitionDate'=>'2025-12-20','grossCents'=>1200000]]];
+    }
+    $input=['reportDate'=>'2025-12-31','recipientPolicyVersion'=>'reserved-shares-v1','objects'=>$objects];
+    $id=$owner->createDraft(96,$input,'bbbbbbbb-aaaa-4bbb-8bbb-000000000001')['calculationId'];
+    $table="{$f->p}fm2_otiz_calculation_revisions";
+    // Separate writes keep both synthetic documents below the test server's packet limit.
+    foreach (['input_json','projection_json'] as $column) {
+        $data=json_decode($f->db->query("SELECT $column FROM $table WHERE id=$id")->fetch_column(),true,flags:JSON_THROW_ON_ERROR);
+        foreach ($data['objects'] as &$object) $object['sourceEvidence']=array_fill(0,250,['item'=>1,'detail'=>str_repeat('x',145)]);
+        unset($object);
+        $bytes=json_encode($data,JSON_THROW_ON_ERROR);
+        $f->db->prepare("UPDATE $table SET $column=? WHERE id=?")->execute([$bytes,$id]);
+        echo $column.'='.strlen($bytes).PHP_EOL;
+        unset($data,$bytes);
+    }
+    $file=$dir.'/otiz-draft-v1.idx';
+    OtizDisplayProjection::configured()->draft()->prepare($yii,$f->p);
+    echo 'compact='.filesize($file).PHP_EOL;
+    $times=[];
+    for ($i=0;$i<=100;$i++) {
+        $responses=[];
+        foreach ($i%2 ? ['compact','full'] : ['full','compact'] as $mode) {
+            if ($mode==='full') rename($file,$file.'.hold');
+            $start=hrtime(true);
+            $page=$f->request('GET',"/pilot/otiz/calculations/$id",[],$cookies);
+            $times[$mode][]=(hrtime(true)-$start)/1e6;
+            if ($mode==='full') rename($file.'.hold',$file);
+            assertSameValue(200,$page['status'],'HTTP card');
+            $responses[$mode]=preg_replace(['/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/i','/(name="_csrf" value=")[^"]+/'],'$1',$page['body']);
+        }
+        assertSameValue(true,$responses['full']===$responses['compact'],'equivalent HTML except CSRF and operation IDs');
+    }
+    echo 'html='.strlen($page['body']).PHP_EOL;
+    foreach ($times as $mode=>$values) {
+        $first=array_shift($values);sort($values);
+        printf("%s first=%.1f median=%.1f p95=%.1f ms\n",$mode,$first,($values[49]+$values[50])/2,$values[94]);
+    }
+} finally {
+    if (isset($yii)) $yii->close();
+    $f->close();
+    foreach (glob($dir.'/*') as $path) unlink($path);
+    rmdir($dir);
+}

@@ -36,6 +36,13 @@ final class OtizDisplayController extends Controller
             $preparation = new MariaDbOtizDisplayPreparation($db, $prefix);
             $start = hrtime(true);
             $count = $preparation->run($projection);
+            if (getenv('FMONITOR_OTIZ_DISPLAY_REPORT') === '1') {
+                try {
+                    $projection->draft()->prepare($db, $prefix);
+                } catch (\Throwable) {
+                    // A missing draft copy only costs a full read, not the admission index.
+                }
+            }
         } catch (\Throwable) {
             return ExitCode::UNAVAILABLE;
         } finally {

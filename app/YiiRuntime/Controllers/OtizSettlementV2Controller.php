@@ -11,7 +11,13 @@ final class OtizSettlementV2Controller extends PilotController
      Yii::$app->user->getIdentity();
      Yii::$app->request->getCsrfToken();
      \FMonitor2\YiiRuntime\ReadOnlySession::release();
-     return $this->renderCalculation($id);
+     if (Yii::$app->request->get('q', '') !== '') return $this->renderCalculation($id);
+     try {
+         $card = $this->owner()->readCard($id);
+     } catch (DomainException) {
+         throw new NotFoundHttpException();
+     }
+     return $this->renderCalculation($id, null, $card);
  }
  public function actionEditor(int$id):string{$kind=(string)Yii::$app->request->get('kind');$objectId=(int)Yii::$app->request->get('objectId');$employeeId=(string)Yii::$app->request->get('employeeId','');if(!in_array($kind,['decision','deduction'],true)||$objectId<1)throw new NotFoundHttpException();try{$c=$this->owner()->read($id);}catch(DomainException){throw new NotFoundHttpException();}$object=null;foreach($c['objects']as$o)if((int)$o['objectId']===$objectId){$object=$o;break;}if(!is_array($object))throw new NotFoundHttpException();$recipient=null;if($employeeId!=='')foreach($c['recipients']as$r)if((int)$r['objectId']===$objectId&&(string)$r['employeeId']===$employeeId){$recipient=$r;break;}if($kind==='decision'&&!is_array($recipient))throw new NotFoundHttpException();Yii::$app->response->headers->set('Cache-Control','no-store');return$this->render('@app/app/YiiRuntime/Views/otiz-editor',['identity'=>Yii::$app->user->identity,'calculation'=>$c,'object'=>$object,'recipient'=>$recipient,'kind'=>$kind,'csrf'=>Yii::$app->request->csrfToken]);}
  public function actionCreate():Response{$date=(string)Yii::$app->request->post('reportDate');$parsed=\DateTimeImmutable::createFromFormat('!Y-m-d',$date);if(!$parsed||$parsed->format('Y-m-d')!==$date)return$this->redirectTo('/pilot/otiz/payments?error=date');try{$input=(new OtizSettlementV2DraftBuilder(Yii::$app->db,$this->prefix(),(string)(getenv('FMONITOR_LEGACY_TABLE_PREFIX')?:$this->prefix())))->build($this->actor(),$date);$result=$this->owner()->createDraft($this->actor(),$input,(string)Yii::$app->request->post('operationId'));return$this->redirectTo('/pilot/otiz/calculations/'.$result['calculationId'].'?created=1');}catch(DomainException$e){if($e->getMessage()==='EMPTY_CALCULATION')return$this->redirectTo('/pilot/otiz/payments?error=empty');throw$e;}}
