@@ -177,6 +177,7 @@
       if (!response.ok) throw new Error('Save rejected');
       const result = await response.json();
       if (result.added !== (data.get('added') === '1') || !Number.isInteger(result.version) || !result.requestIdentity) throw new Error('Invalid response');
+      window.dispatchEvent(new Event('fm:personal-list-changed'));
       if (form.isConnected) updatePersonalRow(form, button, result);
     } catch {
       if (!form.isConnected) return;
