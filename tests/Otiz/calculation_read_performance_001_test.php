@@ -17,6 +17,35 @@ try{
     for($i=0;$i<30;$i++)$recipients[]=['employeeId'=>'E'.$i,'tabNumber'=>'E'.$i,'name'=>'Synthetic '.$i,'weight'=>1,'employment'=>'dismissed'];
     $input=['reportDate'=>'2026-12-20','recipientPolicyVersion'=>'reserved-shares-v1','objects'=>[['objectId'=>4512,'regnumber'=>'PERF','fundCents'=>3000000,'kssBp'=>10000,'entitlements'=>[['sourceKind'=>'fixture','sourceId'=>'perf-reserve','sourceRevision'=>'1','kind'=>'progress','recognitionDate'=>'2026-12-20','grossCents'=>3000000]],'recipients'=>$recipients]]];
     $op='90000000-0000-4000-8000-000000000001';CalculationReadCommand::$sql=[];$created=$owner->createDraft(96,$input,$op);$createQueries=CalculationReadCommand::$sql;$id=$created['calculationId'];
+    $check('compact-draft',static function()use($db,$p,$id,$owner,$yii):void{
+        $dir=realpath(sys_get_temp_dir()).'/draft-'.bin2hex(random_bytes(8));mkdir($dir,0700);
+        $old=[];foreach(['FMONITOR_OTIZ_DISPLAY_DIR','FMONITOR_OTIZ_DISPLAY_KEY','FMONITOR_OTIZ_HISTORY_CONTROL'] as $name)$old[$name]=getenv($name);
+        putenv('FMONITOR_OTIZ_HISTORY_CONTROL');putenv('FMONITOR_OTIZ_DISPLAY_DIR='.$dir);putenv('FMONITOR_OTIZ_DISPLAY_KEY='.bin2hex(random_bytes(32)));
+        try{
+            $bytes=$db->query("SELECT projection_json FROM {$p}fm2_otiz_calculation_revisions WHERE id=$id")->fetch_column();
+            $data=json_decode($bytes,true);$data['objects'][0]['sourceEvidence']=[str_repeat('x',1100000)];
+            $db->prepare("INSERT INTO {$p}fm2_otiz_calculation_revisions (revision,status,report_date,actor_user_id,input_json,projection_json,created_at,updated_at) SELECT revision,status,report_date,actor_user_id,input_json,?,created_at,updated_at FROM {$p}fm2_otiz_calculation_revisions WHERE id=?")->execute([json_encode($data),$id]);
+            $copy=(int)$db->insert_id;
+            $db->query("UPDATE {$p}fm2_otiz_calculation_revisions SET input_json=JSON_SET(input_json,'$.reserveRelease',NULL) WHERE id=$copy");
+            $full=$owner->read($copy);$expected=$full;
+            unset($expected['objects'][0]['sourceEvidence'],$expected['objects'][0]['entitlements']);
+            $index=FMonitor2\Otiz\OtizDisplayProjection::configured()->draft();
+            $tmp=$dir.'/otiz-draft-v1.idx.building';file_put_contents($tmp,'abandoned');
+            $lock=fopen($dir,'rb');flock($lock,LOCK_EX);
+            $index->prepare($yii,$p);
+            assertSameValue('abandoned',file_get_contents($tmp),'second writer cannot remove staging');
+            fclose($lock);
+            $index->prepare($yii,$p);CalculationReadCommand::$sql=[];
+            assertSameValue(false,file_exists($tmp),'abandoned staging removed');
+            assertSameValue($expected,$owner->readCard($copy),'same visible fields and original hash');
+            assertSameValue(true,str_contains(CalculationReadCommand::$sql[0],'SHA2('),'no projection transfer');
+            assertSameValue($full,$owner->read($copy),'full read unchanged');
+            $file=$dir.'/otiz-draft-v1.idx';$saved=file_get_contents($file);file_put_contents($file,$saved.'!');
+            assertSameValue($full,$owner->readCard($copy),'corruption falls back');file_put_contents($file,$saved);
+            $db->query("UPDATE {$p}fm2_otiz_calculation_revisions SET projection_json=CONCAT(' ',projection_json) WHERE id=$copy");
+            assertSameValue($owner->read($copy),$owner->readCard($copy),'changed bytes at same revision');
+        }finally{foreach($old as $name=>$value)putenv($value===false?$name:$name.'='.$value);foreach(glob($dir.'/*') as $path)unlink($path);rmdir($dir);}
+    });
     $check('projection-content-hash',static function()use($db,$p,$id,$created,$owner):void{
         $bytes=$db->query("SELECT projection_json FROM {$p}fm2_otiz_calculation_revisions WHERE id=$id")->fetch_column();
         assertSameValue(hash('sha256',$bytes),$created['contentHash'],'create hashes the exact persisted projection');

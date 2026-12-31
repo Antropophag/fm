@@ -35,6 +35,13 @@ final class OtizDisplayProjection
         }
     }
 
+    public function draft(): MariaDbOtizDraftDisplay
+    {
+        $this->directory();
+        $key = hash_hmac('sha256', "FMonitor2/OtizDraft/v1\0" . ($this->epoch?->domain() ?? ''), $this->key, true);
+        return new MariaDbOtizDraftDisplay($this->dir . '/otiz-draft-v1.idx', $key);
+    }
+
     private function directory(): array
     {
         clearstatcache(true);
