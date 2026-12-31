@@ -948,6 +948,7 @@
         "app/Otiz/MariaDbNativeOtizAdmission.php",
         "app/Otiz/OtizAdmissionKernel.php",
         "app/Otiz/MariaDbOtizDisplayPreparation.php",
+        "app/Otiz/MariaDbOtizDraftDisplay.php",
         "app/Otiz/MariaDbOtizHistoryFingerprint.php",
         "app/Otiz/OtizDisplayMetrics.php",
         "app/Otiz/OtizDisplayProjection.php",

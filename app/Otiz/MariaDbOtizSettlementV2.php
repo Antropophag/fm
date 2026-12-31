@@ -161,6 +161,28 @@ class MariaDbOtizSettlementV2
  public function assertPaymentExportAllowed(int$a,int$id):void{$this->authorize($a);$r=$this->row($id);if($r===false)throw new \DomainException('NOT_FOUND');if($r['status']!=='accepted')throw new \DomainException('PAYMENT_EXPORT_STATE_INVALID');$projection=$this->decode($r['projection_json']);$total=(int)($projection['totalCents']??0);$paid=$this->paymentState($id)['paidCents'];if($total<=0||$paid>=$total)throw new \DomainException('PAYMENT_EXPORT_STATE_INVALID');$input=$this->decode($r['input_json']);if(isset($input['reserveRelease']))$this->assertReserveReleaseCurrent($input,$projection,'payment');else{$this->admit($input,'payment',$projection['admission']??[]);$this->freshness($input,'SNAPSHOT_REPLACEMENT_REQUIRED',false);}}
  public function paymentExportCalculation(int$a,int$id):array{$this->assertPaymentExportAllowed($a,$id);$plan=$this->paymentPlan($a,$id);if((int)$plan['eligibleCents']<=0)throw new \DomainException('PAYMENT_HELD');$c=$this->read($id);$remaining=[];$rows=$this->db->createCommand("SELECT o.object_id,o.employee_id,o.amount_cents-COALESCE((SELECT SUM(a.amount_cents) FROM `{$this->prefix}fm2_otiz_payment_allocations` a JOIN `{$this->prefix}fm2_otiz_payment_facts` p ON p.id=a.payment_id WHERE a.obligation_id=o.id AND NOT EXISTS(SELECT 1 FROM `{$this->prefix}fm2_otiz_payment_reversals` r WHERE r.payment_id=p.id)),0) amount FROM `{$this->prefix}fm2_otiz_recipient_obligations` o WHERE o.calculation_id=:c",[':c'=>$id])->queryAll();foreach($rows as$r)if(!$this->currentHold((int)$r['object_id'])&&(int)$r['amount']>0)$remaining[(int)$r['object_id'].'|'.(string)$r['employee_id']]=(int)$r['amount'];$c['recipients']=array_values(array_filter($c['recipients'],static fn(array$r):bool=>isset($remaining[(int)$r['objectId'].'|'.(string)$r['employeeId']])));foreach($c['recipients']as&$r)$r['amountCents']=$remaining[(int)$r['objectId'].'|'.(string)$r['employeeId']];unset($r);$ids=array_fill_keys(array_map('intval',array_column($c['recipients'],'objectId')),true);$c['objects']=array_values(array_filter($c['objects'],static fn(array$o):bool=>isset($ids[(int)$o['objectId']])));$c['totalCents']=array_sum(array_column($c['recipients'],'amountCents'));return$c;}
  public function reversePayment(int$a,int$paymentId,string$reason,string$op,string$kind='financial'):array{$this->requireReason($reason);if($kind==='financial')throw new \DomainException('FINANCIAL_REVERSAL_UNSUPPORTED');return$this->operation($a,$op,['reverse',$paymentId,$reason,$kind],function()use($a,$paymentId,$reason,$kind){$this->authorize($a);if($kind!=='erroneous_mark')throw new \DomainException('INVALID_REVERSAL_KIND');$p=$this->db->createCommand("SELECT * FROM `{$this->prefix}fm2_otiz_payment_facts` WHERE id=:id FOR UPDATE",[':id'=>$paymentId])->queryOne();if($p===false)throw new \DomainException('NOT_FOUND');if($this->reversed($paymentId))throw new \DomainException('ALREADY_REVERSED');$this->db->createCommand("INSERT INTO `{$this->prefix}fm2_otiz_payment_reversals`(payment_id,amount_cents,reason,created_at)VALUES(:id,:a,:r,:at)",[':id'=>$paymentId,':a'=>$p['amount_cents'],':r'=>$reason,':at'=>($this->clock)()])->execute();$this->event((int)$p['calculation_id'],'payment_reversed',$a,['paymentId'=>$paymentId,'kind'=>$kind,'reason'=>$reason]);return['status'=>'reversed','restoredPayableCents'=>(int)$p['amount_cents']];});}
+ /** GET without free-text search only: evidence arrays are searchable but not rendered. */
+ public function readCard(int $id): array
+ {
+     $lease = null;
+     $hit = null;
+     try {
+         $requested = OtizHistoryLease::requested();
+         if ($requested) $lease = OtizHistoryLease::acquire();
+         if (!$requested || $lease) {
+             $hit = OtizDisplayProjection::configured($lease?->epoch)?->draft()->lookup($this->db, $this->prefix, $id);
+         }
+     } catch (\Throwable) {
+         // The optional copy cannot make an otherwise readable calculation unavailable.
+     } finally {
+         $lease?->release();
+     }
+     if (!$hit) return $this->read($id);
+     [$row, $data] = $hit;
+     $release = $row['reserve_release_json'] === null ? null : json_decode((string)$row['reserve_release_json'], true, flags: JSON_THROW_ON_ERROR);
+     return $this->readResult($row, $data, $release, $row['digest']);
+ }
+
  public function read(int$id):array
  {
   $r=$this->db->createCommand("SELECT id,revision,status,report_date,projection_json,replaces_calculation_id,JSON_VALID(input_json) input_valid,release_json reserve_release_json FROM `{$this->prefix}fm2_otiz_calculation_revisions` WHERE id=:id",[':id'=>$id])->queryOne();
@@ -170,7 +192,7 @@ class MariaDbOtizSettlementV2
   return $this->readResult($r,$this->decode((string)$r['projection_json']),$release);
  }
  /** Assemble the same public response from saved or freshly persisted projection bytes. */
- private function readResult(array$r,array$projection,mixed$reserveRelease):array
+ private function readResult(array$r,array$projection,mixed$reserveRelease,?string $digest=null):array
  {
   $id=(int)$r['id'];
   $p=$this->withShares($projection);
@@ -182,7 +204,7 @@ class MariaDbOtizSettlementV2
   // A release requires an accepted source; acceptance never transitions back to draft.
   $consumed=$r['status']==='draft'?[]:$this->consumedReservesForRead($id,$p['recipients']??[]);
   foreach($p['recipients']??[]as$recipient)if((int)($recipient['reservedCents']??0)>0)$remainingReserved-=$consumed[(int)$recipient['objectId']][(string)$recipient['employeeId']]??0;
-  return['calculationId'=>$id,'revision'=>(int)$r['revision'],'status'=>$r['status'],'reportDate'=>$r['report_date'],'contentHash'=>self::projectionHash((string)$r['projection_json']),'acceptedAt'=>$accepted===false?'':(string)$accepted['created_at'],'acceptedBy'=>$accepted===false?null:(int)$accepted['actor_user_id'],'totalCents'=>(int)($p['totalCents']??0),'reservedCents'=>$reserved,'remainingReservedCents'=>max(0,$remainingReserved),'objects'=>$p['objects']??[],'excludedObjects'=>$p['excludedObjects']??[],'recipients'=>$p['recipients']??[],'deductions'=>$this->deductions($id),'decisions'=>$this->decisions($id),'history'=>$this->history($id),'paidCents'=>$payment['paidCents'],'remainingPayableCents'=>$remaining,'activePaymentId'=>$payment['activePaymentId'],'reversed'=>$payment['reversed'],'reserveRelease'=>$reserveRelease,'replacesCalculationId'=>$r['replaces_calculation_id']===null?null:(int)$r['replaces_calculation_id']];
+  return['calculationId'=>$id,'revision'=>(int)$r['revision'],'status'=>$r['status'],'reportDate'=>$r['report_date'],'contentHash'=>$digest??self::projectionHash((string)$r['projection_json']),'acceptedAt'=>$accepted===false?'':(string)$accepted['created_at'],'acceptedBy'=>$accepted===false?null:(int)$accepted['actor_user_id'],'totalCents'=>(int)($p['totalCents']??0),'reservedCents'=>$reserved,'remainingReservedCents'=>max(0,$remainingReserved),'objects'=>$p['objects']??[],'excludedObjects'=>$p['excludedObjects']??[],'recipients'=>$p['recipients']??[],'deductions'=>$this->deductions($id),'decisions'=>$this->decisions($id),'history'=>$this->history($id),'paidCents'=>$payment['paidCents'],'remainingPayableCents'=>$remaining,'activePaymentId'=>$payment['activePaymentId'],'reversed'=>$payment['reversed'],'reserveRelease'=>$reserveRelease,'replacesCalculationId'=>$r['replaces_calculation_id']===null?null:(int)$r['replaces_calculation_id']];
  }
  private static function projectionHash(string $bytes):string
  {
