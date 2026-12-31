@@ -38,8 +38,18 @@ try {
         echo $column.'='.strlen($bytes).PHP_EOL;
         unset($data,$bytes);
     }
-    $file=$dir.'/otiz-draft-v1.idx';
+    foreach (['JSON_VALID(input_json)', 'SHA2(input_json,256)', 'SHA2(projection_json,256)'] as $expression) {
+        $timings=[];
+        for ($i=0;$i<11;$i++) {
+            $start=hrtime(true);
+            $f->db->query("SELECT $expression FROM $table WHERE id=$id")->fetch_row();
+            $timings[]=(hrtime(true)-$start)/1e6;
+        }
+        sort($timings);
+        printf("%s median=%.1f ms\n",$expression,$timings[5]);
+    }
     OtizDisplayProjection::configured()->draft()->prepare($yii,$f->p);
+    [$file]=glob($dir.'/otiz-draft-v2-*.idx');
     echo 'compact='.filesize($file).PHP_EOL;
     $times=[];
     for ($i=0;$i<=100;$i++) {
@@ -56,6 +66,17 @@ try {
         assertSameValue(true,$responses['full']===$responses['compact'],'equivalent HTML except CSRF and operation IDs');
     }
     echo 'html='.strlen($page['body']).PHP_EOL;
+    preg_match_all('/OTIZ_DRAFT_READ hit=([01]) lookup_ms=(\d+) read_ms=(\d+) render_ms=(\d+)/',
+        file_get_contents($f->artifacts.'/server.log'),$matches,PREG_SET_ORDER);
+    foreach ([0,1] as $hit) {
+        $samples=array_values(array_filter($matches,static fn($row)=>(int)$row[1]===$hit));
+        assertSameValue(101,count($samples),'observed HTTP path count');
+        array_shift($samples);
+        foreach ([2=>'lookup',3=>'read',4=>'render'] as $column=>$stage) {
+            $ms=array_column($samples,$column);sort($ms,SORT_NUMERIC);
+            printf("hit=%d %s median=%.1f p95=%d ms\n",$hit,$stage,($ms[49]+$ms[50])/2,$ms[94]);
+        }
+    }
     foreach ($times as $mode=>$values) {
         $first=array_shift($values);sort($values);
         printf("%s first=%.1f median=%.1f p95=%.1f ms\n",$mode,$first,($values[49]+$values[50])/2,$values[94]);
