@@ -1,5 +1,6 @@
 import {enhanceCalendarGrids} from '/pilot/assets/shlz-behaviors.js';
 
+function mountCalendar(signal) {
 let page = document.querySelector('[data-calendar-page]');
 if (page) {
   let pending = null;
@@ -8,7 +9,8 @@ if (page) {
     if (viewportWidth === innerWidth) return;
     viewportWidth = innerWidth;
     revealDay(page.querySelector('[data-calendar-date][aria-pressed="true"]'));
-  });
+  }, {signal});
+  signal?.addEventListener('abort', () => pending?.abort());
 
   function revealDay(day) {
     if (!day) return;
@@ -73,5 +75,8 @@ if (page) {
     }));
   }
   bind(page);
-  addEventListener('popstate', () => load(location.href, false));
+  addEventListener('popstate', () => load(location.href, false), {signal});
 }
+}
+if (globalThis.fm2Screens) fm2Screens.register('calendar.js', mountCalendar);
+else mountCalendar();

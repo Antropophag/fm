@@ -1,5 +1,6 @@
 import {formChoice,replaceChoiceOptions} from '/pilot/assets/navigation.js';
 
+function mountReconciliation(signal) {
 document.addEventListener('click',async event=>{
  const open=event.target.closest('[data-correction-open]');
  if(open){open.parentElement.querySelector('.fm2-correction-form').hidden=false;return}
@@ -31,4 +32,7 @@ document.addEventListener('click',async event=>{
   if(previewButton)previewButton.disabled=false;
   button.disabled=false;
  }
-});
+}, {signal});
+}
+if (globalThis.fm2Screens) fm2Screens.register('factory-number-reconciliation.js', mountReconciliation);
+else mountReconciliation();

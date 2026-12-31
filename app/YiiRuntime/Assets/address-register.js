@@ -1,5 +1,6 @@
 import { enhanceDrawers, enhanceSelects } from '/pilot/assets/shlz-behaviors.js';
 
+function mountRegister(signal) {
 const root = document.querySelector('[data-register]');
 
 if (root) {
@@ -11,7 +12,8 @@ if (root) {
   const parse = (selector) => JSON.parse(root.querySelector(selector).textContent);
   let persisted = parse('[data-register-state]');
   const defaults = parse('[data-register-defaults]');
-  enhanceDrawers(root);
+  const drawers = enhanceDrawers(root);
+  signal?.addEventListener('abort', () => drawers.forEach(drawer => drawer.destroy()));
   const notice = root.querySelector('[data-register-notice]');
   const filter = root.querySelector('[data-register-filter-dialog]');
   const filterSelects = enhanceSelects(filter);
@@ -121,3 +123,6 @@ if (root) {
   });
   apply(persisted);
 }
+}
+if (globalThis.fm2Screens) fm2Screens.register('address-register.js', mountRegister);
+else mountRegister();

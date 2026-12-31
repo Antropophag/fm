@@ -1,4 +1,5 @@
 // Keep the live search controls and dialog. Only the server determines the rows.
+function mountQueue(signal = new AbortController().signal) {
 const directory = location.pathname === '/pilot/installers';
 const address = location.pathname === '/pilot/address-register';
 const hasSummary = directory || location.pathname === '/pilot/completion-register';
@@ -111,11 +112,15 @@ if (form && !new URL(location.href).searchParams.has('chart')) {
   form.addEventListener('change', cancel);
   document.addEventListener('click', event => {
     if (!event.defaultPrevented && event.target.closest?.('a[href], [data-inspection-schedule], [data-register-open], [data-register-filter-open]')) cancel();
-  });
-  window.addEventListener('pagehide', cancel);
+  }, {signal});
+  signal.addEventListener('abort', cancel);
+  window.addEventListener('pagehide', cancel, {signal});
   // Revalidate prior filters and permissions instead of keeping protected snapshots.
   window.addEventListener('popstate', () => {
     cancel();
     if (location.pathname + location.search !== rendered) location.reload();
-  });
+  }, {signal});
 }
+}
+if (globalThis.fm2Screens) fm2Screens.register('object-queue.js', mountQueue);
+else mountQueue();

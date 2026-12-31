@@ -21,11 +21,13 @@ class SensitiveOfflineClassification(unittest.TestCase):
         "app/YiiRuntime/Assets/manifest.webmanifest",
         "app/YiiRuntime/Assets/pwa-icon-192.png",
         "app/YiiRuntime/Assets/pwa-icon-512.png",
+        "app/YiiRuntime/Assets/workspace.js",
     ]
     SENSITIVE = SENSITIVE + ["app/YiiRuntime/Assets/" + path for path in [
         "field-offline.js", "field-offline-store.js", "field-offline-sync.js",
         "field-offline-photo.js", "field-offline-preparation.js", "field-offline-lifecycle.js",
         "field-offline.css", "manifest.webmanifest", "pwa-icon-192.png", "pwa-icon-512.png",
+        "workspace.js",
     ]]
     ORACLE = "tests/Yii2/yii2_inspection_browser_001_test.php"
 

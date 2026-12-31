@@ -2235,7 +2235,7 @@ a.fm2-control-address::after { content: ''; position: absolute; inset: 0; min-bl
 @media (max-width: 900px) and (min-width: 681px) { .fm2-shell--wide { grid-template-columns: 64px minmax(0,1fr); } }
 @media (max-width: 900px) { .fm2-otiz-tabs { flex-wrap: wrap; overflow: visible; } .fm2-otiz-tabs a { flex: 1 1 130px; justify-content: center; text-align: center; } }
 @media (max-width: 420px) { .fm2-otiz { gap: 20px; } .fm2-otiz-workflow { padding: 20px 16px; } .fm2-otiz-register-summary { grid-template-columns: 1fr; } .fm2-otiz-object-row dl { flex-direction: column; gap: 12px; } }
-@media (pointer: coarse) { body:has(.fm2-otiz) :is(a,button,input,select,summary) { min-inline-size: 44px; min-block-size: 44px; } body:has(.fm2-otiz) a { display: inline-flex; align-items: center; } }
+@media (pointer: coarse) { .fm2-workspace:has(.fm2-otiz) :is(a,button,input,select,summary) { min-inline-size: 44px; min-block-size: 44px; } .fm2-workspace:has(.fm2-otiz) a { display: inline-flex; align-items: center; } }
 @media (max-width: 760px) { body.shlz-scope .fm2-shell .fm2-otiz-page :is(a,button,input,select,summary) { min-inline-size: 48px; min-block-size: 48px; } .fm2-otiz-page a { display: inline-flex; align-items: center; } }
 @media (prefers-reduced-motion: reduce) { .fm2-otiz { --fm2-motion-duration: 0s; } body.shlz-scope .fm2-shell .fm2-workspace .fm2-main .fm2-otiz * { animation: none; transition: none; } }
 

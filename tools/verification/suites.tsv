@@ -376,6 +376,7 @@ db	php	tests/Yii2/yii2_legacy_import_db_001_test.php	integration
 db	php	tests/Yii2/yii2_local_runtime_provisioning_001_test.php	integration
 db	php	tests/Yii2/yii2_mail_status_read_test.php	integration
 db	php	tests/Yii2/yii2_main_navigation_001_test.php	integration
+db	php	tests/Yii2/yii2_main_navigation_sql_test.php	integration
 db	php	tests/Yii2/yii2_minimal_operational_dashboard_001_test.php	integration
 db	php	tests/Yii2/yii2_object_actual_dates_20261030_test.php	integration
 db	php	tests/Yii2/yii2_object_card_001_test.php	integration
@@ -500,6 +501,7 @@ e2e	php	tests/Yii2/yii2_otiz_settlement_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_otiz_settlement_form_recovery_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_otiz_settlement_v2_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_otiz_shlz_ui_001_test.php	e2e
+e2e	php	tests/Yii2/yii2_persistent_navigation_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_personal_control_browser_001_test.php	e2e
 e2e	php	tests/Yii2/yii2_preopening_browser_001_test.php	e2e
 e2e	python3	tests/Yii2/yii2_preopening_package_001_test.py	e2e

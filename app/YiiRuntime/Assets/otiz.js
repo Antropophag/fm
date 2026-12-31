@@ -1,7 +1,7 @@
 import {formChoice,replaceChoiceOptions} from '/pilot/assets/navigation.js';
 import {DatePickerController,enhancePopovers} from '/pilot/assets/shlz-behaviors.js';
 // OTIZ progressive enhancement. Financial writes remain ordinary server forms.
-(() => {
+function mountOtiz(signal) {
   const v2Root=document.querySelector('[data-otiz-v2-calculation]');
   if(v2Root){
     v2Root.querySelectorAll('.shlz-table tr').forEach(row=>row.classList.add('shlz-table__row'));
@@ -85,7 +85,7 @@ import {DatePickerController,enhancePopovers} from '/pilot/assets/shlz-behaviors
 
   const openers=new Map();
   const close=dialog=>{if(dialog?.open)dialog.close();};
-  document.addEventListener('click',event=>{
+  document.querySelector('.fm2-workspace').addEventListener('click',event=>{
     const trigger=event.target.closest('[data-shlz-drawer-trigger]');
     if(trigger){const dialog=document.getElementById(trigger.dataset.shlzDrawerTrigger);if(dialog?.matches('dialog[data-shlz-drawer]')){openers.set(dialog,trigger);dialog.showModal();dialog.querySelector('.shlz-drawer__body')?.focus();}return;}
     const closer=event.target.closest('[data-shlz-drawer-close]');if(closer)close(closer.closest('dialog[data-shlz-drawer]'));
@@ -145,7 +145,7 @@ import {DatePickerController,enhancePopovers} from '/pilot/assets/shlz-behaviors
       if(originalBusy===null)form.removeAttribute('aria-busy');else form.setAttribute('aria-busy',originalBusy);
       status.hidden=true;
       message.textContent='';
-    });
+    }, {signal});
   });
 
   const pendingKey='fm2.otiz.financial.pending';
@@ -166,5 +166,7 @@ import {DatePickerController,enhancePopovers} from '/pilot/assets/shlz-behaviors
     target?.focus();
   }
   document.querySelectorAll('[data-financial-form]').forEach(form=>form.addEventListener('submit',event=>{if(form.dataset.inFlight==='1'){event.preventDefault();return;}form.dataset.inFlight='1';form.querySelectorAll('button[type="submit"],input[type="submit"]').forEach(control=>control.disabled=true);try{if(form.matches('form[action$="/closures"]'))sessionStorage.setItem(pendingKey,JSON.stringify({type:'closure',path:location.pathname,objectId:form.elements.objectId.value,operationId:form.elements.operationId.value,discipline:form.elements.discipline.value,basis:form.elements.basis.value,artifact:form.elements.artifact.value}));if(form.matches('form[action$="/payments/complete"]'))sessionStorage.setItem(pendingKey,JSON.stringify({type:'payment',path:location.pathname,operationId:form.elements.operationId.value}));}catch{}}));
-  addEventListener('pageshow',()=>document.querySelectorAll('[data-financial-form]').forEach(form=>{delete form.dataset.inFlight;form.querySelectorAll('button[type="submit"],input[type="submit"]').forEach(control=>control.disabled=false);}));
-})();
+  addEventListener('pageshow',()=>document.querySelectorAll('[data-financial-form]').forEach(form=>{delete form.dataset.inFlight;form.querySelectorAll('button[type="submit"],input[type="submit"]').forEach(control=>control.disabled=false);}), {signal});
+}
+if (globalThis.fm2Screens) fm2Screens.register('otiz.js', mountOtiz);
+else mountOtiz();
