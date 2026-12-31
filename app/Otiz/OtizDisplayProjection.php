@@ -106,7 +106,7 @@ final class OtizDisplayProjection
                     break;
                 }
             }
-            self::validate($index);
+            $this->validate($index);
             if ($metrics !== null) $metrics->indexReadable = true;
             return $index;
         } catch (\Throwable) {
@@ -118,7 +118,7 @@ final class OtizDisplayProjection
 
     private function record(int $id, array $entry): string
     {
-        self::validate([$id=>$entry]);
+        $this->validate([$id=>$entry]);
         $label = sprintf('%020d', $id);
         $json = str_pad(json_encode($entry, JSON_THROW_ON_ERROR), self::RECORD - self::ID - self::MAC);
         $record = $label . $this->signature($label, $json) . $json;
@@ -194,10 +194,12 @@ final class OtizDisplayProjection
         }
     }
 
-    private static function validate(array $index): void
+    private function validate(array $index): void
     {
         foreach ($index as $id => $entry) {
-            if (!is_int($id) || $id <= 0 || array_keys($entry) !== ['key', 'result']
+            $fields = $this->epoch && ($entry['paid'] ?? false) === true
+                ? ['key', 'result', 'paid'] : ['key', 'result'];
+            if (!is_int($id) || $id <= 0 || array_keys($entry) !== $fields
                 || !preg_match(self::DIGEST, $entry['key'])) throw new \RuntimeException();
             $r = $entry['result'];
             if (array_keys($r) !== self::FIELDS || !preg_match(self::DIGEST, $r['sourceRevision'])
