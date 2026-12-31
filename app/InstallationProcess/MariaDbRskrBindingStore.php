@@ -34,7 +34,7 @@ final class MariaDbRskrBindingStore
         if (!preg_match('/^[A-Za-z0-9_]{0,28}$/D', $legacyPrefix)) throw new \InvalidArgumentException('Invalid legacy prefix.');
         $reg = MariaDbEffectiveObjectDetails::sqlValue('regnumber','m.regnumber');
         $unom = "IF(a.object_id IS NULL,JSON_VALUE(d.payload_json,'$.fields.unom.raw'),a.unom)";
-        // В старых технических снимках часть реквизитов отсутствует. Это допустимо только при наличии импорта.
+        // Старые карточки содержат один УНОМ и договор из правки. Отсутствие поля не равно конфликту.
         $checks = [];
         foreach ([
             '$.contract.number'=>['STRING','program.contract_number'],
@@ -43,12 +43,20 @@ final class MariaDbRskrBindingStore
             '$.fields.unom.raw'=>['STRING',$unom],
             '$.addressIdentity.unom'=>['STRING',$unom],
         ] as $path=>[$type,$expected]) {
-            $checks[] = "((a.object_id IS NOT NULL AND JSON_CONTAINS_PATH(d.payload_json,'one','$path')=0)
+            $optional = match ($path) {
+                '$.contract.number' => "(a.object_id IS NOT NULL OR (JSON_CONTAINS_PATH(d.payload_json,'one','$.contract')=0
+                    AND JSON_VALUE(e.values_json,'$.contractNumber') IS NOT NULL))",
+                '$.addressIdentity.unom' => "(a.object_id IS NOT NULL OR JSON_CONTAINS_PATH(d.payload_json,'one','$.addressIdentity')=0)",
+                default => 'a.object_id IS NOT NULL',
+            };
+            $checks[] = "(($optional AND JSON_CONTAINS_PATH(d.payload_json,'one','$path')=0)
                 OR (JSON_TYPE(JSON_EXTRACT(d.payload_json,'$path'))='$type'
                     AND BINARY JSON_VALUE(d.payload_json,'$path')=BINARY $expected))";
         }
         $consistent = implode("\n                AND ", $checks);
         return "SELECT m.id object_id,TRIM($reg) registration_number,$unom unom,
+                (JSON_VALUE(d.payload_json,'$.fields.year.raw') IS NOT NULL AND
+                 COALESCE(JSON_VALUE(e.values_json,'$.contractNumber'),JSON_VALUE(d.payload_json,'$.contract.number')) IS NOT NULL) scoped,
                 COUNT(*) OVER identity_key candidate_count,MAX(a.object_id IS NULL) OVER identity_key has_pilot_only
             FROM `{$legacyPrefix}fm_maintable` m
             LEFT JOIN `{$p}fm2_object_detail_edits` e ON e.object_id=m.id
@@ -73,8 +81,24 @@ final class MariaDbRskrBindingStore
     {
         $sql = self::candidatesSql($this->p, $this->legacyPrefix);
         return $this->rows("WITH program AS (SELECT ? contract_number, ? program_year, BINARY ? registration_number), candidates AS ($sql)
-            SELECT candidate_count,has_pilot_only FROM candidates WHERE object_id=? AND BINARY unom=BINARY ?",
+            SELECT candidate_count,has_pilot_only,scoped FROM candidates WHERE object_id=? AND BINARY unom=BINARY ?",
             [$contract,$year,$proof['reg'],$id,$proof['unom']])[0] ?? null;
+    }
+
+    /** Только карточки с подтверждённой областью. Состояние решения не принимаем из внешнего списка. */
+    public function scopedCards(string $contract, string $year): ?array
+    {
+        if (!$this->rows("SELECT 1 FROM `{$this->p}fm2_pilot_users`
+            WHERE user_id=? AND status=1 AND activation_state='active'",[$this->actor])) return null;
+        $sql = self::candidatesSql($this->p,$this->legacyPrefix);
+        $events = "`{$this->p}fm2_rskr_binding_events`";
+        return $this->rows("WITH program AS (SELECT ? contract_number, ? program_year, NULL registration_number),
+            candidates AS ($sql)
+            SELECT c.object_id,c.registration_number,c.unom,c.candidate_count,h.decision,h.revision,h.object_hash
+            FROM candidates c LEFT JOIN $events h ON h.scope_hash=? AND h.object_id=c.object_id
+              AND NOT EXISTS (SELECT 1 FROM $events n WHERE n.scope_hash=h.scope_hash AND n.object_id=h.object_id
+                  AND n.revision>h.revision)
+            WHERE c.scoped=1 ORDER BY c.object_id",[$contract,$year,RskrKey::scope($contract,$year)]);
     }
 
     private function occupied(string $scope, string $key, int $id): bool
@@ -95,8 +119,25 @@ final class MariaDbRskrBindingStore
         $key = RskrKey::object($scope,$proof['reg'],$proof['unom']);
         if ($key !== $event['object_hash'] || $this->occupied($scope,$key,$id)) return null;
         $candidate = $this->candidate($contract,$year,$id,$proof);
-        if (!$candidate || ($candidate['candidate_count'] > 1 && ($event['decision'] === 'auto' || $candidate['has_pilot_only']))) return null;
+        if (!$candidate || (isset($proof['syncBatch']) && !$candidate['scoped'])
+            || ($candidate['candidate_count'] > 1 && ($event['decision'] === 'auto' || $candidate['has_pilot_only']))) return null;
         return ['reg'=>$proof['reg'],'unom'=>$proof['unom'],'revision'=>(int)$event['revision']];
+    }
+
+    private function verifiedPair(array $proof, string $scope, string $key): bool
+    {
+        $rows = $this->rows("SELECT b.snapshot_at,b.received_at,b.source_hash,b.metadata,
+                o.status,o.work_kind,o.plan_line,o.evidence
+            FROM `{$this->p}fm2_rskr_observations` o JOIN `{$this->p}fm2_rskr_batches` b ON b.id=o.batch_id
+            WHERE b.scope_hash=? AND o.batch_id=? AND o.object_hash=?",[$scope,$proof['syncBatch'],$key]);
+        if (count($rows)!==2 || $rows[0]['plan_line']!==$rows[1]['plan_line']) return false;
+        $kinds = [];
+        foreach ($rows as $record) {
+            $row = RskrHistoryInput::confirmed($record,$scope,$proof['reg'],$proof['unom']);
+            if (!$row || $record['status']!=='exact' || ($row['facts']['result']??null)==='conflict') return false;
+            $kinds[$record['work_kind']] = $row['workId'];
+        }
+        return isset($kinds['design'],$kinds['replacement']) && $kinds['design']!==$kinds['replacement'];
     }
 
     public function decide(string $contract, string $year, int $id, string $key, int $expected, string $action, array $proof, bool $approved): array
@@ -144,7 +185,7 @@ final class MariaDbRskrBindingStore
                 return ['status'=>'protected','revision'=>$revision];
             }
             $candidate = $this->candidate($contract,$year,$id,$proof);
-            if (!$candidate) return ['status'=>'key_mismatch'];
+            if (!$candidate || (isset($proof['syncBatch']) && !$candidate['scoped'])) return ['status'=>'key_mismatch'];
             $unique = (int)$candidate['candidate_count'] === 1;
             if ($action === 'confirm' && !$unique && $candidate['has_pilot_only']) return ['status'=>'ambiguous'];
             if ($this->occupied($scope,$key,$id)) return ['status'=>'already_bound'];
@@ -160,6 +201,10 @@ final class MariaDbRskrBindingStore
             $batch = $source[0]['id'];
             $exact = $source[0]['status'] === 'exact' && (int)$source[0]['matches_count'] === 1
                 && RskrHistoryInput::confirmed($source[0], $scope, $proof['reg'], $proof['unom']) !== null;
+            if (isset($proof['syncBatch'])) {
+                if ((int)$batch !== $proof['syncBatch']) return ['status'=>'stale'];
+                $exact = $exact && $this->verifiedPair($proof,$scope,$key);
+            }
             if ($action === 'confirm' && !$exact) return ['status'=>'source_conflict'];
             $decision = $action === 'confirm' ? 'manual' : ($approved && $unique && $exact ? 'auto' : 'pending');
             if ($decision === 'pending') {

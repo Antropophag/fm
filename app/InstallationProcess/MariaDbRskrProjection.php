@@ -126,7 +126,7 @@ final readonly class MariaDbRskrProjection
             WINDOW chronology AS (PARTITION BY h.object_id,o.work_kind ORDER BY b.snapshot_at DESC,o.batch_id DESC)
         ), selected AS ($selected)
         SELECT h.object_id,h.object_hash,h.decision,h.evidence proof,
-            a.registration_number,a.unom,a.candidate_count,a.has_pilot_only,
+            a.registration_number,a.unom,a.candidate_count,a.has_pilot_only,a.scoped,
             h.decision IN ('auto','manual') AND EXISTS (SELECT 1 FROM heads owner WHERE owner.object_hash=h.object_hash
                 AND owner.object_id<>h.object_id AND owner.decision IN ('auto','manual')) occupied,
             r.work_kind,r.plan_line,r.pos $ranks,b.snapshot_at,b.received_at,b.source_hash,b.metadata,o.evidence
@@ -146,6 +146,7 @@ final readonly class MariaDbRskrProjection
         $unom = $proof['unom'] ?? null;
         if (!in_array($row['decision'], ['auto','manual'], true) || !is_string($reg) || trim($reg) === ''
             || !is_string($unom) || !preg_match('/^[1-9][0-9]{0,63}$/D', $unom)
+            || (isset($proof['syncBatch']) && !$row['scoped'])
             || $reg !== $row['registration_number'] || $unom !== $row['unom']
             || RskrKey::object($scope, $reg, $unom) !== $row['object_hash']) return 'stale';
         if ($row['occupied'] || ($row['candidate_count'] > 1 && ($row['decision'] === 'auto' || $row['has_pilot_only']))) return 'ambiguous';
