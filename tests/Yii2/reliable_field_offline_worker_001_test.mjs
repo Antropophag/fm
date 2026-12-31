@@ -213,7 +213,7 @@ console.log('PASS: RELIABLE-FIELD-OFFLINE-001 A2/A8 worker faults/identity');
   }};
   const registration={active:worker,waiting:{postMessage(){throw Error('must not activate waiting worker');}}};
   const store={async open(){},async deviceId(){return 'device';},async actorState(){return {activeUserId:73,epoch:0};},async getPreparation(){return null;},async putPreparationFenced(value){writes.push(value);},onActorChange(){},publicMessage:m=>m};
-  const sandbox={document,window:{addEventListener(){}},navigator:{serviceWorker:{register:async()=>registration,ready:Promise.resolve(registration),controller:worker}},isSecureContext:true,
+  const sandbox={document,window:new EventTarget(),navigator:{serviceWorker:{register:async()=>registration,ready:Promise.resolve(registration),controller:worker}},isSecureContext:true,
    location:{origin:'https://field.test',href:'https://field.test/pilot/construction-control'},
    FMonitorFieldStore:store,FMonitorFieldLifecycle:{ready:Promise.resolve()},
    fetch:async()=>({ok:true,status:200,redirected:false,headers:new Headers({'content-type':'application/json'}),json:async()=>({userId:73,items:[],total:0,pages:1,page:1,setVersion:'empty'})}),
@@ -221,7 +221,7 @@ console.log('PASS: RELIABLE-FIELD-OFFLINE-001 A2/A8 worker faults/identity');
    setTimeout:(fn,ms)=>setTimeout(fn,Math.min(ms,25)),clearTimeout,console};
   vm.runInNewContext(preparationSource,sandbox);
   await Promise.race([finished,new Promise((_,reject)=>setTimeout(()=>reject(Error('UI did not settle')),250))]);
-  return {messages,writes,count,summary,offlineState,login};
+  return {messages,writes,count,summary,offlineState,login,emit:type=>sandbox.window.dispatchEvent(new Event(type))};
  }
  for(const capabilities of [undefined,[],['unrelated'],capability,{}]) {
   const result=await preparationCase({capabilities});
@@ -235,6 +235,13 @@ console.log('PASS: RELIABLE-FIELD-OFFLINE-001 A2/A8 worker faults/identity');
  assert(ready.messages.includes('FIELD_SET_OWN_OBJECTS'));
  const rejected=await preparationCase({capabilities:[capability],acceptOwn:false});
  assert.equal(rejected.summary.dataset.state,'error','real rejection cannot become ready/update');
+ const attempts=result=>result.messages.filter(type=>type==='FIELD_SET_OWN_OBJECTS').length;
+ const beforeBurst=attempts(ready),beforeRetry=attempts(rejected);
+ for(let i=0;i<3;i++)ready.emit('fm:personal-list-changed');
+ rejected.emit('online');
+ await new Promise(resolve=>setTimeout(resolve,100));
+ assert.equal(attempts(ready),beforeBurst+1,'three quick changes trigger one preparation');
+ assert.equal(attempts(rejected),beforeRetry+1,'reconnect retries failed preparation');
  const offline=await preparationCase({offline:true});
  assert.match(offline.offlineState.text,/Закройте все вкладки/,'offline shell explains version mismatch');
  assert.equal(offline.login.hidden,true,'worker update is not an authentication failure');

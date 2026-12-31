@@ -509,12 +509,22 @@
       document.querySelector("[data-offline-login]").hidden = error.code === "WORKER_UPDATE_REQUIRED";
     }
   }
+  let refreshTimer, suspended = false, actorChanged = false;
+  function schedulePreparation() {
+    clearTimeout(refreshTimer);
+    if (suspended || actorChanged) return;
+    refreshTimer = setTimeout(prepare, 1200);
+  }
   window.addEventListener("pagehide", () => {
+    suspended = true;
+    clearTimeout(refreshTimer);
     cancelAttempt(activeAttempt);
     cancelAttempt(completedAttempt);
   });
   Store?.onActorChange?.((change) => {
     if (Number(change.activeUserId) !== userId || change.tombstoned) {
+      actorChanged = true;
+      clearTimeout(refreshTimer);
       (queue || shell).hidden = true;
       const notice = document.createElement("p");
       notice.className = "shlz-alert";
@@ -538,5 +548,17 @@
         Store.publicMessage(error.message);
       document.querySelector("[data-offline-login]").hidden = false;
     });
-  } else prepare();
+  } else {
+    window.addEventListener("fm:personal-list-changed", schedulePreparation);
+    window.addEventListener("online", () => {
+      const state = document.querySelector("[data-offline-summary]")?.dataset.state;
+      if (preparing || state === "partial" || state === "error") schedulePreparation();
+    });
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted) return;
+      suspended = false;
+      schedulePreparation();
+    });
+    prepare();
+  }
 })();
