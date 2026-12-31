@@ -68,16 +68,16 @@ with tempfile.TemporaryDirectory(prefix='fm2-otiz-config-') as tmp:
     check({**data, mode: 'atomic'}, False)
     check({**data, FLAG: 'true', KEY: SECRET, mode: 'unknown'}, False)
     check({**data, FLAG: 'true', KEY: SECRET, mode: 'atomic'}, True)
-    for hybrid in (False, True):
+    for hybrid, router_ip in [(False,''),(True,''),(True,'192.168.0.6')]:
         script = '''set -eu
 ROOT=$PWD
 source <(sed '$d' deploy/production/manage)
 ENV_FILE=$1; VERB=check-config; load_config; resolve_auto_paths; resolve_build_identity; validate; export_config
-HYBRID=$2; export BLUE_IMAGE=example:blue GREEN_IMAGE=example:green ROUTER_IMAGE=example:router
+HYBRID=$2; export FMONITOR_ROUTER_IPV4=$3 BLUE_IMAGE=example:blue GREEN_IMAGE=example:green ROUTER_IMAGE=example:router
 dc --profile '*' config --format json
 '''
         # manage resolves ROOT from its own location. Run its functions with a proper $0.
-        rendered=run('bash','-c',script,str(DEPLOY/'manage'),cfg,str(hybrid).lower())
+        rendered=run('bash','-c',script,str(DEPLOY/'manage'),cfg,str(hybrid).lower(),router_ip)
         assert rendered.returncode==0, rendered.stderr[:240]
         scoped=json.loads(rendered.stdout)['services']
         readers={'php','jobs-scheduler'}
@@ -87,6 +87,12 @@ dc --profile '*' config --format json
                 assert scoped[service]['image']=='example:'+color
                 assert scoped[service]['environment']['FMONITOR_READINESS_SCOPE']=='build'
             assert scoped['router']['image']=='example:router'
+            if router_ip:
+                assert scoped['router']['networks']['default']['ipv4_address']==router_ip
+            blue,green=(scoped[s] for s in ('php','green-php'))
+            for key in ('FMONITOR_OTIZ_HISTORY_CONTROL','FMONITOR_OTIZ_HISTORY_DIR','FMONITOR_OTIZ_HISTORY_SOURCE',KEY):
+                assert blue['environment'][key] and blue['environment'][key]==green['environment'][key]
+            assert blue['volumes']==green['volumes']
         for name, service in scoped.items():
             env=service.get('environment',{})
             mounts={v['target']:v for v in service.get('volumes',[])}
