@@ -108,7 +108,7 @@ function fullSnapshot(Connection $db, string $p, array $ids): array
     return $full + (new MariaDbNativeOtizAdmission($db, $p))->display(array_diff($ids, array_keys($full)));
 }
 
-function checkMatrix(Connection $db, PreopeningFixture $http, int $depth, int $paidId): void
+function checkMatrix(Connection $db, PreopeningFixture $http, int $depth, int $paidId, OtizDisplayProjection $projection): void
 {
     $p = $http->p;
     $admin = $http->db;
@@ -154,6 +154,10 @@ function checkMatrix(Connection $db, PreopeningFixture $http, int $depth, int $p
         "INSERT INTO {$p}fm2_otiz_admission_events(object_id,source_revision,decision,reason_code,observed_at)
          VALUES(4514,'mixed','blocked','COMPOSITION_MISMATCH','2026-09-10T00:00:00+03:00')");
 
+    $publisher = new MariaDbOtizDisplayPreparation($db, $p);
+    $publisher->run($projection);
+    assertSameValue(true, $publisher->verify($projection), 'verify finance-bound reconstruction');
+    $check('published reconstruction', ['allow','unknown','blocked','allow'], [6102]);
     $drafts = seedDrafts($http, $ids);
     $register = new MariaDbOtizCalculationRegister($db, $p);
     $page = static function(string $filter, string $year, int $number, int $total, array $expectedIds) use ($register, $depth): void {
@@ -169,9 +173,9 @@ function checkMatrix(Connection $db, PreopeningFixture $http, int $depth, int $p
             putenv('FMONITOR_OTIZ_DISPLAY_KEY='.$key);
         }
         if ($filter === 'drafts' && $year === '2026' && $number === 1) {
-            // 25 drafts of nine objects each; one event overrides the native decision.
-            assertSameValue(224, count($indexedReads->versions), 'page uses versioned reads');
-            $indexedReads->check([6101,6102], $depth);
+            // 225 objects minus one external decision and one unpublished unknown.
+            assertSameValue(223, count($indexedReads->versions), 'page uses versioned reads');
+            $indexedReads->check([6102], $depth);
             $fullReads->check(array_values(array_diff(range(6101,6325), [6103])), $depth);
         }
         assertSameValue($total, $indexed['total'], 'filter total '.$filter);
@@ -186,14 +190,14 @@ function checkMatrix(Connection $db, PreopeningFixture $http, int $depth, int $p
 
     $paid = ['allow','unknown','blocked','allow'];
     $unpaid = ['unknown','unknown','blocked','allow'];
-    $check('deactivate claim', $paid, [6101,6102],
+    $check('deactivate claim', $paid, [6102],
         "UPDATE {$p}fm2_otiz_entitlement_claims SET active=0 WHERE source_id='case-6101-item-28'");
     $check('restore claim', $unpaid, [6101,6102],
         "UPDATE {$p}fm2_otiz_entitlement_claims SET active=1 WHERE source_id='case-6101-item-28'");
-    $check('reduce allocation', $paid, [6101,6102], "UPDATE {$p}fm2_otiz_payment_allocations SET amount_cents=amount_cents-1");
+    $check('reduce allocation', $paid, [6102], "UPDATE {$p}fm2_otiz_payment_allocations SET amount_cents=amount_cents-1");
     $check('restore allocation', $unpaid, [6101,6102], "UPDATE {$p}fm2_otiz_payment_allocations SET amount_cents=amount_cents+1");
-    $check('change installer', $paid, [6101,6102], static fn() => changeInstaller($http, 6104));
-    $check('reverse payment', ['allow','unknown','blocked','unknown'], [6101,6102,6104],
+    $check('change installer', $paid, [6102], static fn() => changeInstaller($http, 6104));
+    $check('reverse payment', ['allow','unknown','blocked','unknown'], [6102,6104],
         "INSERT INTO {$p}fm2_otiz_payment_reversals(payment_id,amount_cents,reason,created_at)
          SELECT id,amount_cents,'fixture',created_at FROM {$p}fm2_otiz_payment_facts");
     $check('after reversal', ['unknown','unknown','blocked','unknown'], [6101,6102,6104]);
@@ -244,7 +248,7 @@ function runHistoryMatrix(int $depth, ?Closure $measure = null): void
         chmod($control, 0550);
         putenv('FMONITOR_OTIZ_HISTORY_CONTROL='.$control);
         if ($measure) $measure($db,$fixture,$depth,$root,$names,$projection);
-        else checkMatrix($db, $http, $depth, $paidId);
+        else checkMatrix($db, $http, $depth, $paidId, $projection);
     } finally {
         $db?->close();
         $admin->rollback();

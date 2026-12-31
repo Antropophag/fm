@@ -8,11 +8,14 @@ final class AdmissionDisplayCommand extends yii\db\Command
     public static int $reads = 0, $historyReads = 0;
     public static ?Closure $beforeHistory = null;
     public static int $snapshotRows = 0, $fullReads = 0;
-    public static bool $truncateDigest = false;
+    public static bool $truncateDigest = false, $failPaid = false;
     public static array $lockedOperationColumns = [];
     protected function queryInternal($method, $fetchMode = null)
     {
         ++self::$reads;
+        if (self::$failPaid && str_contains($this->getSql(),'fm2_otiz_payment_allocations')) {
+            throw new RuntimeException('financial proof unavailable');
+        }
         if (str_contains($this->getSql(), 'fm2_checklist_operations`')) {
             ++self::$historyReads;
             if (str_contains($this->getSql(), 'GROUP_CONCAT(UNHEX(SHA2')) {
@@ -256,6 +259,31 @@ try {
     $db->prepare("UPDATE {$p}fm2_otiz_entitlement_claims SET source_revision=? WHERE active=1 AND source_id=?")->execute([$hash,$source]);
     assertSameValue('allow',$proof->read(4512)['decision'],'paid reconstructed item does not block the rest of the object');
     assertSameValue($proof->read(4512),$proof->display([4512])[4512],'batch proof preserves exact installer hash and paid rights');
+    $snapshotProof=static fn($connection)=>new FMonitor2\Otiz\MariaDbNativeOtizAdmission($connection,$p);
+    assertSameValue([], FMonitor2\Otiz\MariaDbOtizReadCapture::run($yii,static fn($c)=>
+        $snapshotProof($c)->projectionRows([4512])), 'legacy index never stores reconstructed work');
+    FMonitor2\InstallationProcess\InspectionHistoryVersionSchemaMigration::apply($db,$p);
+    $generation=bin2hex(random_bytes(16));
+    $epoch=new FMonitor2\Otiz\OtizHistoryEpoch('authoritative',$generation);
+    $db->query("INSERT INTO {$p}fm2_checklist_generation VALUES (1,UNHEX('$generation'))");
+    $db->query("UPDATE {$p}fm2_checklist_revisions SET history_version=1 WHERE installation_case_id=$caseId");
+    $historicalIndex=FMonitor2\Otiz\MariaDbOtizReadCapture::run($yii,static fn($c)=>
+        $snapshotProof($c)->projectionRows([4512],$epoch));
+    assertSameValue(true,$historicalIndex[4512]['paid']??false,'signed finance dependency');
+    $verifyPaid=static function(int $hits)use($proof,$yii,$historicalIndex,$epoch,$snapshotProof):void {
+        $metrics=new FMonitor2\Otiz\OtizDisplayMetrics();
+        $result=FMonitor2\Otiz\MariaDbOtizReadCapture::run($yii,static fn($c)=>
+            $snapshotProof($c)->display([4512],$historicalIndex,$metrics,$epoch));
+        assertSameValue($proof->read(4512),$result[4512],'finance-aware display matches full proof');
+        assertSameValue($hits,$metrics->hits,'reuse only with current financial evidence');
+    };
+    $verifyPaid(1);
+    AdmissionDisplayCommand::$failPaid=true;
+    try {
+        $failed=FMonitor2\Otiz\MariaDbOtizReadCapture::run($yii,static fn($c)=>
+            $snapshotProof($c)->display([4512],$historicalIndex,null,$epoch));
+        assertSameValue('unknown',$failed[4512]['decision'],'unavailable payment proof cannot reuse allow');
+    } finally { AdmissionDisplayCommand::$failPaid=false; }
     // A concurrent claim change must not split the history and payment proof across snapshots.
     $beforeDeactivation = $proof->read(4512);
     AdmissionDisplayCommand::$beforeHistory = static function () use ($db, $p, $source): void {
@@ -265,9 +293,11 @@ try {
         (new FMonitor2\Otiz\MariaDbNativeOtizAdmission($connection, $p))->display([4512]));
     assertSameValue(null, AdmissionDisplayCommand::$beforeHistory, 'claim deactivation committed during the read');
     assertSameValue($beforeDeactivation, $captured[4512], 'open snapshot retains the previously paid claim');
+    $verifyPaid(0);
     assertSameValue('unknown', $proof->display([4512])[4512]['decision'], 'inactive claim no longer proves reconstruction');
     assertSameValue($proof->read(4512), $proof->display([4512])[4512], 'inactive claim is checked on both paths');
     $db->prepare("UPDATE {$p}fm2_otiz_entitlement_claims SET active=1 WHERE source_id=? AND source_revision=?")->execute([$source,$hash]);
+    $verifyPaid(1);
     assertSameValue('allow', $proof->display([4512])[4512]['decision'], 'restored claim is visible');
     $db->begin_transaction();
     try {
@@ -279,6 +309,7 @@ try {
     assertSameValue($beforeDeactivation, $proof->display([4512])[4512], 'rolled-back allocation leaves payment proof intact');
     $db->query("UPDATE {$p}fm2_otiz_payment_allocations SET amount_cents=amount_cents-1");
     assertSameValue($proof->read(4512),$proof->display([4512])[4512],'batch proof sees incomplete payment');
+    $verifyPaid(0);
     assertSameValue('unknown',$proof->read(4512)['decision'],'incomplete payment cannot prove the reconstructed attribution');
     // Different objects share the same bytes, but not their evidence or decisions.
     $fixture->queueFixtures();

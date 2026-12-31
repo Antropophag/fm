@@ -65,9 +65,29 @@ final class MariaDbNativeOtizAdmission
                 // An unavailable digest must not make the registry unavailable.
             }
         }
+        $verifiedPaid = [];
         if ($building) {
             $pending = array_intersect_key($pending, $keys);
         } else {
+            // Recheck claims, allocations and reversals in the same snapshot as the
+            // version. Never use a checklist version alone for reconstructed work.
+            $historical = [];
+            foreach ($keys as $id => $key) {
+                if (isset($index[$id]['paid'])) $historical[] = $id;
+            }
+            foreach (array_chunk($historical, 100) as $ids) {
+                try {
+                    $live = $this->paidWork($ids);
+                    foreach ($ids as $id) {
+                        $facts = $live[$id] ?? [];
+                        $keys[$id] = self::paidKey($keys[$id], $facts);
+                        if (!hash_equals($keys[$id], $index[$id]['key'])) $verifiedPaid[$id] = $facts;
+                    }
+                } catch (\Throwable) {
+                    // No hit without positive proof. Retry through the full evaluator.
+                    foreach ($ids as $id) unset($keys[$id], $verifiedPaid[$id]);
+                }
+            }
             foreach ($keys as $id => $key) {
                 if (!hash_equals($key, $index[$id]['key'])) continue;
                 $results[$id] = $index[$id]['result'];
@@ -88,12 +108,25 @@ final class MariaDbNativeOtizAdmission
             $batch->loadHistory($chunk);
             $historical = [];
             foreach ($chunk as $id => $caseId) {
-                if (isset($batch->historicalCases[$caseId])) $historical[] = $id;
+                if (isset($batch->historicalCases[$caseId]) && !isset($verifiedPaid[$id])) $historical[] = $id;
             }
-            $paid = $historical ? $this->paidWork($historical) : [];
+            try {
+                $paid = $historical ? $this->paidWork($historical) : [];
+            } catch (\Throwable $error) {
+                if ($building) throw $error;
+                $paid = null;
+            }
             foreach ($chunk as $id => $caseId) {
                 try {
-                    $results[$id] = $this->evaluate($id, $results[$id], $batch, $paid[$id] ?? []);
+                    if ($paid === null && isset($batch->historicalCases[$caseId]) && !isset($verifiedPaid[$id])) {
+                        $results[$id] = $this->unknown('NATIVE_EVIDENCE_UNPROVEN');
+                        continue;
+                    }
+                    $facts = $verifiedPaid[$id] ?? $paid[$id] ?? [];
+                    $results[$id] = $this->evaluate($id, $results[$id], $batch, $facts);
+                    if ($building && $epoch && isset($batch->historicalCases[$caseId])) {
+                        $keys[$id] = self::paidKey($keys[$id], $facts);
+                    }
                 } catch (\Throwable) {
                     $results[$id] = $this->unknown('NATIVE_EVIDENCE_UNPROVEN');
                 }
@@ -106,8 +139,10 @@ final class MariaDbNativeOtizAdmission
         if (!$building) return $results;
         $entries = [];
         foreach ($pending as $id => $caseId) {
-            if (isset($batch->historicalCases[$caseId]) || $results[$id]['decision'] === 'unknown') continue;
+            $reconstructed = isset($batch->historicalCases[$caseId]);
+            if (($reconstructed && !$epoch) || $results[$id]['decision'] === 'unknown') continue;
             $entries[$id] = ['key'=>$keys[$id], 'result'=>$results[$id]];
+            if ($reconstructed) $entries[$id]['paid'] = true;
         }
         return $entries;
     }
@@ -179,6 +214,22 @@ final class MariaDbNativeOtizAdmission
     }
 
     /** Only closed rights with a matching frontier and actual, unreversed payments. */
+    private static function paidKey(string $historyKey, array $paid): string
+    {
+        // Canonicalize exactly the membership set used by OtizAdmissionKernel,
+        // independent of SQL row order. The original signed key remains a component.
+        $tuples = [];
+        foreach ($paid as $source => $revisions) {
+            foreach ($revisions as $revision => $tabs) {
+                foreach ($tabs as $tab => $_) {
+                    $tuples[] = json_encode([$source, $revision, $tab], JSON_THROW_ON_ERROR);
+                }
+            }
+        }
+        sort($tuples, SORT_STRING);
+        return hash('sha256', "OtizPaidWork/v1\0" . $historyKey . "\0" . implode("\0", $tuples));
+    }
+
     private function paidWork(array $objectIds): array
     {
         $p = $this->prefix;
