@@ -107,8 +107,10 @@ hybrid_load(){
   case $VERB in deploy|restore|hybrid-enable) fail slots;; esac
   [[ $PHASE == stable || $VERB == resume-update ]] || fail interrupted-switch
   if [[ $PHASE == stable ]]; then
-    [[ -d $HD/route && ! -L $HD/route && ! -L $HD/route/active.conf ]] || fail route
     grep -qx "image_id=$LIVE" "$HD/installed" || fail slots
+    # Only revocation: no router access or writer startup, even if its route is lost.
+    if [[ $VERB == inspection-history && ${HISTORY_ACTION:-} == recover ]]; then return 0; fi
+    [[ -d $HD/route && ! -L $HD/route && ! -L $HD/route/active.conf ]] || fail route
     [[ $(<"$HD/route/active.conf") == "set \$backend ${PREFIX}web;" ]] || fail route
   fi
 }

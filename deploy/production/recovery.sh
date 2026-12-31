@@ -213,8 +213,16 @@ update_locked(){
   fi
   # A migration may make even a recent snapshot unsuitable for the next pair.
   if [[ ${HYBRID:-false} == true ]]; then rm -f "$HD/nightly"; fi
-  IMAGE_ID=$new_image_id; receipt updating
-  if [[ ${HYBRID:-false} == true ]]; then hybrid_maintenance; fi
+  IMAGE_ID=$new_image_id
+  if [[ $history_change == switch ]]; then
+    # Same image on the same slot: until the checkpoint the old receipt is
+    # still valid. After it even SIGKILL must leave a resumable candidate.
+    hybrid_maintenance
+    receipt failed
+  else
+    receipt updating
+    if [[ ${HYBRID:-false} == true ]]; then hybrid_maintenance; fi
+  fi
   if ! provision || ! start_services || ! receipt installed; then
     stop_all_writers || true
     receipt failed || note 'Failed update receipt remains unresolved.' >&2

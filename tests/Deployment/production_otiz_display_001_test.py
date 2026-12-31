@@ -114,6 +114,21 @@ dc --profile '*' config --format json
         result=run('bash','-c','source deploy/production/hybrid.sh; hybrid_history_change "$1" "$2"','test',old,new)
         if expected is None: assert result.returncode!=0
         else: assert result.returncode==0 and result.stdout.strip()==expected
+    # An unavailable route must not block revoking a live repair login.
+    route_state=Path(tmp)/'route-state'; route_state.mkdir()
+    image='sha256:'+'1'*64
+    (route_state/'slots').write_text(f'2 stable green {image} {image} {image} no\n')
+    (route_state/'installed').write_text(f'image_id={image}\n')
+    script='''set -eu
+source deploy/production/hybrid.sh
+regular_private(){ test -f "$1"; }
+fail(){ exit 64; }
+FMONITOR_DEPLOY_STATE_DIR=$1; VERB=inspection-history; HISTORY_ACTION=$2; hybrid_load
+'''
+    for action, expected in [('recover',0),('activate',64),('repair',64)]:
+        assert run('bash','-c',script,'test',route_state,action).returncode==expected
+    (route_state/'installed').write_text('image_id=wrong\n')
+    assert run('bash','-c',script,'test',route_state,'recover').returncode==64
     # Use the actual parser and activation path in an isolated checkout. No real services.
     project = Path(tmp)/'checkout'
     project.mkdir()
