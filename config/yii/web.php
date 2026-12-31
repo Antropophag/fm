@@ -160,7 +160,7 @@ return ArrayHelper::merge(require __DIR__ . '/common.php', [
                 'pilot/objects/<id:[1-9]\\d*>/assignment-orders/<orderId:[1-9]\\d*>/originals/<revisionId:[A-Za-z0-9][A-Za-z0-9._:-]{0,79}>/download' => 'original-history/download-method',
                 'pilot/objects/<id:[1-9]\\d*>/execution' => 'execution/method',
                 'GET,HEAD,POST pilot/objects/<id:[1-9]\\d*>/inspection-schedule' => 'object-queue/schedule',
-                'GET pilot/admin/roles' => 'roles/index',
+                'GET,POST pilot/admin/roles' => 'roles/index',
                 'GET,HEAD pilot/admin/integrations' => 'integration-status/index',
                 'pilot/admin/integrations' => 'site/not-found',
                 'GET,HEAD pilot/admin/users' => 'user-access/index',

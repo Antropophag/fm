@@ -1655,6 +1655,23 @@ svg.fm2-nav-icon.fm2-nav-icon--shlz { fill: none; stroke: initial; stroke-width:
 .fm2-role-members h2 { font-size: 16px; margin: 28px 0 12px; }
 .fm2-role-person { justify-content: space-between; padding-block: 14px; border-block-start: 1px solid var(--fm2-border); }
 .fm2-role-person > div { min-inline-size: 0; }
+.fm2-role-editor { padding: clamp(14px, 3vw, 28px); border-radius: var(--fm2-radius); overflow-wrap: anywhere; }
+.fm2-role-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.fm2-role-fields { display: grid; gap: 16px; max-inline-size: 44rem; margin-block: 24px; }
+.fm2-role-fields, .fm2-role-fields label { grid-template-columns: minmax(0, 1fr); }
+.fm2-role-fields label { display: grid; gap: 6px; min-inline-size: 0; }
+.fm2-role-editor .fm2-role-fields .shlz-input { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; justify-self: stretch; }
+.fm2-role-fields textarea.shlz-input { block-size: auto; min-block-size: 74px; padding: 10px 12px; resize: vertical; border-radius: var(--fm2-radius); }
+.fm2-role-editor fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.fm2-role-editor legend { font-weight: 600; margin-block-end: 8px; padding: 0; }
+.fm2-role-editor .shlz-choice { display: flex; align-items: start; gap: 10px; white-space: normal; line-height: 1.5; padding-block: 8px; cursor: pointer; }
+.fm2-role-editor .shlz-checkbox { flex-shrink: 0; margin-block-start: 2px; }
+.fm2-role-confirm { margin-block-start: 24px; padding-block-start: 12px; border-block-start: 1px solid var(--fm2-border); }
+.fm2-role-confirm .fm2-role-actions { margin-block-start: 12px; }
+.fm2-role-event { border-block-start: 1px solid var(--fm2-border); padding-block: 14px; }
+.fm2-role-event summary { cursor: pointer; }
+.fm2-role-editor h2 { font-size: 18px; margin: 32px 0 12px; }
+.fm2-main:has(.fm2-role-editor, .fm2-role-members) h1 { overflow-wrap: anywhere; }
 .fm2-role-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 20px; }
 .fm2-role-groups:not(:empty) { margin-block-start: 20px; }
 .fm2-role-groups h2 { font-size: 15px; margin: 0 0 6px; }
