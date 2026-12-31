@@ -168,10 +168,14 @@ try {
     $before = $others();
     assertSameValue([$own], array_column($queue()->queue($cover), 'id'), 'assigned objects always included');
     assertSameValue([], $queue()->queue($cover, 1, 50, 'mine', 'лесная'), 'search does not widen mine');
+    $offlineIds = static fn(int $actor) => array_column($queue()->offlineManifest($actor)['items'], 'objectId');
+    assertSameValue([$own], $offlineIds($cover), 'only assigned checklist before starring');
     $added = $toggle($cover, $other, true, 0, 12);
     assertSameValue('added', $added['status'], 'add without a plan');
     assertSameValue($added, $toggle($cover, $other, true, 0, 12), 'repeat addition from another submission');
     assertSameValue($before, $others(), 'personal addition invisible to both colleague and manager');
+    assertSameValue([$own, $other], $offlineIds($cover), 'starred checklist prepared alongside assignment');
+    assertSameValue([], $offlineIds($manager), 'personal checklist not shared with manager');
     $one = $queue()->queue($cover, 1, 1);
     $two = $queue()->queue($cover, 2, 1);
     assertSameValue([2, 2, $own, $other], [$one[0]['_pagination']['total'], $two[0]['_pagination']['pages'], $one[0]['id'], $two[0]['id']], 'union before pagination');
@@ -198,6 +202,7 @@ try {
     assertSameValue('cancelled', $planning->cancelInspectionPlan($cover, $other, $plan['scheduleId'], 1, personalRequest(20))['status'], 'cancel plan separately');
     assertSameValue($history[0], $f->rows('fm2_control_list_events'), 'standalone cancellation preserves personal addition');
     assertSameValue('removed', $toggle($cover, $other, false, 1, 21)['status'], 'remove immediately without a plan');
+    assertSameValue([$own], $offlineIds($cover), 'unstar drops only the personal checklist');
     assertSameValue([$own], array_column($queue()->queue($cover), 'id'), 'assigned object remains');
     assertSameValue($assignments, $f->rows('fm2_control_engineer_assignments'), 'adding and removing preserve assignments');
     $joint = $planning->createInspectionPlan($cover, $object, 0, '2099-06-18', personalRequest(301));
