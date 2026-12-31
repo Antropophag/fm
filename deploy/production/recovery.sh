@@ -234,7 +234,7 @@ finish_verified_update(){
     receipt updating
     if [[ ${HYBRID:-false} == true ]]; then hybrid_maintenance; fi
   fi
-  if ! provision || ! start_services || ! receipt installed; then
+  if ! provision verified-update || ! start_services || ! receipt installed; then
     stop_all_writers || true
     receipt failed || note 'Failed update receipt remains unresolved.' >&2
     note "Update failed; writers stopped. Recovery backup: $backup_path" >&2
@@ -269,7 +269,7 @@ resume_update_cmd(){
   # A failed receipt is written only after update's successful backup. Resume
   # that exact immutable candidate; never promote an arbitrary current checkout.
   stop_all_writers || return 1
-  if ! provision || ! start_services || ! receipt installed; then
+  if ! provision verified-update || ! start_services || ! receipt installed; then
     stop_all_writers || true
     note 'Interrupted update could not be resumed; failed receipt retained.' >&2
     return 1

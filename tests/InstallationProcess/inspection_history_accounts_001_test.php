@@ -178,8 +178,8 @@ $ready=static fn()=>Accounts::ready($db,$p,$p,$names);
 try {
     assertSameValue(false,$install(),'no implicit schema expansion');
     History::apply($db,$p);
-    $provision=static function()use($names,$passwords,$h):int {
-        $env=['FMONITOR_INSPECTION_WRITE_MODE'=>'atomic','FMONITOR_INSPECTION_IMPORT_USER'=>$names['import'],
+    $provision=static function(bool $upgrade=false)use($names,$passwords,$h):int {
+        $env=['FMONITOR_RSKR_BINDING_UPGRADE'=>$upgrade?'1':'0','FMONITOR_INSPECTION_WRITE_MODE'=>'atomic','FMONITOR_INSPECTION_IMPORT_USER'=>$names['import'],
             'FMONITOR_INSPECTION_OWNER'=>$names['owner'],'FMONITOR_DB_USER'=>$names['runtime'],
             'FMONITOR_DB_PASSWORD'=>$passwords['runtime'],'FMONITOR_MIGRATION_DB_USER'=>'root',
             'FMONITOR_MIGRATION_DB_PASSWORD'=>getenv('FMONITOR_TEST_DB_ADMIN_PASSWORD')?:'fmonitor2_test_root_local']+$h->environment();
@@ -193,6 +193,16 @@ try {
     assertSameValue(0,$provision(),'startup validates exact profiles');
     assertSameValue(true,$install(),'idempotent');
     assertSameValue(true,$ready(),'exact grants');
+    $bindings="`$schema`.`{$p}fm2_rskr_binding_events`";
+    $db->query("REVOKE INSERT ON $bindings FROM $web");
+    assertSameValue(65,$provision(),'startup does not add binding insert');
+    $db->query("GRANT UPDATE ON $bindings TO $web");
+    assertSameValue(65,$provision(true),'unexpected rights block binding upgrade');
+    $db->query("REVOKE UPDATE ON $bindings FROM $web");
+    assertSameValue(false,$ready(),'unexpected rights did not trigger a grant');
+    assertSameValue(0,$provision(true),'upgrade from exact previous profile');
+    assertSameValue(0,$provision(true),'binding upgrade is idempotent');
+    assertSameValue(0,$provision(),'normal startup checks updated profile');
     $repair='repair_'.$tag;
     $secret=bin2hex(random_bytes(24));
     assertSameValue(true,Accounts::installRepair($db,$repair,$secret),'locked repair account');
@@ -225,6 +235,12 @@ try {
     $env=$h->environment();
     $old=new mysqli($env['FMONITOR_DB_HOST'],$names['runtime'],$passwords['runtime'],$schema,(int)$env['FMONITOR_DB_PORT']);
     assertSameValue(false,$ready(),'offline inspection rejects surviving sessions');
+    assertSameValue(65,$provision(true),'upgrade rejects active runtime sessions');
+    $old->query("INSERT INTO $bindings SELECT * FROM $bindings WHERE 0");
+    foreach (["UPDATE $bindings SET revision=revision WHERE 0", "DELETE FROM $bindings WHERE 0"] as $sql) {
+        try { $old->query($sql); throw new TestFailure('binding history must be append-only'); }
+        catch (mysqli_sql_exception $e) { assertSameValue(1142,$e->getCode(),'binding mutation denied'); }
+    }
     assertSameValue(false,Accounts::ready($old,$p,$p,$names),'no partial process list');
     foreach (['revision insert'=>"INSERT INTO {$p}fm2_checklist_revisions(installation_case_id,revision_no,updated_at) VALUES(999999,77,'2026-09-10T10:00:00Z')",
         'photo mutation'=>"UPDATE {$p}fm2_checklist_photos SET sha256=sha256,actor_user_id=actor_user_id WHERE 0"] as $label=>$sql) {

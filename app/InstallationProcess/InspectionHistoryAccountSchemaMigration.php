@@ -178,6 +178,30 @@ final class InspectionHistoryAccountSchemaMigration
         return $plan !== null && self::verify($db, $names, $plan[0], $plan[1], $stopped);
     }
 
+    /** Offline update only: accept exactly the previous or the current profile. */
+    public static function upgradeRskrBindings(\mysqli $db, string $prefix, string $legacy, array $names,
+        #[\SensitiveParameter] string $runtimePassword): bool
+    {
+        $lock = MariaDbMigrationLock::acquire($db, $prefix);
+        if ($lock === null) return false;
+        try {
+            $plan = self::plan($db, $prefix, $legacy, $names);
+            if ($plan === null || !RskrBindingSchemaMigration::isCompleteCompatible($db, $prefix)) return false;
+            [$current, $routines] = $plan;
+            $table = '`'.$db->query('SELECT DATABASE()')->fetch_column()."`.`{$prefix}fm2_rskr_binding_events`";
+            if (($current['runtime'][$table] ?? null) !== ['REFERENCES', 'INSERT']) return false;
+            if (self::verify($db, $names, $current, $routines, false)) return true;
+            $previous = $current;
+            $previous['runtime'][$table] = ['REFERENCES'];
+            if (!self::verify($db, $names, $previous, $routines, false)
+                || !self::matchesSecret($db, $names['runtime'], $runtimePassword)) return false;
+            self::grant($db, self::account('runtime', $names['runtime']), [$table => ['INSERT']]);
+            return self::ready($db, $prefix, $legacy, $names);
+        } finally {
+            MariaDbMigrationLock::release($db, $lock);
+        }
+    }
+
     private static function account(string $profile, string $user): string
     {
         return "'$user'@'".($profile === 'owner' ? 'localhost' : '%')."'";

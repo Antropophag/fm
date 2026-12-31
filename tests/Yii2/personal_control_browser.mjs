@@ -36,9 +36,24 @@ try {
       await page.locator('[data-personal-message]').waitFor({state:'visible'});
       assert.equal(await star.getAttribute('aria-pressed'),'false','no false success after stale write');
     }
-    await toggle(star, true);
-    assert.equal(await star.getAttribute('aria-pressed'),'true');
-    await toggle(star, false);
+    const prepared = total => page.waitForResponse(async response =>
+      new URL(response.url()).pathname.endsWith('/offline-manifest') &&
+      response.ok() && (await response.json()).total === total);
+    if (width === 1280) {
+      await page.locator('[data-offline-summary][data-state="ready"]').waitFor();
+      const before = await page.evaluate(() => performance.timeOrigin);
+      await Promise.all([prepared(1), toggle(star, true)]);
+      await page.locator('input[type=radio][name=ownership][value=mine]').check({force:true});
+      await page.waitForURL(url => url.searchParams.get('ownership') !== 'all');
+      await page.locator('[data-offline-summary][data-state="ready"]').waitFor();
+      assert.equal(await page.evaluate(() => performance.timeOrigin), before);
+      await page.goto(queue+'?ownership=all');
+      await page.locator('[data-offline-summary][data-state="ready"]').waitFor();
+      await Promise.all([prepared(0), toggle(star, false)]);
+    } else {
+      await toggle(star, true);
+      await toggle(star, false);
+    }
     assert.equal(await star.getAttribute('aria-pressed'),'false');
     await row.locator('[data-inspection-action="create"]').click();
     const picker = page.locator('[data-inspection-dialog] .shlz-date-field__input');
