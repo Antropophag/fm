@@ -40,10 +40,14 @@ final class MariaDbLocalRuntimeAccountSchemaMigration
                     return ['reason'=>'LOCAL_CONFIG_INVALID','exitCode'=>64];
                 }
                 $database->select_db($environment['database']);
-                return InspectionHistoryAccountSchemaMigration::ready($database,$prefix,$legacy,[
+                $names = [
                     'runtime'=>$environment['runtimeUser'], 'import'=>(string)getenv('FMONITOR_INSPECTION_IMPORT_USER'),
                     'owner'=>(string)getenv('FMONITOR_INSPECTION_OWNER'),
-                ]) ? ['reason'=>'RUNTIME_DB_ACCOUNT_READY','exitCode'=>0]
+                ];
+                $ready = getenv('FMONITOR_RSKR_BINDING_UPGRADE') === '1'
+                    ? InspectionHistoryAccountSchemaMigration::upgradeRskrBindings($database,$prefix,$legacy,$names,$environment['runtimePassword'])
+                    : InspectionHistoryAccountSchemaMigration::ready($database,$prefix,$legacy,$names);
+                return $ready ? ['reason'=>'RUNTIME_DB_ACCOUNT_READY','exitCode'=>0]
                   : ['reason'=>'LOCAL_DB_ACCOUNT_MISMATCH','exitCode'=>65];
             }
             $account = "'" . $database->real_escape_string($environment['runtimeUser']) . "'@'%'";

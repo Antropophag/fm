@@ -114,9 +114,11 @@ final class InspectionRuntimeGrantsSchemaMigration
             $prefix.'fm2_osticket_numbers' => ['INSERT'],
             $prefix.'fm2_osticket_versions' => ['INSERT'],
             $prefix.'fm2_osticket_sync' => ['INSERT', 'UPDATE'],
-            // Scheduled RSKR inbox, not the operator-only --bindings command.
+            // Scheduled --sync also appends binding events. Keep the metadata
+            // privilege from the previous profile so upgrade needs one GRANT.
             $prefix.'fm2_rskr_batches' => ['INSERT'],
             $prefix.'fm2_rskr_observations' => ['INSERT'],
+            $prefix.'fm2_rskr_binding_events' => ['REFERENCES', 'INSERT'],
 
             // Evidence decisions, OTIZ snapshots, settlement and payments.
             $prefix.'fm2_migration_quarantine_decisions' => ['INSERT'],
