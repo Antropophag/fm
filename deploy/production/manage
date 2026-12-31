@@ -559,9 +559,11 @@ except (ValueError, RecursionError):
 }
 
 provision(){
+  local -a upgrade=()
+  if [[ ${1:-} == verified-update ]]; then upgrade=(-e FMONITOR_RSKR_BINDING_UPGRADE=1); fi
   dc up -d --wait db || return 1
   if grep -qx 'state=initializing' "${FMONITOR_DEPLOY_STATE_DIR}/installed" 2>/dev/null; then receipt initializing || return 1; fi
-  dc --profile deployment run --rm -e FMONITOR_MIGRATION_DB_USER -e FMONITOR_MIGRATION_DB_PASSWORD --entrypoint php prepare bin/yii local-runtime/provision-database --interactive=0 || return 1
+  dc --profile deployment run --rm "${upgrade[@]}" -e FMONITOR_MIGRATION_DB_USER -e FMONITOR_MIGRATION_DB_PASSWORD --entrypoint php prepare bin/yii local-runtime/provision-database --interactive=0 || return 1
   dc --profile deployment run --rm initialize-state || return 1
   dc --profile deployment run --rm prepare || return 1
   stage_integrations || return 1
