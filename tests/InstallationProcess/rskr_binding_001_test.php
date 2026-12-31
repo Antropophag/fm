@@ -124,6 +124,40 @@ try {
     assertSameValue('10',$pilot->resolve(4)['unom'],'matching sources count only once');
     $save(4, ['contract'=>['number'=>'OTHER']]+$snapshot);
     assertSameValue(null,$pilot->resolve(4),'import cannot bypass contradictory snapshot');
+
+    // Старые карточки: один УНОМ в реквизитах, договор внесён в карточку, нет адресного импорта.
+    $db->query("INSERT INTO bind_fm_maintable VALUES(6,'0012'),(7,'0012')");
+    $legacy = ['schemaVersion'=>'technical-object-detail-v1','objectId'=>6,
+        'fields'=>['year'=>['raw'=>2035],'regnumber'=>['raw'=>'0012'],'unom'=>['raw'=>'45']]];
+    $save(6,$legacy);
+    $save(7,['objectId'=>7]+$legacy);
+    $db->query("INSERT INTO bind_fm2_object_detail_edits VALUES(6,JSON_OBJECT('contractNumber','DEMO')),(7,JSON_OBJECT('contractNumber','OTHER'))");
+    $key = ['reg'=>'0012','unom'=>'45'];
+    assertSameValue([['objectId'=>6]+$key],$app->keys()['rows'],'only own contract, no administrator roster');
+    assertSameValue('forbidden',$blocked->keys()['status'],'inactive actor cannot enumerate keys');
+    $design = array_fill_keys(['contractStart','contractEnd','plan08Start','plan08End','psdPlanStart','psdPlanEnd',
+        'psdActualStart','psdActualEnd','tzkPlanStart','tzkPlanEnd','tzkActualStart','tzkActualEnd','act','firstAct','lastAct'],null);
+    $auto = ['format'=>'rskr-plan-08-05-tmc/v3','contract'=>'DEMO','year'=>'2035','snapshot'=>'2025-01-02T00:00:00Z',
+        'sources'=>array_fill_keys(['plan','08','05','tmc'],hash('sha256','night')),
+        'rows'=>[$key+['line'=>1,'kind'=>'design','status'=>'exact','line05'=>2,'line08'=>3,'workId'=>'41','facts'=>$design],
+            $key+['line'=>1,'kind'=>'replacement','status'=>'exact','line05'=>4,'line08'=>5,'workId'=>'42','facts'=>$facts]]];
+    $wrong = $auto;
+    foreach ($wrong['rows'] as &$item) $item['unom']='46';
+    unset($item);
+    assertSameValue('review',$app->sync($history,$wrong)['status'],'foreign house not imported');
+    $db->query("UPDATE bind_fm2_object_detail_edits SET values_json=JSON_OBJECT('contractNumber','DEMO') WHERE object_id=7");
+    assertSameValue('review',$app->sync($history,$auto)['status'],'duplicate candidates not imported');
+    $db->query("UPDATE bind_fm2_object_detail_edits SET values_json=JSON_OBJECT('contractNumber','OTHER') WHERE object_id=7");
+    assertSameValue(['auto'=>1],$app->sync($history,$auto)['bindings'],'automatic legacy binding without digest');
+    assertSameValue('45',$app->resolve(6)['unom'],'resolved by number and house');
+    assertSameValue(['existing'=>1],$app->sync($history,$auto)['bindings'],'repeat does not append another decision');
+    $db->query("UPDATE bind_fm2_object_detail_edits SET values_json=JSON_OBJECT('contractNumber','OTHER') WHERE object_id=6");
+    assertSameValue(null,$app->resolve(6),'changed contract hides facts');
+    $db->query("UPDATE bind_fm2_object_detail_edits SET values_json=JSON_OBJECT('contractNumber','DEMO') WHERE object_id=6");
+    $release = ['contract'=>'DEMO','year'=>'2035','action'=>'revoke','rows'=>[$key+['objectId'=>6,'expectedRevision'=>1,'reason'=>'stop']]];
+    assertSameValue('revoked',$apply(json_encode($release)),'operator release');
+    assertSameValue(['protected'=>1],$app->sync($history,$auto)['bindings'],'nightly replay cannot reactivate');
+    assertSameValue(null,$app->resolve(6),'revocation retained');
 } finally {
     $f->close();
 }

@@ -114,6 +114,16 @@ try {
     assertSameValue([1=>$empty('stale')], $view->read([1], true), 'contradictory import blocks pilot');
     $db->query('DELETE FROM view_fm2_address_import_objects');
     assertSameValue([1=>$expected], $view->read([1], true), 'exact pilot without import');
+    $legacyCard = $snapshot;
+    unset($legacyCard['contract'],$legacyCard['addressIdentity']);
+    $save(1,$legacyCard);
+    assertSameValue([1=>$empty('stale')], $view->read([1], true), 'number and house alone cannot select contract');
+    $db->query("INSERT INTO view_fm2_object_detail_edits VALUES(1,JSON_OBJECT('contractNumber','TEST'))");
+    assertSameValue([1=>$expected], $view->read([1], true), 'legacy keys and effective contract in card');
+    assertSameValue([1=>$expected], $view->read([1], true, false), 'same legacy keys in list');
+    $db->query("UPDATE view_fm2_object_detail_edits SET values_json=JSON_OBJECT('contractNumber','OTHER') WHERE object_id=1");
+    assertSameValue([1=>$empty('stale')], $view->read([1], true), 'old contract cannot remain visible');
+    $db->query('DELETE FROM view_fm2_object_detail_edits');
     foreach ([['objectId'=>2], ['contract'=>['number'=>'test']], ['fields'=>['year'=>['raw'=>2036]]],
         ['fields'=>['regnumber'=>['raw'=>'00a']]], ['fields'=>['unom'=>['raw'=>'11']]], ['addressIdentity'=>null]] as $patch) {
         $save(1, array_replace_recursive($snapshot, $patch));
