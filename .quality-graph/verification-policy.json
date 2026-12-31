@@ -47,7 +47,8 @@
         "app/YiiRuntime/Assets/field-offline*",
         "app/YiiRuntime/Assets/manifest.webmanifest",
         "app/YiiRuntime/Assets/pwa-icon-192.png",
-        "app/YiiRuntime/Assets/pwa-icon-512.png"
+        "app/YiiRuntime/Assets/pwa-icon-512.png",
+        "app/YiiRuntime/Assets/workspace.js"
       ],
       "tests": [
         "tests/Yii2/yii2_inspection_browser_001_test.php"
@@ -321,6 +322,23 @@
     }
   ],
   "capability_ownership": [
+    {
+      "name": "authorized-pilot-navigation",
+      "patterns": [
+        "app/IdentityAccess/YiiCanonicalAccessChecker.php",
+        "app/IdentityAccess/YiiLocalAuthorizationFacts.php",
+        "app/YiiRuntime/Assets/navigation.js",
+        "app/YiiRuntime/Assets/sidebar-bootstrap.js",
+        "app/YiiRuntime/Assets/workspace.js"
+      ],
+      "verifiers": [
+        "tests/Yii2/yii2_main_navigation_001_test.php",
+        "tests/Yii2/yii2_main_navigation_sql_test.php",
+        "tests/Yii2/yii2_persistent_navigation_browser_001_test.php",
+        "tests/Yii2/yii2_preopening_authorization_001_test.php"
+      ],
+      "consumers": ["construction-control-checklist-ui", "address-register"]
+    },
     {
       "name": "registry-workbooks",
       "patterns": [
