@@ -38,14 +38,18 @@ final class InspectionHistoryController extends Controller
                 $control->initialize();
             } elseif ($action==='expand') {
                 if (isset(History::apply($db,$prefix)['reason'])) throw new \RuntimeException();
-            } elseif ($action==='install') {
+            } elseif (in_array($action,['install','check-direct','convert'],true)) {
+                if ($action!=='install' && (getenv('FMONITOR_INSPECTION_WRITE_MODE')!=='direct' || $argument!=='')) return ExitCode::USAGE;
                 $passwords=[];
                 foreach (['runtime','import','repair'] as $profile) {
                     $path=$required('FMONITOR_INSPECTION_'.strtoupper($profile).'_PASSWORD_FILE');
                     if (!str_starts_with($path,'/') || !is_file($path) || is_link($path) || filesize($path)>4096) return ExitCode::USAGE;
                     $passwords[$profile]=rtrim((string)file_get_contents($path),"\r\n");
                 }
-                if (count(array_unique($passwords))!==3 || !Accounts::install($db,$prefix,$legacy,$names,$passwords)
+                if ($action!=='install') {
+                    if (in_array($reader->password,$passwords,true)) throw new \RuntimeException();
+                    $maintenance->direct($action,$ticket,$passwords);
+                } elseif (count(array_unique($passwords))!==3 || !Accounts::install($db,$prefix,$legacy,$names,$passwords)
                     || !Accounts::installRepair($db,$required('FMONITOR_INSPECTION_REPAIR_USER'),$passwords['repair'])) throw new \RuntimeException();
             } else {
                 $generation=$maintenance->run($action,$ticket,$action==='activate'?$argument:null,

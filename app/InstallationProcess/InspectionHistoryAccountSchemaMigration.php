@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace FMonitor2\InstallationProcess;
 
-/** Offline opt-in provisioning. Never upgrades, repairs or replaces a pre-existing account. */
+/** Fresh installation and the separate, offline restriction of an exact direct runtime. */
 final class InspectionHistoryAccountSchemaMigration
 {
     public static function install(\mysqli $db, string $prefix, string $legacy, array $names, #[\SensitiveParameter] array $passwords): bool
@@ -27,18 +27,7 @@ final class InspectionHistoryAccountSchemaMigration
             }
             // Provision behind locked logins. A partial failure requires explicit
             // operator cleanup, never an implicit GRANT to an unknown principal.
-            foreach ($names as $profile => $user) {
-                $account = self::account($profile, $user);
-                $auth = $profile === 'owner' ? '' : " IDENTIFIED BY '".$db->real_escape_string($passwords[$profile])."'";
-                $db->query("CREATE USER $account$auth ACCOUNT LOCK");
-            }
-            foreach ($routines as $definition) $db->query($definition);
-            foreach ($grants as $profile => $objects) {
-                $account = self::account($profile, $names[$profile]);
-                foreach ($objects as $object => $rights) {
-                    $db->query('GRANT '.implode(', ', $rights)." ON $object TO $account");
-                }
-            }
+            self::provision($db,$names,$passwords,$grants,$routines);
             if (!self::verify($db, $names, $grants, $routines, true)) return false;
             foreach (['runtime','import'] as $profile) {
                 $db->query('ALTER USER '.self::account($profile, $names[$profile]).' ACCOUNT UNLOCK');
@@ -47,6 +36,110 @@ final class InspectionHistoryAccountSchemaMigration
         } finally {
             MariaDbMigrationLock::release($db, $lock);
         }
+    }
+
+    private static function provision(\mysqli $db, array $names, #[\SensitiveParameter] array $passwords,
+        array $grants, array $routines): void
+    {
+        foreach ($names as $profile => $user) {
+            $account = self::account($profile, $user);
+            $auth = $profile === 'owner' ? '' : " IDENTIFIED BY '".$db->real_escape_string($passwords[$profile])."'";
+            $db->query("CREATE USER $account$auth ACCOUNT LOCK");
+        }
+        foreach ($routines as $definition) $db->query($definition);
+        foreach ($grants as $profile => $objects) {
+            self::grant($db,self::account($profile,$names[$profile]),$objects);
+        }
+    }
+
+    private static function grant(\mysqli $db, string $account, array $objects): void
+    {
+        foreach ($objects as $object => $rights) {
+            $db->query('GRANT '.implode(', ', $rights)." ON $object TO $account");
+        }
+    }
+
+    /** Require distinct native credentials, including no reuse of an administrator or other login. */
+    private static function credentials(\mysqli $db, array $names, #[\SensitiveParameter] array $passwords, bool $installed): bool
+    {
+        if (count($passwords)!==3 || count(array_unique($passwords))!==3) return false;
+        $check=$db->prepare("SELECT User,Host,IF(BINARY JSON_VALUE(Priv,'$.authentication_string')=BINARY ?
+                AND COALESCE(JSON_VALUE(Priv,'$.ssl_type'),0)=0
+                AND COALESCE(JSON_VALUE(Priv,'$.max_user_connections'),0)>=0,'Y','N')
+            FROM mysql.global_priv WHERE JSON_SEARCH(Priv,'one',?) IS NOT NULL");
+        foreach (['runtime','import','repair'] as $profile) {
+            $secret=$passwords[$profile]??null;
+            if (!is_string($secret) || strlen($secret)<16 || trim($secret)!==$secret || strpbrk($secret,"\r\n\0")!==false) return false;
+            // mysql_native_password verifier only; never put the password into a SELECT or its log.
+            $digest='*'.strtoupper(sha1(sha1($secret,true)));
+            $check->execute([$digest,$digest]);
+            $expected=$installed || $profile==='runtime' ? [[$names[$profile],'%','Y']] : [];
+            if ($check->get_result()->fetch_all()!==$expected) return false;
+        }
+        return true;
+    }
+
+    /** Called under the offline maintenance lock. No DDL, even for an absent profile. */
+    public static function checkDirect(\mysqli $db, string $p, string $legacy, array $names, string $repair,
+        #[\SensitiveParameter] array $passwords): bool
+    {
+        return self::directPlan($db,$p,$legacy,$names,$repair,$passwords,false)!==null;
+    }
+
+    private static function directPlan(\mysqli $db, string $p, string $legacy, array $names, string $repair,
+        #[\SensitiveParameter] array $passwords, bool $expanded): ?array
+    {
+        $plan=self::plan($db,$p,$legacy,$names,beforeExpansion:!$expanded);
+        if (!$plan || !preg_match('/\A[a-zA-Z0-9_]{1,80}\z/',$repair)) return null;
+        $schema=$db->query('SELECT DATABASE()')->fetch_column();
+        $reserved="'{$names['import']}','{$names['owner']}','$repair'";
+        if ($db->query("SELECT 1 FROM mysql.global_priv WHERE User IN ($reserved)
+            UNION ALL SELECT 1 FROM mysql.db WHERE User IN ($reserved)
+            UNION ALL SELECT 1 FROM mysql.tables_priv WHERE User IN ($reserved)
+            UNION ALL SELECT 1 FROM mysql.columns_priv WHERE User IN ($reserved)
+            UNION ALL SELECT 1 FROM mysql.procs_priv WHERE User IN ($reserved)
+            UNION ALL SELECT 1 FROM mysql.proxies_priv WHERE User IN ($reserved) OR Proxied_user IN ($reserved)
+            UNION ALL SELECT 1 FROM mysql.proc WHERE db=DATABASE() OR SUBSTRING_INDEX(definer,'@',1) IN ($reserved)
+            UNION ALL SELECT 1 FROM information_schema.TRIGGERS WHERE SUBSTRING_INDEX(DEFINER,'@',1) IN ($reserved)
+            UNION ALL SELECT 1 FROM information_schema.VIEWS WHERE SUBSTRING_INDEX(DEFINER,'@',1) IN ($reserved)")->num_rows) return null;
+        if ($expanded && $db->query("SELECT 1 FROM `{$p}fm2_checklist_generation`
+            UNION ALL SELECT 1 FROM `{$p}fm2_checklist_revisions` WHERE history_version IS NOT NULL LIMIT 1")->num_rows) return null;
+        $direct=["`$schema`.*"=>['SELECT','INSERT','UPDATE','DELETE']];
+        if (!self::verify($db,['runtime'=>$names['runtime']],['runtime'=>$direct],[],false)
+            || !self::credentials($db,$names+['repair'=>$repair],$passwords,false)) return null;
+        return [$plan[0],$plan[1],$direct];
+    }
+
+    /** Only after the maintenance preflight. Stage all grants while locked, including
+     * the original schema grant, so only one REVOKE remains at the cutover. */
+    public static function stageDirect(\mysqli $db, string $p, string $legacy, array $names, string $repair,
+        #[\SensitiveParameter] array $passwords): bool
+    {
+        $plan=self::directPlan($db,$p,$legacy,$names,$repair,$passwords,true);
+        if (!$plan) return false;
+        [$grants,$routines,$direct]=$plan;
+        $db->query("ALTER USER '{$names['runtime']}'@'%' ACCOUNT LOCK");
+        $names['repair']=$repair;
+        self::provision($db,array_diff_key($names,['runtime'=>true]),$passwords,
+            array_diff_key($grants,['runtime'=>true]),$routines);
+        $grants['repair']=[];
+        // A connection admitted between preflight and ACCOUNT LOCK must not
+        // inherit any of the new grants. Never silently kill or adopt it.
+        $staged=['runtime'=>$direct]+$grants;
+        if (!self::verify($db,$names,$staged,$routines,true) || !self::credentials($db,$names,$passwords,true)) return false;
+        self::grant($db,self::account('runtime',$names['runtime']),array_diff_key($grants['runtime'],$direct));
+        $staged['runtime']+=$grants['runtime'];
+        return self::verify($db,$names,$staged,$routines,true);
+    }
+
+    public static function converted(\mysqli $db, string $p, string $legacy, array $names, string $repair,
+        #[\SensitiveParameter] array $passwords, bool $locked): bool
+    {
+        $plan=self::plan($db,$p,$legacy,$names);
+        if (!$plan || !preg_match('/\A[a-zA-Z0-9_]{1,80}\z/',$repair)) return false;
+        $names['repair']=$repair;
+        return self::verify($db,$names,$plan[0]+['repair'=>[]],$plan[1],$locked)
+            && self::credentials($db,$names,$passwords,true);
     }
 
     private static function matchesSecret(\mysqli $db, string $user, #[\SensitiveParameter] string $password): bool
@@ -97,7 +190,7 @@ final class InspectionHistoryAccountSchemaMigration
         return $plan !== null && self::verify($db,$names,$plan[0],$plan[1],true);
     }
 
-    private static function plan(\mysqli $db, string $p, string $legacy, array $names, bool $rollback=false): ?array
+    private static function plan(\mysqli $db, string $p, string $legacy, array $names, bool $rollback=false, bool $beforeExpansion=false): ?array
     {
         IdentityAccessDefinitionSchemaMigration::assertPrefix($p);
         IdentityAccessDefinitionSchemaMigration::assertPrefix($legacy);
@@ -142,7 +235,11 @@ final class InspectionHistoryAccountSchemaMigration
             UNION ALL SELECT 1 FROM information_schema.EVENTS WHERE EVENT_SCHEMA=DATABASE()")->num_rows) return null;
         $tables = array_flip(array_column($db->query("SELECT TABLE_NAME FROM information_schema.TABLES
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'")->fetch_all(MYSQLI_NUM), 0));
-        if (!$rollback && !InspectionHistoryVersionSchemaMigration::isCompleteCompatible($db,$p)) return null;
+        if ($beforeExpansion) {
+            if (!InspectionPhotoContentIndexSchemaMigration::isCompleteCompatible($db,$p)
+                || isset($tables[$p.'fm2_checklist_generation'])
+                || in_array('history_version',array_column(MariaDbSchemaInspector::columns($db,$p.'fm2_checklist_revisions'),'COLUMN_NAME'),true)) return null;
+        } elseif (!$rollback && !InspectionHistoryVersionSchemaMigration::isCompleteCompatible($db,$p)) return null;
         if ($rollback) $tables[$p.'fm2_checklist_generation'] = true;
         $q = "`$schema`.";
         $revision = $q."`{$p}fm2_checklist_revisions`";
@@ -167,8 +264,10 @@ final class InspectionHistoryAccountSchemaMigration
         $import = [];
         foreach (['installation_cases','object_detail_edits','checklist_revisions','checklist_operations',
             'checklist_template_associations','checklist_template_snapshots'] as $suffix) {
+            if (!isset($tables[$p.'fm2_'.$suffix])) return null;
             $import[$q."`{$p}fm2_$suffix`"] = ['SELECT'];
         }
+        if (!isset($tables[$legacy.'fm_maintable'])) return null;
         $import[$q."`{$legacy}fm_maintable`"] = ['SELECT'];
         $owner = [
             $revision=>['SELECT',$init,'UPDATE(revision_no,updated_at,history_version)'],
@@ -213,8 +312,9 @@ final class InspectionHistoryAccountSchemaMigration
                     JSON_VALUE(Priv,'$.password_lifetime')) AS lifetime
                 FROM mysql.global_priv WHERE User='$user' OR User='' OR UPPER(User)='PUBLIC'")->fetch_all(MYSQLI_ASSOC);
             if (count($rows)!==1 || $rows[0]['Host']!==$host || $rows[0]['access_mask']!=='0'
-                || (bool)$rows[0]['locked']!==($locked || $profile==='owner') || $rows[0]['alternate']
+                || (bool)$rows[0]['locked']!==($locked || $profile==='owner' || $profile==='repair') || $rows[0]['alternate']
                 || $rows[0]['plugin']!=='mysql_native_password') return false;
+            if ($profile==='owner' && (int)$rows[0]['password_length']!==0) return false;
             if ($profile!=='owner' && ((int)$rows[0]['password_length']!==41 || (int)$rows[0]['changed_at']<=0
                 || ((int)$rows[0]['lifetime']!==0 && (int)$rows[0]['changed_at'] + 86400*(int)$rows[0]['lifetime'] <= (int)$rows[0]['db_now']))) return false;
             if ($db->query("SELECT 1 FROM mysql.roles_mapping WHERE User='$user'

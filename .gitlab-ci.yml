@@ -60,6 +60,32 @@ enable_fm2_otiz_display: &protected_activation
     - make public-check
     - make status
 
+enable_fm2_inspection_history:
+  <<: *protected_activation
+  script:
+    - cd /opt/fm2
+    - test "${CI_DEBUG_TRACE:-false}" = false
+    # Protected main controls access; these variables are operator safety checks.
+    - test "${CI_PROJECT_ID:-}" = 26
+    - test "${GITLAB_USER_ID:-}" = 35
+    - test "${GITLAB_USER_LOGIN:-}" = ts.grishin
+    - |
+      [[ ${CI_COMMIT_SHA:-} =~ ^[0-9a-f]{40}$ && ! $CI_COMMIT_SHA =~ ^0+$ ]] || exit 1
+      branch=$(git branch --show-current) || exit 1
+      test "$branch" = main || exit 1
+      head=$(git rev-parse --verify HEAD) || exit 1
+      test "$head" = "$CI_COMMIT_SHA" || exit 1
+      remote=$(git config branch.main.remote) || exit 1
+      [[ -n $remote && $remote != . ]] || exit 1
+      remote_main=$(git ls-remote --exit-code "$remote" refs/heads/main) || exit 1
+      test "$remote_main" = "$CI_COMMIT_SHA"$'\trefs/heads/main' || exit 1
+      checkout_status=$(git status --porcelain --untracked-files=all) || exit 1
+      test -z "$checkout_status" || exit 1
+    - make status
+    - EXPECTED_SOURCE="$CI_COMMIT_SHA" bash deploy/production/manage enable-inspection-history --env-file .env
+    - make public-check
+    - make status
+
 enable_fm2_mail_worker:
   <<: *protected_activation
   script:
