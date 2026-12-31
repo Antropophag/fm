@@ -11,13 +11,27 @@ inspection_history_cmd(){
   running=$(recovery_running_writers) || fail history-writers
   [[ -z $running ]] || fail history-writers
   hybrid_no_oneoffs || fail history-writers
+  if [[ $HYBRID == true ]]; then
+    # Emergency revocation must still work when nginx is unavailable.
+    case $HISTORY_ACTION in
+      recover|suspend|restore|rollback) hybrid_quiet || fail history-writers;;
+      *) hybrid_history_stopped;;
+    esac
+  fi
   case $HISTORY_ACTION in
     initialize|expand|install)
-      [[ $HYBRID == false ]] || fail history-hybrid
       [[ ${FMONITOR_INSPECTION_WRITE_MODE-direct} == direct ]] || fail history-phase;;
-    rollback) [[ $HYBRID == false ]] || fail history-hybrid;;
+    rollback) :;;
     *) [[ ${FMONITOR_INSPECTION_WRITE_MODE-direct} == atomic ]] || fail history-phase;;
   esac
+  # An older slot may reject the expanded schema. Invalidate rollback and
+  # nightly evidence before the first DDL, even if the operation is interrupted.
+  if [[ $HYBRID == true && ( $HISTORY_ACTION == expand || $HISTORY_ACTION == rollback ) ]]; then
+    rm -f "$HD/nightly"
+    if [[ $RETURNABLE == yes ]]; then
+      RETURNABLE=no; GEN=$((GEN+1)); hybrid_save stable
+    fi
+  fi
   # The locked runtime cannot prepare a new generation. Use a short-lived
   # deployment process against the same DSN, never pass admin secrets to jobs.
   local -a common=(--profile deployment run --rm --no-deps -T --entrypoint php

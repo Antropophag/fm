@@ -400,13 +400,13 @@ source "$ROOT/deploy/production/public-route.sh"
 dc(){
   # Include the previous topology in inventory even after split → single.
   case $1 in ps|stop|logs) set -- --profile jobs --profile mail "$@";; esac
+  if [[ ${FMONITOR_INSPECTION_WRITE_MODE:-direct} == atomic ]]; then
+    if [[ $HYBRID == true ]]; then set -- -f "$ROOT/deploy/production/inspection-history-hybrid.yaml" "$@"; fi
+    set -- -f "$ROOT/deploy/production/inspection-history.yaml" "$@"
+  fi
   if [[ $HYBRID == true ]]; then
     if [[ -n ${FMONITOR_ROUTER_IPV4:-} ]]; then set -- -f "$ROOT/deploy/production/router-ip.yaml" "$@"; fi
     set -- -f "$ROOT/deploy/production/hybrid.yaml" "$@"
-  fi
-  if [[ ${FMONITOR_INSPECTION_WRITE_MODE:-direct} == atomic ]]; then
-    set -- -f "$ROOT/deploy/production/inspection-history.yaml" "$@"
-    [[ $HYBRID == false ]] || fail history-hybrid
   fi
   docker compose --env-file /dev/null -p "${COMPOSE_PROJECT_NAME}" -f "$COMPOSE_FILE" "$@"
 }

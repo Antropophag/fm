@@ -721,7 +721,8 @@
         "app/InstallationProcess/MariaDbLocalRuntimeAccountSchemaMigration.php",
         "app/YiiRuntime/Commands/InspectionHistoryController.php",
         "deploy/production/inspection-history.sh",
-        "deploy/production/inspection-history.yaml"
+        "deploy/production/inspection-history.yaml",
+        "deploy/production/inspection-history-hybrid.yaml"
       ],
       "verifiers": [
         "tests/InstallationProcess/inspection_history_accounts_001_test.php",

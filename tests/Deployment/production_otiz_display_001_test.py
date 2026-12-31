@@ -78,12 +78,15 @@ dc --profile '*' config --format json
 '''
         # manage resolves ROOT from its own location. Run its functions with a proper $0.
         rendered=run('bash','-c',script,str(DEPLOY/'manage'),cfg,str(hybrid).lower())
-        if hybrid:
-            assert rendered.returncode==64 and 'history-hybrid' in rendered.stderr
-            continue
         assert rendered.returncode==0, rendered.stderr[:240]
         scoped=json.loads(rendered.stdout)['services']
         readers={'php','jobs-scheduler'}
+        if hybrid:
+            readers.add('green-php')
+            for service, color in [('php','blue'),('green-php','green')]:
+                assert scoped[service]['image']=='example:'+color
+                assert scoped[service]['environment']['FMONITOR_READINESS_SCOPE']=='build'
+            assert scoped['router']['image']=='example:router'
         for name, service in scoped.items():
             env=service.get('environment',{})
             mounts={v['target']:v for v in service.get('volumes',[])}
@@ -100,6 +103,17 @@ dc --profile '*' config --format json
         assert scoped['prepare']['environment'][mode]=='atomic'
         assert scoped['jobs-worker']['environment'][mode]=='atomic'
     check({**data, FLAG: 'true', KEY: SECRET}, True)
+    # Only an isolated mode change on the installed release may use stopped slots.
+    old=Path(tmp)/'old-config'; new=Path(tmp)/'new-config'
+    direct='SETTING=original\n'; atomic=direct+mode+'=atomic\n'
+    for before, after, expected in [(direct,atomic,'switch'),(atomic,direct,'switch'),
+        (atomic,atomic+'OTHER=yes\n','ordinary'),(direct,direct+'OTHER=yes\n','ordinary'),
+        (direct,atomic+'OTHER=yes\n',None),(atomic,'SETTING=changed\n',None),
+        (atomic,mode+'=direct\n'+direct,'switch'),(direct,atomic+mode+'=direct\n',None)]:
+        old.write_text(before); new.write_text(after)
+        result=run('bash','-c','source deploy/production/hybrid.sh; hybrid_history_change "$1" "$2"','test',old,new)
+        if expected is None: assert result.returncode!=0
+        else: assert result.returncode==0 and result.stdout.strip()==expected
     # Use the actual parser and activation path in an isolated checkout. No real services.
     project = Path(tmp)/'checkout'
     project.mkdir()
