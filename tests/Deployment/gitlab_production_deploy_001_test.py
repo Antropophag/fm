@@ -25,7 +25,7 @@ class ProductionRunner(unittest.TestCase):
         path = ROOT / '.gitlab-ci.yml'
         self.assertTrue(path.is_file(), 'INTENDED_RED: corporate GitLab deployment job is missing')
         value = yaml.safe_load(path.read_text())
-        self.assertEqual({'stages', 'reconcile_fm2_updates', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid', 'enable_fm2_otiz_display', 'enable_fm2_osticket', 'enable_fm2_mail_worker', 'disable_fm2_mail_worker', 'monitor_fm2_public', 'monitor_fm2_midpoint'}, set(value))
+        self.assertEqual({'stages', 'reconcile_fm2_updates', 'deploy_fm2_production', 'rollback_fm2_production', 'nightly_fm2_backup', 'enable_fm2_hybrid', 'enable_fm2_otiz_display', 'enable_fm2_osticket', 'enable_fm2_mail_worker', 'disable_fm2_mail_worker', 'enable_fm2_inspection_history', 'monitor_fm2_public', 'monitor_fm2_midpoint'}, set(value))
         self.assertEqual(['deploy'], value['stages'])
         recovery = value['reconcile_fm2_updates']
         activation = value['enable_fm2_otiz_display']
@@ -106,6 +106,49 @@ class ProductionRunner(unittest.TestCase):
                                                      CHECKOUT=checkout, REMOTE=remote))
                     self.assertNotEqual(0, result.returncode)
                     self.assertEqual('', result.stdout)
+
+    def test_inspection_history_requires_protected_manual_activation_and_exact_source(self):
+        config = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())
+        job = config['enable_fm2_inspection_history']
+        self.assertEqual(dict(config['enable_fm2_otiz_display'], script=job['script']), job)
+        self.assertEqual('cd /opt/fm2', job['script'][0])
+        self.assertEqual(['make status',
+                          'EXPECTED_SOURCE="$CI_COMMIT_SHA" bash deploy/production/manage enable-inspection-history --env-file .env',
+                          'make public-check', 'make status'], job['script'][-4:])
+        script = r'''
+        git(){
+          case "$*" in
+            'branch --show-current') echo "$BRANCH";;
+            'rev-parse --verify HEAD') echo "$CHECKOUT";;
+            'config branch.main.remote') echo "$UPSTREAM";;
+            'ls-remote --exit-code upstream refs/heads/main') printf '%s\trefs/heads/main\n' "$REMOTE";;
+            'status --porcelain --untracked-files=all') echo "$DIRTY";;
+            *) return 99;;
+          esac
+          test "$1" != "$FAIL"
+        }
+        make(){ echo "$*"; test "make-$1" != "$FAIL"; }
+        bash(){ echo "$EXPECTED_SOURCE $*"; test manage != "$FAIL"; }
+        ''' + '\n'.join(job['script'][1:])
+        current, stale = 'a' * 40, 'b' * 40
+        approved = dict(CI_PROJECT_ID='26', GITLAB_USER_ID='35', GITLAB_USER_LOGIN='ts.grishin',
+                        CI_COMMIT_SHA=current, BRANCH='main', CHECKOUT=current, UPSTREAM='upstream',
+                        REMOTE=current, DIRTY='', FAIL='')
+        calls = ['status', current + ' deploy/production/manage enable-inspection-history --env-file .env',
+                 'public-check', 'status']
+        rejected = [dict(CI_PROJECT_ID='27'), dict(GITLAB_USER_ID='36'), dict(GITLAB_USER_LOGIN='other'),
+                    dict(GITLAB_USER_ID=''), dict(CI_DEBUG_TRACE='true'), dict(BRANCH='feature'),
+                    dict(CHECKOUT=stale), dict(UPSTREAM='.'), dict(REMOTE=stale), dict(DIRTY='?? local'),
+                    dict(CI_COMMIT_SHA='0' * 40, CHECKOUT='0' * 40, REMOTE='0' * 40),
+                    dict(FAIL='ls-remote'), dict(FAIL='status')]
+        cases = [({}, calls), ({'FAIL': 'make-status'}, calls[:1]),
+                 ({'FAIL': 'manage'}, calls[:2]), ({'FAIL': 'make-public-check'}, calls[:3])]
+        for changes, expected in cases + [(case, []) for case in rejected]:
+            with self.subTest(changes=changes):
+                result = subprocess.run(['bash', '-eu', '-c', script], capture_output=True, text=True,
+                                        env=dict(approved, **changes))
+                self.assertEqual(not changes, result.returncode == 0, result.stderr)
+                self.assertEqual(expected, result.stdout.splitlines())
 
     def test_mail_switch_uses_protected_deploy_and_can_stop_unhealthy_worker(self):
         config = yaml.safe_load((ROOT / '.gitlab-ci.yml').read_text())

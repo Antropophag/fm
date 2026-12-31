@@ -135,6 +135,26 @@ FMONITOR_DEPLOY_STATE_DIR=$1; VERB=inspection-history; HISTORY_ACTION=$2; hybrid
         assert run('bash','-c',script,'test',route_state,action).returncode==expected
     (route_state/'installed').write_text('image_id=wrong\n')
     assert run('bash','-c',script,'test',route_state,'recover').returncode==64
+    # Production must not activate an empty, malformed or failed publication.
+    script='''set -eu
+source deploy/production/inspection-history-window.sh
+COMPOSE_PROJECT_NAME=fm2-prod-fm
+note(){ :; }
+history_window_step(){
+  case $1 in
+    prepare) echo "$prepared";;
+    publish) echo "$published"; return "$publish_exit";;
+    activate) test "$2" = "$prepared"; echo activated;;
+    *) exit 99;;
+  esac
+}
+prepared=$1; published=$2; publish_exit=$3
+history_window_activate
+'''
+    for generation, count, code, accepted in [('a'*32,'243','0',True), ('a'*32,'0','0',False),
+        ('a'*32,'unexpected','0',False), ('b'*31,'243','0',False), ('a'*32,'243','1',False)]:
+        result=run('bash','-c',script,'test',generation,count,code)
+        assert (result.returncode==0)==accepted and ('activated' in result.stdout)==accepted
     # Use the actual parser and activation path in an isolated checkout. No real services.
     project = Path(tmp)/'checkout'
     project.mkdir()

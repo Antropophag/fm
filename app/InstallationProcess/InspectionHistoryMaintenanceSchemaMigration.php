@@ -30,6 +30,73 @@ final readonly class InspectionHistoryMaintenanceSchemaMigration
         }
     }
 
+    /** Check the original profile before any expansion, or convert it under a closed gate. */
+    public function direct(string $action, string $reason, #[\SensitiveParameter] array $passwords): void
+    {
+        if (!in_array($action,['check-direct','convert'],true)) throw new \InvalidArgumentException();
+        $db=$this->db;
+        $lock=MariaDbMigrationLock::acquire($db,$this->p);
+        if ($lock===null) throw new \RuntimeException('OTIZ_MIGRATION_BUSY');
+        $unlockStarted=false;
+        try {
+            $this->assertOffline();
+            if ($action==='check-direct') {
+                if (!InspectionHistoryAccountSchemaMigration::checkDirect($db,$this->p,$this->legacy,$this->names,$this->repair,$passwords)) {
+                    throw new \RuntimeException('OTIZ_PROFILE_MISMATCH');
+                }
+                return;
+            }
+            $converted=fn(bool $locked)=>InspectionHistoryAccountSchemaMigration::converted(
+                $db,$this->p,$this->legacy,$this->names,$this->repair,$passwords,$locked);
+            $this->control->transition('convert',$reason,null,30000,function() use ($db,$passwords,$converted,&$unlockStarted):void {
+                $this->assertOffline();
+                if ($converted(false)) return;
+                if (!InspectionHistoryAccountSchemaMigration::stageDirect($db,$this->p,$this->legacy,$this->names,$this->repair,$passwords)) {
+                    throw new \RuntimeException('OTIZ_PROFILE_MISMATCH');
+                }
+                $this->assertOffline();
+                // The old provisioner did not escape underscores in the database
+                // grant. In that case the exact, escaped SELECT is already staged.
+                $rights=str_contains($this->schema,'_') ? 'SELECT, INSERT, UPDATE, DELETE' : 'INSERT, UPDATE, DELETE';
+                $db->query("REVOKE $rights ON `$this->schema`.* FROM '{$this->names['runtime']}'@'%'");
+                if (!$converted(true)) throw new \RuntimeException('OTIZ_PROFILE_MISMATCH');
+                $this->assertOffline();
+                $unlockStarted=true;
+                foreach (['import','runtime'] as $profile) {
+                    $db->query("ALTER USER '{$this->names[$profile]}'@'%' ACCOUNT UNLOCK");
+                }
+                if (!$converted(false)) throw new \RuntimeException('OTIZ_PROFILE_MISMATCH');
+                $this->assertOffline();
+            });
+        } catch (\Throwable $error) {
+            // A failed unlock, verification, gate write or audit must not leave
+            // newly enabled writers. Never compensate by restoring broad DML.
+            if ($unlockStarted) $this->stop(hrtime(true)+30000000000);
+            throw $error;
+        } finally { MariaDbMigrationLock::release($db,$lock); }
+    }
+
+    private function assertOffline(): void
+    {
+        $db=$this->db;
+        $privileges=['PROCESS','SHOW DATABASES','SELECT','INSERT','UPDATE','DELETE','REFERENCES','EXECUTE',
+            'CREATE USER','CREATE ROUTINE','SET USER','ALTER','CREATE','TRIGGER','EVENT','SHOW VIEW','CONNECTION ADMIN'];
+        $available=array_column($db->query("SELECT PRIVILEGE_TYPE FROM information_schema.USER_PRIVILEGES
+            WHERE IS_GRANTABLE='YES' AND BINARY GRANTEE=BINARY CONCAT(QUOTE('root'),'@',QUOTE(SUBSTRING_INDEX(CURRENT_USER(),'@',-1)))")->fetch_all(),0);
+        if (array_diff($privileges,$available) || !$this->isolated()
+            || !(int)$db->query("SELECT VERSION() LIKE '11.4.%MariaDB%' AND NOT @@global.read_only AND NOT @@global.wsrep_on
+                AND @@global.wsrep_provider='none' AND NOT @@skip_grant_tables AND NOT @@old_passwords
+                AND BINARY SUBSTRING_INDEX(CURRENT_USER(),'@',1)='root' AND CURRENT_ROLE() IS NULL AND @@proxy_user IS NULL")->fetch_column()
+            || $db->query('SHOW ALL SLAVES STATUS')->num_rows || $db->query('SHOW SLAVE HOSTS')->num_rows
+            || $db->query("SELECT 1 FROM information_schema.PROCESSLIST WHERE ID<>CONNECTION_ID() AND COMMAND<>'Sleep'
+                UNION ALL SELECT 1 FROM information_schema.INNODB_TRX
+                UNION ALL SELECT 1 FROM information_schema.EVENTS
+                UNION ALL SELECT 1 FROM mysql.roles_mapping
+                UNION ALL SELECT 1 FROM mysql.global_priv WHERE JSON_VALUE(Priv,'$.is_role')=1")->num_rows) {
+            throw new \RuntimeException('OTIZ_MAINTENANCE_UNAUTHORIZED');
+        }
+    }
+
     /** The caller must stop traffic before a real restore. All commands are offline, not HTTP handlers. */
     public function run(string $action, string $reason, ?string $expected = null, int $timeoutMs = 30000,
         ?\FMonitor2\Otiz\MariaDbOtizDisplayPreparation $verification = null, ?string $permission = null,
@@ -193,20 +260,26 @@ final readonly class InspectionHistoryMaintenanceSchemaMigration
         $ready=$rollback ? InspectionHistoryAccountSchemaMigration::rollbackReady($db,$this->p,$this->legacy,$this->names)
             : InspectionHistoryAccountSchemaMigration::ready($db,$this->p,$this->legacy,$this->names,true);
         if (!$ready) return false;
+        if (!$this->isolated()) return false;
+        return (int)$db->query("SELECT COUNT(*) FROM mysql.global_priv WHERE User='$this->repair' AND Host='%'
+            AND JSON_VALUE(Priv,'$.account_locked')=1 AND JSON_VALUE(Priv,'$.plugin')='mysql_native_password'
+            AND LENGTH(JSON_VALUE(Priv,'$.authentication_string'))=41 AND NOT JSON_EXISTS(Priv,'$.auth_or')")->fetch_column()===1;
+    }
+
+    private function isolated(): bool
+    {
+        $db=$this->db;
         $managed="'".implode("','",$this->names)."'";
         // Any other global privilege, proxy, inherited role, matching schema
         // wildcard, or object grant is outside the supported installation.
-        if ($db->query("SELECT 1 FROM mysql.global_priv WHERE User<>'root' AND JSON_VALUE(Priv,'$.access')<>0
+        return !$db->query("SELECT 1 FROM mysql.global_priv WHERE User<>'root' AND JSON_VALUE(Priv,'$.access')<>0
             UNION ALL SELECT 1 FROM mysql.roles_mapping WHERE User<>'root'
             UNION ALL SELECT 1 FROM mysql.proxies_priv WHERE User<>'root'
             UNION ALL SELECT 1 FROM mysql.db WHERE User NOT IN ($managed,'root') AND DATABASE() LIKE Db
             UNION ALL SELECT 1 FROM mysql.tables_priv WHERE User NOT IN ($managed,'root') AND Db=DATABASE()
             UNION ALL SELECT 1 FROM mysql.columns_priv WHERE User NOT IN ($managed,'root') AND Db=DATABASE()
             UNION ALL SELECT 1 FROM mysql.procs_priv WHERE User NOT IN ($managed,'root') AND Db=DATABASE()
-            UNION ALL SELECT 1 FROM information_schema.PROCESSLIST WHERE BINARY USER<>'root'")->num_rows) return false;
-        return (int)$db->query("SELECT COUNT(*) FROM mysql.global_priv WHERE User='$this->repair' AND Host='%'
-            AND JSON_VALUE(Priv,'$.account_locked')=1 AND JSON_VALUE(Priv,'$.plugin')='mysql_native_password'
-            AND LENGTH(JSON_VALUE(Priv,'$.authentication_string'))=41 AND NOT JSON_EXISTS(Priv,'$.auth_or')")->fetch_column()===1;
+            UNION ALL SELECT 1 FROM information_schema.PROCESSLIST WHERE BINARY USER<>'root'")->num_rows;
     }
 
     /** Only for a newly imported offline database. Restoration cannot establish trust. */

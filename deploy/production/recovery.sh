@@ -204,6 +204,13 @@ update_locked(){
       hybrid_history_stopped
     elif [[ $MODE == fast ]]; then hybrid_switch; return; fi
   fi
+  verified_update_backup "$backup_path" "$old_source" "$old_image_id" "$old_image" || return 1
+  finish_verified_update "$backup_path" "$history_change" "$new_image_id"
+}
+
+# Also used by the one-shot history window, before any DDL or grant change.
+verified_update_backup(){
+  local backup_path=$1 old_source=$2 old_image_id=$3 old_image=$4
   if ! backup_core "$backup_path" true "$old_image_id" "$old_source" "$old_image_id" "$old_image"; then return 1; fi
   [[ $(docker image inspect "$old_image_id" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == "$old_source" ]] || { note 'Old installed image identity changed during backup.' >&2; return 1; }
   if ! recovery_verify_bundle "$backup_path/runtime" "$backup_path/restore.env" "$old_source" \
@@ -211,6 +218,10 @@ update_locked(){
     note 'Backup verification failed before migration; writers stopped.' >&2
     return 1
   fi
+}
+
+finish_verified_update(){
+  local backup_path=$1 history_change=$2 new_image_id=$3
   # A migration may make even a recent snapshot unsuitable for the next pair.
   if [[ ${HYBRID:-false} == true ]]; then rm -f "$HD/nightly"; fi
   IMAGE_ID=$new_image_id

@@ -721,6 +721,7 @@
         "app/InstallationProcess/MariaDbLocalRuntimeAccountSchemaMigration.php",
         "app/YiiRuntime/Commands/InspectionHistoryController.php",
         "deploy/production/inspection-history.sh",
+        "deploy/production/inspection-history-window.sh",
         "deploy/production/inspection-history.yaml",
         "deploy/production/inspection-history-hybrid.yaml"
       ],

@@ -2,11 +2,17 @@
 # Sourced only for the explicit offline operator action, after validated config.
 inspection_history_cmd(){
   lock; prereq; installed; installed_image
+  inspection_history_locked
+}
+
+# Internal window steps run under the same project lock as backup and restart.
+inspection_history_locked(){
   local dir="$FMONITOR_DEPLOY_STATE_DIR/inspection-history" running actor
   [[ $FMONITOR_MIGRATION_DB_USER == root && ${FMONITOR_OTIZ_DISPLAY_ENABLED:-false} == true ]] || fail history
   [[ $HISTORY_TICKET =~ ^[a-zA-Z0-9._#:-]{1,100}$ && $HISTORY_TICKET != -* ]] || fail history-ticket
   [[ -d $dir && ! -L $dir && $(realpath "$dir") == "$dir" ]] || fail history-directory
   actor=$(id -un) || fail history-actor
+  if [[ $VERB == enable-inspection-history ]]; then actor="${actor}.job-${CI_JOB_ID:-local}"; fi
   [[ $actor =~ ^[a-zA-Z0-9._-]{1,80}$ ]] || fail history-actor
   running=$(recovery_running_writers) || fail history-writers
   [[ -z $running ]] || fail history-writers
@@ -19,7 +25,7 @@ inspection_history_cmd(){
     esac
   fi
   case $HISTORY_ACTION in
-    initialize|expand|install)
+    initialize|expand|install|check-direct|convert)
       [[ ${FMONITOR_INSPECTION_WRITE_MODE-direct} == direct ]] || fail history-phase;;
     rollback) :;;
     *) [[ ${FMONITOR_INSPECTION_WRITE_MODE-direct} == atomic ]] || fail history-phase;;

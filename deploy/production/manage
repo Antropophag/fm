@@ -838,6 +838,10 @@ main(){
       lock
       python3 "$ROOT/deploy/production/rotate.py" "$FMONITOR_BACKUP_ROOT" \
         "$FMONITOR_DEPLOY_STATE_DIR" "$COMPOSE_PROJECT_NAME" "${ARG_PATH:-}" --check-only;;
+    enable-inspection-history)
+      source "$ROOT/deploy/production/inspection-history.sh"
+      source "$ROOT/deploy/production/inspection-history-window.sh"
+      enable_inspection_history;;
     inspection-history) source "$ROOT/deploy/production/inspection-history.sh"; inspection_history_cmd;;
     public-check) public_check;;
     enable-otiz-display|enable-osticket|enable-mail-worker|disable-mail-worker) enable_integration;;

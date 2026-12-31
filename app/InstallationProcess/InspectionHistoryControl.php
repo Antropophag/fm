@@ -86,7 +86,7 @@ final readonly class InspectionHistoryControl
     public function transition(string $action, string $reason, ?string $expected, int $timeoutMs, \Closure $effect): string
     {
         $phase=match ($action) {
-            'suspend','recover','restore','resume','rollback'=>'off', 'repair'=>'maintenance',
+            'suspend','recover','restore','resume','rollback','convert'=>'off', 'repair'=>'maintenance',
             'prepare'=>'preparing', 'activate'=>'active', default=>throw new \InvalidArgumentException(),
         };
         if (!preg_match('/\A[A-Za-z0-9._#:-]{1,100}\z/',$reason) || $timeoutMs<0 || $timeoutMs>600000) throw new \InvalidArgumentException();

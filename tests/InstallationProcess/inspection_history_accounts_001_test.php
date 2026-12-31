@@ -3,11 +3,162 @@ declare(strict_types=1);
 
 use FMonitor2\InstallationProcess\InspectionHistoryAccountSchemaMigration as Accounts;
 use FMonitor2\InstallationProcess\InspectionHistoryVersionSchemaMigration as History;
+use FMonitor2\InstallationProcess\InspectionHistoryControl;
+use FMonitor2\InstallationProcess\InspectionHistoryMaintenanceSchemaMigration as Maintenance;
 
 require dirname(__DIR__).'/bootstrap.php';
 require dirname(__DIR__).'/Yii2/InspectionFixture.php';
 
 if (!class_exists(Accounts::class)) throw new TestFailure('Atomic profiles missing');
+// The direct fixture has the same literal schema-wide grant as provision-database.
+$f=new InspectionFixture(dirname(__DIR__,2));
+$h=$f->http;
+$db=$h->db;
+$p=$h->p;
+$schema=$h->database;
+$env=$h->environment();
+$tag=bin2hex(random_bytes(6));
+$names=['runtime'=>$h->dmlUser,'import'=>'import_'.$tag,'owner'=>'owner_'.$tag];
+$repair='repair_'.$tag;
+$role='role_'.$tag;
+$web="'{$h->dmlUser}'@'%'";
+$dir=dirname($env['FMONITOR_ORIGINAL_DB_PASSWORD_FILE']);
+$secrets=['runtime'=>$h->dmlPassword,'import'=>bin2hex(random_bytes(24)),'repair'=>bin2hex(random_bytes(24))];
+$admin=getenv('FMONITOR_TEST_DB_ADMIN_PASSWORD')?:'fmonitor2_test_root_local';
+$cli=['FMONITOR_DB_USER'=>'root','FMONITOR_DB_PASSWORD'=>$admin,'FMONITOR_INSPECTION_WRITE_MODE'=>'direct',
+    'FMONITOR_INSPECTION_RUNTIME_USER'=>$names['runtime'],'FMONITOR_INSPECTION_IMPORT_USER'=>$names['import'],
+    'FMONITOR_INSPECTION_OWNER'=>$names['owner'],'FMONITOR_INSPECTION_REPAIR_USER'=>$repair,
+    'FMONITOR_INSPECTION_AUTHORITY'=>$dir.'/authority','FMONITOR_INSPECTION_OPERATOR'=>'operator',
+    'FMONITOR_OTIZ_HISTORY_SOURCE'=>'authoritative']+$env;
+foreach ($secrets as $profile=>$secret) {
+    $cli['FMONITOR_INSPECTION_'.strtoupper($profile).'_PASSWORD_FILE']=$file="$dir/$profile-password";
+    file_put_contents($file,$secret);chmod($file,0600);
+}
+$manage=static function(string $action,array $extra=[])use($h,$cli,$secrets,$admin):int {
+    $proc=proc_open([PHP_BINARY,$h->root.'/bin/yii','inspection-history/manage',$action,'#378','--interactive=0'],
+        [1=>['pipe','w'],2=>['pipe','w']],$pipes,$h->root,$extra+$cli);
+    foreach ($pipes as $pipe) {
+        $output=stream_get_contents($pipe);fclose($pipe);
+        foreach ([...$secrets,$admin] as $secret) if (str_contains($output,$secret)) throw new TestFailure('credential in output');
+    }
+    return proc_close($proc);
+};
+$grants=static fn()=>$db->query("SHOW GRANTS FOR $web")->fetch_all();
+$original=$grants();
+$connect=static fn()=>new mysqli($env['FMONITOR_DB_HOST'],$h->dmlUser,$h->dmlPassword,$schema,(int)$env['FMONITOR_DB_PORT']);
+try {
+    assertSameValue(64,$manage('check-direct',['FMONITOR_INSPECTION_WRITE_MODE'=>'atomic']),'explicit direct mode only');
+    assertSameValue(0,$manage('check-direct'),'direct profile before expansion');
+    assertSameValue(false,is_dir($dir.'/authority'),'no admission or audit effects');
+    $db->query("ALTER USER $web REQUIRE SSL");
+    assertSameValue(69,$manage('check-direct'),'unsupported login restrictions');
+    $db->query("ALTER USER $web REQUIRE NONE");
+    $session=$connect();
+    assertSameValue(69,$manage('check-direct'),'surviving direct session');
+    $session->close();
+    $db->query("CREATE ROLE $role");
+    $db->query("GRANT $role TO $web");
+    assertSameValue(69,$manage('check-direct'),'inactive role');
+    $db->query("DROP ROLE $role");
+    $db->query("CREATE USER '{$h->dmlUser}'@'localhost' ACCOUNT LOCK");
+    assertSameValue(69,$manage('check-direct'),'ambiguous runtime hosts');
+    $db->query("DROP USER '{$h->dmlUser}'@'localhost'");
+    $db->query("CREATE EVENT `event_$tag` ON SCHEDULE EVERY 1 DAY DISABLE DO SELECT 1");
+    assertSameValue(69,$manage('check-direct'),'unmanaged scheduled event');
+    $db->query("DROP EVENT `event_$tag`");
+    $db->query("GRANT CREATE ON `$schema`.* TO $web");
+    assertSameValue(69,$manage('check-direct'),'unexpected direct grant');
+    $db->query("REVOKE CREATE ON `$schema`.* FROM $web");
+    $db->query("CREATE USER '$repair'@'localhost' ACCOUNT LOCK");
+    assertSameValue(69,$manage('check-direct'),'reserved name on a different host');
+    $db->query("DROP USER '$repair'@'localhost'");
+    $db->query("CREATE USER 'other_$tag'@'%' IDENTIFIED BY '{$secrets['repair']}' ACCOUNT LOCK");
+    assertSameValue(69,$manage('check-direct'),'credential reused by an unrelated account');
+    $db->query("ALTER USER 'other_$tag'@'%' IDENTIFIED BY 'other-test-only-secret'");
+    $db->query("GRANT UPDATE ON `$schema`.* TO 'other_$tag'@'%'");
+    assertSameValue(69,$manage('check-direct'),'unmanaged writer');
+    $db->query("DROP USER 'other_$tag'@'%'");
+    file_put_contents("$dir/runtime-password",bin2hex(random_bytes(24)));
+    assertSameValue(69,$manage('check-direct'),'runtime password does not match');
+    file_put_contents("$dir/runtime-password",$h->dmlPassword);
+    file_put_contents("$dir/import-password",$admin);
+    assertSameValue(69,$manage('check-direct'),'admin credential reuse');
+    file_put_contents("$dir/import-password",$secrets['repair']);
+    assertSameValue(69,$manage('check-direct'),'repair credential reuse');
+    file_put_contents("$dir/import-password",$secrets['import']);
+    assertSameValue(0,$manage('initialize'),'fresh control');
+    assertSameValue(69,$manage('convert'),'no conversion before expansion');
+    assertSameValue(0,$manage('expand'),'expand');
+    assertSameValue(69,$manage('check-direct'),'not an unexpanded direct database');
+    assertSameValue(69,$manage('install'),'install never takes over a direct login');
+    $db->query("GRANT UPDATE ON `$schema`.`{$p}fm2_checklist_operations` TO $web");
+    assertSameValue(69,$manage('convert'),'recheck after expansion');
+    $db->query("REVOKE UPDATE ON `$schema`.`{$p}fm2_checklist_operations` FROM $web");
+    assertSameValue(true,$original===$grants(),'failed preflight leaves direct access intact');
+    assertSameValue(0,$manage('convert'),'restrict in place');
+    assertSameValue(true,Accounts::ready($db,$p,$p,$names),'exact unlocked profiles');
+    assertSameValue(0,$manage('convert'),'verified repeat');
+    file_put_contents("$dir/repair-password",bin2hex(random_bytes(24)));
+    assertSameValue(69,$manage('convert'),'repeat verifies repair password');
+    $session=$connect();
+    assertSameValue($h->dmlUser.'@%',$session->query('SELECT CURRENT_USER()')->fetch_column(),'same runtime identity and password');
+    try {
+        $session->query("DELETE FROM `{$p}fm2_checklist_operations` WHERE 0");
+        throw new TestFailure('direct DML retained');
+    } catch (mysqli_sql_exception $e) { assertSameValue(1142,$e->getCode(),'direct history delete denied'); }
+    $session->close();
+    $audit=file_get_contents($dir.'/authority/audit.jsonl');
+    foreach ($secrets as $secret) if (str_contains($audit,$secret)) throw new TestFailure('credential in audit');
+    assertSameValue(2,substr_count($audit,'"outcome":"completed"'),'only successful conversions audited complete');
+    assertSameValue('off',json_decode(file_get_contents($dir.'/authority/gate/state.json'),true)['phase'],'no activation');
+} finally {
+    $db->query("DROP ROLE IF EXISTS $role");
+    $db->query("DROP USER IF EXISTS '{$h->dmlUser}'@'localhost','other_$tag'@'%','$repair'@'localhost','$repair'@'%','{$names['import']}'@'%','{$names['owner']}'@'localhost'");
+    $f->close();
+}
+
+// Fail the external audit only after the actual runtime unlock. Compensation
+// may close the new profiles, but must never restore the old schema grant.
+$f=new InspectionFixture(dirname(__DIR__,2));
+$h=$f->http;
+$env=$h->environment();
+$names['runtime']=$h->dmlUser;
+$secrets['runtime']=$h->dmlPassword;
+$root=dirname($env['FMONITOR_ORIGINAL_DB_PASSWORD_FILE']).'/authority';
+$control=new InspectionHistoryControl($root,'authoritative','operator');
+$db=new class($env['FMONITOR_DB_HOST'],'root',$admin,$h->database,(int)$env['FMONITOR_DB_PORT']) extends mysqli {
+    public string $unlock;
+    public string $audit;
+    public function query(string $query,int $result_mode=MYSQLI_STORE_RESULT):mysqli_result|bool {
+        $result=parent::query($query,$result_mode);
+        if ($query===$this->unlock) rename($this->audit,$this->audit.'.lost');
+        return $result;
+    }
+};
+$db->set_charset('utf8mb4');
+$db->unlock="ALTER USER '{$h->dmlUser}'@'%' ACCOUNT UNLOCK";
+$db->audit=$root.'/audit.jsonl';
+try {
+    $control->initialize();
+    History::apply($db,$h->p);
+    $maintenance=new Maintenance($db,$h->p,$h->p,$names,$repair,$control);
+    try {
+        $maintenance->direct('convert','#378',$secrets);
+        throw new TestFailure('audit loss accepted');
+    } catch (RuntimeException $error) { assertSameValue('OTIZ_CONTROL_UNTRUSTED',$error->getMessage(),'audit loss'); }
+    assertSameValue(true,Accounts::ready($db,$h->p,$h->p,$names,true),'audit failure locks restricted profiles');
+    assertSameValue('off',json_decode(file_get_contents($root.'/gate/state.json'),true)['phase'],'failed admission closed');
+    rename($db->audit.'.lost',$db->audit);
+    try {
+        $maintenance->direct('convert','#378',$secrets);
+        throw new TestFailure('locked profile adopted');
+    } catch (RuntimeException $error) { assertSameValue('OTIZ_PROFILE_MISMATCH',$error->getMessage(),'locked profile requires DBA'); }
+} finally {
+    $db->query("DROP USER IF EXISTS '$repair'@'%','{$names['import']}'@'%','{$names['owner']}'@'localhost'");
+    $db->close();
+    $f->close();
+}
+
 $f=new InspectionFixture(dirname(__DIR__,2));
 $h=$f->http;
 $db=$h->db;
@@ -111,7 +262,7 @@ try {
     $db->query("CREATE DEFINER=$owner PROCEDURE $procedure() SELECT 1");
     $db->query("GRANT EXECUTE ON PROCEDURE $procedure TO $web,$owner");
     assertSameValue(false,$ready(),'wrong routine body');
-    echo "PASS inspection profiles: installation, drift, roles, definer, sessions, login, opening and evidence\n";
+    echo "PASS inspection profiles: offline conversion, audit compensation, installation, drift, roles, definer, sessions, login, opening and evidence\n";
 } finally {
     $db->query("DROP ROLE IF EXISTS $role");
     if (isset($repair)) $db->query("DROP USER IF EXISTS '$repair'@'%'");
