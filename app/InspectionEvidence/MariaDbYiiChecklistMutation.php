@@ -21,7 +21,9 @@ trait MariaDbYiiChecklistMutation
     $base=$o['baseRevision']??null;
     $section=$o['sectionId']??null;
     if(!$this->uuid($id)||!$this->uuid($device)||!$this->instant($time)||!is_int($base)||$base<0||!is_int($section)||(!isset(self::ITEMS[$section])&&!($section===0&&in_array($type,['photo_uploaded','photo_revoked'],true))))return['status'=>'rejected'];
-            if($replay=$this->replay($id,$objectId,$actorId,$device,$type,$section,$o,$bytes))return$replay;$createdPhoto=null;
+            if($replay=$this->replay($id,$objectId,$actorId,$device,$type,$section,$o,$bytes))return$replay;
+            $photoLock=null;
+            $createdPhoto=null;
             $this->begin();
     try{$case=$this->case($objectId,true);
     if($case===null)
@@ -31,7 +33,9 @@ trait MariaDbYiiChecklistMutation
         { $this->rollback();
     return['status'=>'rejected','reason'=>'case_not_working'];
     }$caseId=(int)$case['id'];
-    $this->execute("INSERT IGNORE INTO {$this->t('fm2_checklist_revisions')}(installation_case_id,revision_no,updated_at)VALUES(?,0,?)",[$caseId,$this->now]);
+    if (!MariaDbInspectionAppend::enabled()) {
+        $this->execute("INSERT IGNORE INTO {$this->t('fm2_checklist_revisions')}(installation_case_id,revision_no,updated_at)VALUES(?,0,?)",[$caseId,$this->now]);
+    }
     $template=$this->template($caseId,$time);
     if($template===null)
         {$this->rollback();
@@ -58,9 +62,8 @@ trait MariaDbYiiChecklistMutation
     return['status'=>'rejected'];
     }$payload=['originalClientOperationId'=>$original,'reason'=>trim($reason)];
     } elseif($type==='photo_uploaded')
-        {$photoPath=is_string($o['sha256']??null)?$this->storageRoot.'/checklist/'.strtolower($o['sha256']).'.bin':null;$photoExisted=$photoPath!==null&&is_file($photoPath);
-    if($failure=$this->storePhoto($caseId,$section,$id,$actorId,$time,$o,$bytes)){$this->rollback();return$failure;}
-    if(!$photoExisted&&$photoPath!==null&&is_file($photoPath))$createdPhoto=['path'=>$photoPath,'sha256'=>(string)$o['sha256']];
+        {
+    if($failure=$this->storePhoto($caseId,$section,$id,$actorId,$time,$o,$bytes,$photoLock,$createdPhoto)){$this->rollback();return$failure;}
     $payload=['sha256'=>$o['sha256'],'mime'=>$o['mime'],'size'=>$o['size'],'originalName'=>$o['originalName']];
     } elseif($type==='photo_revoked')
         {$photo=$o['photoId']??null;
@@ -81,15 +84,24 @@ trait MariaDbYiiChecklistMutation
     $snapshot=(int)$template['snapshot_id'];
     $version=$template['snapshot_version'];
     $hash=$template['content_sha256'];
-    $this->execute("INSERT INTO {$this->t('fm2_checklist_operations')}(installation_case_id,client_operation_id,device_installation_id,operation_type,section_id,item_id,actor_user_id,device_time,server_received_at,base_revision,accepted_revision,payload_json,template_snapshot_id,template_snapshot_version,template_content_sha256)VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",[$caseId,$id,$device,$type,$section,$item,$actorId,$time,$this->now,$base,$next,$json,$snapshot,$version,$hash]);
-    if(isset($selected))$this->saveSelected($id,$selected,'correction');
-    $this->setRevision($caseId,$next);
+    $operation=[$caseId,$id,$device,$type,$section,$item,$actorId,$time,$this->now,$base,$next,$json,$snapshot,$version,$hash];
+    if (MariaDbInspectionAppend::enabled()) {
+        $operation[]=MariaDbInspectionAppend::snapshots($selected??[]);
+        $this->execute(MariaDbInspectionAppend::sql($this->prefix),$operation);
+    } else {
+        $this->execute("INSERT INTO {$this->t('fm2_checklist_operations')}(installation_case_id,client_operation_id,device_installation_id,operation_type,section_id,item_id,actor_user_id,device_time,server_received_at,base_revision,accepted_revision,payload_json,template_snapshot_id,template_snapshot_version,template_content_sha256)VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",$operation);
+        if(isset($selected))$this->saveSelected($id,$selected,'correction');
+        $this->setRevision($caseId,$next);
+    }
     $this->commit();
     return['status'=>'accepted','revision'=>$next];
             } catch(\Throwable$e)
         {$this->rollback();
+    if($createdPhoto!==null&&!$this->one("SELECT 1 FROM {$this->t('fm2_checklist_photos')} WHERE sha256=? LIMIT 1",[$createdPhoto['sha256']]))@unlink($createdPhoto['path']);
     if($this->yii instanceof \yii\db\Connection&&!$e instanceof \yii\db\IntegrityException)throw$e;
-    if($createdPhoto!==null&&!$this->one("SELECT 1 FROM {$this->t('fm2_checklist_photos')} WHERE sha256=? LIMIT 1",[$createdPhoto['sha256']]))@unlink($createdPhoto['path']);if($replay=$this->replay($id,$objectId,$actorId,$device,$type,$section,$o,$bytes))return$replay;throw$e;
+    if($replay=$this->replay($id,$objectId,$actorId,$device,$type,$section,$o,$bytes))return$replay;throw$e;
+    } finally {
+        if($photoLock!==null)$this->one('SELECT RELEASE_LOCK(?)',[$photoLock]);
     }
         }
         private function completeItem(int $objectId,int $actor,array $o):array

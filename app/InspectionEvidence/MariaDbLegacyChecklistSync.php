@@ -261,6 +261,7 @@ final readonly class MariaDbLegacyChecklistSync
                 }
             }
 
+            $atomic = MariaDbInspectionAppend::enabled();
             ksort($events, SORT_NUMERIC);
             foreach ($events as $item => $event) {
                 $section = $template['sections'][$item] ?? null;
@@ -301,6 +302,7 @@ final readonly class MariaDbLegacyChecklistSync
                     return;
                 }
                 $this->query(
+                    $atomic ? "CALL `{$this->processPrefix}fm2_import_inspection`(?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,'[]')" :
                     "INSERT INTO {$operations}
                      (installation_case_id,client_operation_id,device_installation_id,operation_type,section_id,item_id,
                       actor_user_id,device_time,server_received_at,base_revision,accepted_revision,payload_json,
@@ -315,7 +317,7 @@ final readonly class MariaDbLegacyChecklistSync
                 ++$revision;
                 ++$result[$completed ? 'completed' : 'retracted'];
             }
-            if ($revision !== $start) {
+            if (!$atomic && $revision !== $start) {
                 $this->query(
                     "INSERT INTO {$revisions}(installation_case_id,revision_no,updated_at) VALUES (?,?,?)
                      ON DUPLICATE KEY UPDATE revision_no=VALUES(revision_no),updated_at=VALUES(updated_at)",

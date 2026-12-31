@@ -4,6 +4,41 @@ hybrid_config_hash(){
   grep -Ev '^FMONITOR_(SOURCE_REVISION|RUNTIME_IMAGE|APPLICATION_IMAGE_ID)=' "$1" | sha256sum | awk '{print $1}'
 }
 
+# Compare the two already validated configurations without printing secrets.
+# Only a mode-only change may replace the live PHP probe with a stopped check.
+hybrid_history_change(){
+  python3 -I - "$1" "$2" <<'PY'
+import pathlib, sys
+
+def split(path):
+    lines = pathlib.Path(path).read_bytes().split(b'\n')
+    prefix = b'FMONITOR_INSPECTION_WRITE_MODE='
+    modes = [line[len(prefix):] for line in lines if line.startswith(prefix)]
+    if len(modes) > 1:
+        sys.exit(1)
+    mode = modes[0] if modes else b'direct'
+    if mode[:1] in (b'"', b"'") and mode[-1:] == mode[:1]:
+        mode = mode[1:-1]
+    if mode not in (b'direct', b'atomic'):
+        sys.exit(1)
+    return mode, [line for line in lines if not line.startswith(prefix)]
+
+old, before = split(sys.argv[1])
+new, after = split(sys.argv[2])
+if old != new and before != after:
+    sys.exit(1)
+print('ordinary' if old == new else 'switch')
+PY
+}
+
+hybrid_history_stopped(){
+  local router
+  [[ $PHASE == stable ]] && hybrid_quiet || fail history-writers
+  router=$(dc ps -q router) || fail route
+  [[ -n $router && $(docker inspect --format '{{.Image}} {{.State.Status}}' "$router") == "$ROUTER_IMAGE running" ]] || fail route
+  dc exec -T router nginx -t -c /route/nginx.conf >/dev/null 2>&1 || fail route
+}
+
 hybrid_policy(){
   [[ -n ${HD:-} ]] && nightly_verify "$HD/nightly"
 }
@@ -72,8 +107,10 @@ hybrid_load(){
   case $VERB in deploy|restore|hybrid-enable) fail slots;; esac
   [[ $PHASE == stable || $VERB == resume-update ]] || fail interrupted-switch
   if [[ $PHASE == stable ]]; then
-    [[ -d $HD/route && ! -L $HD/route && ! -L $HD/route/active.conf ]] || fail route
     grep -qx "image_id=$LIVE" "$HD/installed" || fail slots
+    # Only revocation: no router access or writer startup, even if its route is lost.
+    if [[ $VERB == inspection-history && ${HISTORY_ACTION:-} == recover ]]; then return 0; fi
+    [[ -d $HD/route && ! -L $HD/route && ! -L $HD/route/active.conf ]] || fail route
     [[ $(<"$HD/route/active.conf") == "set \$backend ${PREFIX}web;" ]] || fail route
   fi
 }

@@ -1,0 +1,14 @@
+# hybrid.yaml extends the original compose.yaml, not the merged blue service.
+services:
+  green-php:
+    environment:
+      FMONITOR_INSPECTION_WRITE_MODE: atomic
+      FMONITOR_OTIZ_HISTORY_CONTROL: /run/fmonitor-history
+      FMONITOR_OTIZ_HISTORY_SOURCE: ${COMPOSE_PROJECT_NAME}
+      FMONITOR_OTIZ_HISTORY_DIR: /home/fmonitor/.local/state/otiz-history-v3
+    volumes:
+      - type: bind
+        source: ${FMONITOR_DEPLOY_STATE_DIR}/inspection-history/authority/gate
+        target: /run/fmonitor-history
+        read_only: true
+        bind: {create_host_path: false}

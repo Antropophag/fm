@@ -178,7 +178,20 @@ update_locked(){
   old_config_hash=$(sed -n 's/^config_hash=//p' "$receipt_file"); current_config_hash=$(sha256sum "$ENV_FILE" | awk '{print $1}')
   [[ $old_source != "$FMONITOR_SOURCE_REVISION" || $old_image != "$FMONITOR_RUNTIME_IMAGE" || $old_config_hash != "$current_config_hash" ]] || { installed_image; start_services; return; }
   installed_database_image
-  if [[ ${HYBRID:-false} == true ]]; then hybrid_check_active; hybrid_preflight "${PREFIX}php"; fi
+  local history_change=ordinary
+  if [[ ${HYBRID:-false} == true ]]; then
+    regular_private "$HD/installed.env" || fail installation
+    [[ $(sha256sum "$HD/installed.env" | awk '{print $1}') == "$old_config_hash" ]] || fail installation
+    history_change=$(hybrid_history_change "$HD/installed.env" "$ENV_FILE") || fail history-config
+    if [[ $history_change == switch ]]; then
+      [[ $old_source == "$FMONITOR_SOURCE_REVISION" && $old_image == "$FMONITOR_RUNTIME_IMAGE" ]] || fail history-release
+      installed_image
+      hybrid_history_stopped
+      hybrid_preflight router
+    else
+      hybrid_check_active; hybrid_preflight "${PREFIX}php"
+    fi
+  fi
   if [[ $old_source == "$FMONITOR_SOURCE_REVISION" && $old_image == "$FMONITOR_RUNTIME_IMAGE" ]]; then image verify; else image; fi
   local new_image_id=$IMAGE_ID backup_path="${FMONITOR_BACKUP_ROOT}/update-$old_source-$(date -u +%Y%m%dT%H%M%SZ)-$$"
   local stored_old_source
@@ -186,7 +199,10 @@ update_locked(){
   [[ $stored_old_source == "$old_source" ]] || fail update
   if [[ ${HYBRID:-false} == true ]]; then
     hybrid_choose "$old_image_id" "$new_image_id" "$old_config_hash" "$current_config_hash"
-    if [[ $MODE == fast ]]; then hybrid_switch; return; fi
+    if [[ $history_change == switch ]]; then
+      [[ $MODE == maintenance && $old_image_id == "$new_image_id" ]] || fail history-release
+      hybrid_history_stopped
+    elif [[ $MODE == fast ]]; then hybrid_switch; return; fi
   fi
   if ! backup_core "$backup_path" true "$old_image_id" "$old_source" "$old_image_id" "$old_image"; then return 1; fi
   [[ $(docker image inspect "$old_image_id" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == "$old_source" ]] || { note 'Old installed image identity changed during backup.' >&2; return 1; }
@@ -197,8 +213,16 @@ update_locked(){
   fi
   # A migration may make even a recent snapshot unsuitable for the next pair.
   if [[ ${HYBRID:-false} == true ]]; then rm -f "$HD/nightly"; fi
-  IMAGE_ID=$new_image_id; receipt updating
-  if [[ ${HYBRID:-false} == true ]]; then hybrid_maintenance; fi
+  IMAGE_ID=$new_image_id
+  if [[ $history_change == switch ]]; then
+    # Same image on the same slot: until the checkpoint the old receipt is
+    # still valid. After it even SIGKILL must leave a resumable candidate.
+    hybrid_maintenance
+    receipt failed
+  else
+    receipt updating
+    if [[ ${HYBRID:-false} == true ]]; then hybrid_maintenance; fi
+  fi
   if ! provision || ! start_services || ! receipt installed; then
     stop_all_writers || true
     receipt failed || note 'Failed update receipt remains unresolved.' >&2

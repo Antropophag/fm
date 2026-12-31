@@ -64,6 +64,77 @@ with tempfile.TemporaryDirectory(prefix='fm2-otiz-config-') as tmp:
         assert service['environment'][DIR] == '/home/fmonitor/.local/state/otiz-display'
         assert any(v['source'] == 'state' and v['target'] == '/home/fmonitor/.local/state' for v in service['volumes'])
         assert SECRET not in json.dumps(service['command'])
+    mode = 'FMONITOR_INSPECTION_WRITE_MODE'
+    check({**data, mode: 'atomic'}, False)
+    check({**data, FLAG: 'true', KEY: SECRET, mode: 'unknown'}, False)
+    check({**data, FLAG: 'true', KEY: SECRET, mode: 'atomic'}, True)
+    for hybrid, router_ip in [(False,''),(True,''),(True,'192.168.0.6')]:
+        script = '''set -eu
+ROOT=$PWD
+source <(sed '$d' deploy/production/manage)
+ENV_FILE=$1; VERB=check-config; load_config; resolve_auto_paths; resolve_build_identity; validate; export_config
+HYBRID=$2; export FMONITOR_ROUTER_IPV4=$3 BLUE_IMAGE=example:blue GREEN_IMAGE=example:green ROUTER_IMAGE=example:router
+dc --profile '*' config --format json
+'''
+        # manage resolves ROOT from its own location. Run its functions with a proper $0.
+        rendered=run('bash','-c',script,str(DEPLOY/'manage'),cfg,str(hybrid).lower(),router_ip)
+        assert rendered.returncode==0, rendered.stderr[:240]
+        scoped=json.loads(rendered.stdout)['services']
+        readers={'php','jobs-scheduler'}
+        if hybrid:
+            readers.add('green-php')
+            for service, color in [('php','blue'),('green-php','green')]:
+                assert scoped[service]['image']=='example:'+color
+                assert scoped[service]['environment']['FMONITOR_READINESS_SCOPE']=='build'
+            assert scoped['router']['image']=='example:router'
+            if router_ip:
+                assert scoped['router']['networks']['default']['ipv4_address']==router_ip
+            blue,green=(scoped[s] for s in ('php','green-php'))
+            for key in ('FMONITOR_OTIZ_HISTORY_CONTROL','FMONITOR_OTIZ_HISTORY_DIR','FMONITOR_OTIZ_HISTORY_SOURCE',KEY):
+                assert blue['environment'][key] and blue['environment'][key]==green['environment'][key]
+            assert blue['volumes']==green['volumes']
+        for name, service in scoped.items():
+            env=service.get('environment',{})
+            mounts={v['target']:v for v in service.get('volumes',[])}
+            assert ('FMONITOR_OTIZ_HISTORY_CONTROL' in env)==(name in readers)
+            assert ('/run/fmonitor-history' in mounts)==(name in readers or name=='migrate')
+            if name=='migrate':
+                assert mounts['/run/fmonitor-history']['read_only'] and not mounts['/run/fmonitor-history']['bind']['create_host_path']
+            assert ('/run/fmonitor-import-password' in mounts)==(name=='jobs-worker')
+            assert '/run/fmonitor-history-admin' not in mounts
+            if name in readers:
+                assert env[mode]=='atomic' and env[KEY]==SECRET
+                assert mounts['/run/fmonitor-history']['read_only']
+                assert mounts['/run/fmonitor-history']['bind']['create_host_path'] is False
+        assert scoped['prepare']['environment'][mode]=='atomic'
+        assert scoped['jobs-worker']['environment'][mode]=='atomic'
+    check({**data, FLAG: 'true', KEY: SECRET}, True)
+    # Only an isolated mode change on the installed release may use stopped slots.
+    old=Path(tmp)/'old-config'; new=Path(tmp)/'new-config'
+    direct='SETTING=original\n'; atomic=direct+mode+'=atomic\n'
+    for before, after, expected in [(direct,atomic,'switch'),(atomic,direct,'switch'),
+        (atomic,atomic+'OTHER=yes\n','ordinary'),(direct,direct+'OTHER=yes\n','ordinary'),
+        (direct,atomic+'OTHER=yes\n',None),(atomic,'SETTING=changed\n',None),
+        (atomic,mode+'=direct\n'+direct,'switch'),(direct,atomic+mode+'=direct\n',None)]:
+        old.write_text(before); new.write_text(after)
+        result=run('bash','-c','source deploy/production/hybrid.sh; hybrid_history_change "$1" "$2"','test',old,new)
+        if expected is None: assert result.returncode!=0
+        else: assert result.returncode==0 and result.stdout.strip()==expected
+    # An unavailable route must not block revoking a live repair login.
+    route_state=Path(tmp)/'route-state'; route_state.mkdir()
+    image='sha256:'+'1'*64
+    (route_state/'slots').write_text(f'2 stable green {image} {image} {image} no\n')
+    (route_state/'installed').write_text(f'image_id={image}\n')
+    script='''set -eu
+source deploy/production/hybrid.sh
+regular_private(){ test -f "$1"; }
+fail(){ exit 64; }
+FMONITOR_DEPLOY_STATE_DIR=$1; VERB=inspection-history; HISTORY_ACTION=$2; hybrid_load
+'''
+    for action, expected in [('recover',0),('activate',64),('repair',64)]:
+        assert run('bash','-c',script,'test',route_state,action).returncode==expected
+    (route_state/'installed').write_text('image_id=wrong\n')
+    assert run('bash','-c',script,'test',route_state,'recover').returncode==64
     # Use the actual parser and activation path in an isolated checkout. No real services.
     project = Path(tmp)/'checkout'
     project.mkdir()

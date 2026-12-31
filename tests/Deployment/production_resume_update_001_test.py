@@ -19,6 +19,10 @@ class ResumeUpdate(unittest.TestCase):
             state = 'installed' if mode in ['installed','integration'] else 'initializing' if mode == 'initializing' else 'failed'
             receipt = root / 'installed'
             receipt.write_text(f'state={state}\nconfig_hash={"0"*64 if mode=="config" else digest}\nsource={"b"*40 if mode=="source" else "a"*40}\nimage=fixture\n')
+            if mode == 'history':
+                (root/'installed.env').write_bytes(env_file.read_bytes())
+                receipt.write_text(receipt.read_text().replace('state=failed','state=installed')+'image_id=next-image\n')
+                env_file.write_text('fixture=true\nFMONITOR_INSPECTION_WRITE_MODE=atomic\n')
             script = r'''
 source "$REPO/deploy/production/recovery.sh"
 fail(){ printf 'reject:%s\n' "$1" >>"$TRACE"; exit 64; }
@@ -39,7 +43,17 @@ backup_core(){ echo backup >>"$TRACE"; }
 recovery_verify_bundle(){ echo verified >>"$TRACE"; }
 rotate_after_success(){ :; }
 docker(){ printf aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; }
-if [[ $MODE == integration ]]; then update_cmd; else resume_update_cmd; fi
+if [[ $MODE == history ]]; then
+  source "$REPO/deploy/production/hybrid.sh"
+  HD=$FMONITOR_DEPLOY_STATE_DIR; HYBRID=true
+  regular_private(){ test -f "$1"; }
+  hybrid_history_stopped(){ echo stopped >>"$TRACE"; }
+  hybrid_preflight(){ echo "probe:$1" >>"$TRACE"; }
+  hybrid_choose(){ MODE=maintenance; }
+  hybrid_maintenance(){ echo slots >>"$TRACE"; }
+  provision(){ echo interrupted >>"$TRACE"; exit 93; }
+  update_cmd
+elif [[ $MODE == integration ]]; then update_cmd; else resume_update_cmd; fi
 '''
             env = dict(os.environ, REPO=str(ROOT), MODE=mode, TRACE=str(root/'trace'),
                        ENV_FILE=str(env_file), FMONITOR_DEPLOY_STATE_DIR=str(root), FMONITOR_BACKUP_ROOT=str(root/'backups'),
@@ -47,6 +61,12 @@ if [[ $MODE == integration ]]; then update_cmd; else resume_update_cmd; fi
             result = subprocess.run(['bash','-euo','pipefail','-c',script], env=env, capture_output=True, text=True)
             events = (root/'trace').read_text().splitlines() if (root/'trace').exists() else []
             return result.returncode, events
+
+    def test_history_switch_is_resumable_before_provision(self):
+        code, events = self.run_case('history')
+        self.assertEqual(93,code)
+        self.assertIn('probe:router',events)
+        self.assertEqual(['verified','slots','receipt:failed','interrupted'],events[-4:])
 
     def test_installed_is_read_only(self):
         code, events = self.run_case('installed')

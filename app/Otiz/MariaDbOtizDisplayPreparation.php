@@ -19,11 +19,25 @@ final class MariaDbOtizDisplayPreparation
     public function run(OtizDisplayProjection $projection): int
     {
         $this->processed = 0;
-        return $projection->publish(function (): \Generator {
+        return $projection->publish($this->entries($projection));
+    }
+
+    public function verify(OtizDisplayProjection $projection): bool
+    {
+        $this->processed = 0;
+        return $projection->epoch !== null && $projection->matches($this->entries($projection));
+    }
+
+    private function entries(OtizDisplayProjection $projection): \Closure
+    {
+        return function () use ($projection): \Generator {
             $after = 0;
             do {
                 // The lock spans all batches, but each read view lasts for one batch only.
-                [$ids, $entries] = MariaDbOtizReadCapture::run($this->db, function (Connection $db) use ($after): array {
+                [$ids, $entries] = MariaDbOtizReadCapture::run($this->db, function (Connection $db) use ($after, $projection): array {
+                    if ($projection->epoch) {
+                        (new MariaDbOtizHistoryFingerprint($db,$this->prefix))->assertSource($projection->epoch);
+                    }
                     $ids = $db->createCommand("SELECT DISTINCT legacy_installation_object_id
                         FROM `{$this->prefix}fm2_installation_cases`
                         WHERE process_state IN ('working','completed') AND legacy_installation_object_id > :after
@@ -32,12 +46,12 @@ final class MariaDbOtizDisplayPreparation
                     $ids = array_map('intval', $ids);
                     if (end($ids) <= $after) throw new \RuntimeException('OTIZ_DISPLAY_INVALID_CURSOR');
                     $native = new MariaDbNativeOtizAdmission($db, $this->prefix);
-                    return [$ids, $native->projectionRows($ids)];
+                    return [$ids, $native->projectionRows($ids, $projection->epoch)];
                 });
                 $this->processed += count($ids);
                 yield from $entries;
                 $after = (int)end($ids);
             } while (count($ids) === 100);
-        });
+        };
     }
 }
