@@ -30,6 +30,8 @@ try{
             $full=$owner->read($copy);$expected=$full;
             unset($expected['objects'][0]['sourceEvidence'],$expected['objects'][0]['entitlements']);
             $index=FMonitor2\Otiz\OtizDisplayProjection::configured()->draft();
+            $db->query("INSERT INTO {$p}fm2_otiz_calculation_revisions (revision,status,report_date,actor_user_id,input_json,projection_json,created_at,updated_at) SELECT revision,status,report_date,actor_user_id,input_json,projection_json,created_at,updated_at FROM {$p}fm2_otiz_calculation_revisions WHERE id=$copy");
+            $latest=(int)$db->insert_id;
             $tmp=$dir.'/otiz-draft-v1.idx.building';file_put_contents($tmp,'abandoned');
             $lock=fopen($dir,'rb');flock($lock,LOCK_EX);
             $index->prepare($yii,$p);
@@ -37,13 +39,44 @@ try{
             fclose($lock);
             $index->prepare($yii,$p);CalculationReadCommand::$sql=[];
             assertSameValue(false,file_exists($tmp),'abandoned staging removed');
-            assertSameValue($expected,$owner->readCard($copy),'same visible fields and original hash');
+            assertSameValue(true,$expected===$owner->readCard($copy),'second draft uses compact copy with original hash');
+            assertSameValue(false,str_contains(CalculationReadCommand::$sql[0],'JSON_VALID'),'validated input bound by digest');
+            assertSameValue(false,isset($owner->readCard($latest)['objects'][0]['sourceEvidence']),'latest draft also accelerated');
+            $db->query("UPDATE {$p}fm2_otiz_calculation_revisions SET input_json='broken' WHERE id=$latest");
+            try {
+                $owner->readCard($latest);
+                throw new TestFailure('invalid input at unchanged revision must not hit');
+            } catch (JsonException) {}
+            $index->prepare($yii,$p);
+            assertSameValue(1,count(glob($dir.'/otiz-draft-v2-*.idx')),'invalidated copy removed');
             assertSameValue(true,str_contains(CalculationReadCommand::$sql[0],'SHA2('),'no projection transfer');
             assertSameValue($full,$owner->read($copy),'full read unchanged');
-            $file=$dir.'/otiz-draft-v1.idx';$saved=file_get_contents($file);file_put_contents($file,$saved.'!');
+            $file=glob($dir.'/otiz-draft-v2-*.idx')[0];$saved=file_get_contents($file);file_put_contents($file,$saved.'!');
             assertSameValue($full,$owner->readCard($copy),'corruption falls back');file_put_contents($file,$saved);
             $db->query("UPDATE {$p}fm2_otiz_calculation_revisions SET projection_json=CONCAT(' ',projection_json) WHERE id=$copy");
             assertSameValue($owner->read($copy),$owner->readCard($copy),'changed bytes at same revision');
+            // New drafts displace old copies even if their projections have identical bytes.
+            $recent=[];
+            for ($n=0;$n<5;$n++) {
+                $db->query("INSERT INTO {$p}fm2_otiz_calculation_revisions (revision,status,report_date,actor_user_id,input_json,projection_json,created_at,updated_at) SELECT revision,status,report_date,actor_user_id,input_json,projection_json,created_at,updated_at FROM {$p}fm2_otiz_calculation_revisions WHERE id=$copy");
+                $recent[]=(int)$db->insert_id;
+            }
+            file_put_contents($dir.'/otiz-draft-v1.idx','obsolete');
+            $index->prepare($yii,$p);
+            assertSameValue(5,count(glob($dir.'/otiz-draft-v2-*.idx')),'bounded draft window');
+            assertSameValue(false,file_exists($file)||file_exists($dir.'/otiz-draft-v1.idx'),'old copies evicted');
+            foreach ($recent as $draftId) {
+                $owner->readCard($draftId,$metrics);
+                assertSameValue(1,$metrics['hit'],'each recent draft has an independent copy');
+            }
+            $owner->readCard($copy,$metrics);
+            assertSameValue(0,$metrics['hit'],'older draft uses original path');
+            foreach (glob($dir.'/otiz-draft-v2-*.idx') as $path) unlink($path);
+            // Valid JSON can still be malformed as a draft or too dense to decode safely.
+            $db->query("UPDATE {$p}fm2_otiz_calculation_revisions SET projection_json=JSON_OBJECT('objects',JSON_ARRAY(REPEAT('x',1100000))) WHERE id={$recent[4]}");
+            $db->query("UPDATE {$p}fm2_otiz_calculation_revisions SET projection_json=CONCAT('{\"objects\":[{\"sourceEvidence\":[',REPEAT('[0],',500000),'[0]]}]}') WHERE id={$recent[3]}");
+            $index->prepare($yii,$p);
+            assertSameValue(3,count(glob($dir.'/otiz-draft-v2-*.idx')),'bad and over-budget drafts do not prevent other copies');
         }finally{foreach($old as $name=>$value)putenv($value===false?$name:$name.'='.$value);foreach(glob($dir.'/*') as $path)unlink($path);rmdir($dir);}
     });
     $check('projection-content-hash',static function()use($db,$p,$id,$created,$owner):void{
