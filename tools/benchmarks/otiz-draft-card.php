@@ -38,6 +38,25 @@ try {
         echo $column.'='.strlen($bytes).PHP_EOL;
         unset($data,$bytes);
     }
+    // Compare writes on the same isolated fixture. The v48 migration must also
+    // build the covering index for rows that predate the new column.
+    $write = static function(string $label) use ($f,$table,$id): void {
+        $times=[];
+        for ($i=0;$i<11;$i++) {
+            $start=hrtime(true);
+            $f->db->query("UPDATE $table SET projection_json=CONCAT(' ',projection_json),revision=revision+1 WHERE id=$id");
+            $times[]=(hrtime(true)-$start)/1e6;
+        }
+        $first=array_shift($times);sort($times);
+        printf("%s write first=%.1f median=%.1f ms\n",$label,$first,($times[4]+$times[5])/2);
+    };
+    $f->db->query("ALTER TABLE $table DROP INDEX otiz_draft_proof, DROP COLUMN draft_proof");
+    $write('previous');
+    $start=hrtime(true);
+    $result=FMonitor2\InstallationProcess\OtizDisplayProjectionSchemaMigration::apply($f->db,$f->p);
+    assertSameValue(true,$result['applied'],'upgrade existing draft');
+    printf("migration=%.1f ms\n",(hrtime(true)-$start)/1e6);
+    $write('indexed');
     foreach (['JSON_VALID(input_json)', 'SHA2(input_json,256)', 'SHA2(projection_json,256)'] as $expression) {
         $timings=[];
         for ($i=0;$i<11;$i++) {
@@ -47,6 +66,23 @@ try {
         }
         sort($timings);
         printf("%s median=%.1f ms\n",$expression,$timings[5]);
+    }
+    $queries=[
+        'both'=>"SELECT CONCAT(SHA2(input_json,256),SHA2(projection_json,256)) FROM $table WHERE id=$id",
+        'covered'=>"SELECT LOWER(HEX(draft_proof)) FROM $table FORCE INDEX (otiz_draft_proof) WHERE id=$id",
+    ];
+    $proofTimes=[];
+    for ($i=0;$i<=100;$i++) {
+        foreach ($i%2 ? array_reverse($queries,true) : $queries as $label=>$sql) {
+            $start=hrtime(true);
+            $proof[$label]=$f->db->query($sql)->fetch_column();
+            $proofTimes[$label][]=(hrtime(true)-$start)/1e6;
+        }
+        assertSameValue($proof['both'],$proof['covered'],'same two digests');
+    }
+    foreach ($proofTimes as $label=>$values) {
+        $first=array_shift($values);sort($values);
+        printf("%s first=%.2f median=%.2f p95=%.2f ms\n",$label,$first,($values[49]+$values[50])/2,$values[94]);
     }
     OtizDisplayProjection::configured()->draft()->prepare($yii,$f->p);
     [$file]=glob($dir.'/otiz-draft-v2-*.idx');
@@ -66,13 +102,13 @@ try {
         assertSameValue(true,$responses['full']===$responses['compact'],'equivalent HTML except CSRF and operation IDs');
     }
     echo 'html='.strlen($page['body']).PHP_EOL;
-    preg_match_all('/OTIZ_DRAFT_READ hit=([01]) lookup_ms=(\d+) read_ms=(\d+) render_ms=(\d+)/',
+    preg_match_all('/OTIZ_DRAFT_READ hit=([01]) lookup_ms=(\d+) read_ms=(\d+) render_ms=(\d+) sql_ms=(\d+)/',
         file_get_contents($f->artifacts.'/server.log'),$matches,PREG_SET_ORDER);
     foreach ([0,1] as $hit) {
         $samples=array_values(array_filter($matches,static fn($row)=>(int)$row[1]===$hit));
         assertSameValue(101,count($samples),'observed HTTP path count');
         array_shift($samples);
-        foreach ([2=>'lookup',3=>'read',4=>'render'] as $column=>$stage) {
+        foreach ([2=>'lookup',3=>'read',4=>'render',5=>'sql'] as $column=>$stage) {
             $ms=array_column($samples,$column);sort($ms,SORT_NUMERIC);
             printf("hit=%d %s median=%.1f p95=%d ms\n",$hit,$stage,($ms[49]+$ms[50])/2,$ms[94]);
         }

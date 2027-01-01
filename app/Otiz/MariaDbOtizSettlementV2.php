@@ -167,18 +167,19 @@ class MariaDbOtizSettlementV2
      $start = hrtime(true);
      $lease = null;
      $hit = null;
+     $sqlMs = 0;
      try {
          $requested = OtizHistoryLease::requested();
          if ($requested) $lease = OtizHistoryLease::acquire();
          if (!$requested || $lease) {
-             $hit = OtizDisplayProjection::configured($lease?->epoch)?->draft()->lookup($this->db, $this->prefix, $id);
+             $hit = OtizDisplayProjection::configured($lease?->epoch)?->draft()->lookup($this->db, $this->prefix, $id, $sqlMs);
          }
      } catch (\Throwable) {
          // The optional copy cannot make an otherwise readable calculation unavailable.
      } finally {
          $lease?->release();
      }
-     $metrics = ['hit'=>(int)($hit !== null), 'lookup_ms'=>intdiv(hrtime(true)-$start, 1000000)];
+     $metrics = ['hit'=>(int)($hit !== null), 'sql_ms'=>$sqlMs, 'lookup_ms'=>intdiv(hrtime(true)-$start, 1000000)];
      if (!$hit) return $this->read($id);
      [$row, $data] = $hit;
      $release = $row['reserve_release_json'] === null ? null : json_decode((string)$row['reserve_release_json'], true, flags: JSON_THROW_ON_ERROR);

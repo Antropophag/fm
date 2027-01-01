@@ -49,11 +49,25 @@ try{
             } catch (JsonException) {}
             $index->prepare($yii,$p);
             assertSameValue(1,count(glob($dir.'/otiz-draft-v2-*.idx')),'invalidated copy removed');
-            assertSameValue(true,str_contains(CalculationReadCommand::$sql[0],'SHA2('),'no projection transfer');
+            $lookup=CalculationReadCommand::$sql[0];
+            assertSameValue(true,str_contains($lookup,'d.draft_proof'),'same-row draft proof');
+            $plan=$db->query('EXPLAIN '.str_replace(':id',(string)$copy,$lookup))->fetch_all(MYSQLI_ASSOC);
+            $proof=array_column($plan,null,'table')['d'];
+            assertSameValue('otiz_draft_proof',$proof['key'],'uses proof index');
+            assertSameValue('ref',$proof['type'],'indexed lookup by draft id');
+            assertSameValue(true,in_array('Using index',array_map('trim',explode(';',$proof['Extra'])),true),'proof alias is covered');
+            assertSameValue(0,preg_match('/\b(input_json|projection_json|SHA2)\b/i',CalculationReadCommand::$sql[0]),'no large document on hits');
             assertSameValue($full,$owner->read($copy),'full read unchanged');
             $file=glob($dir.'/otiz-draft-v2-*.idx')[0];$saved=file_get_contents($file);file_put_contents($file,$saved.'!');
             assertSameValue($full,$owner->readCard($copy),'corruption falls back');file_put_contents($file,$saved);
-            $db->query("UPDATE {$p}fm2_otiz_calculation_revisions SET projection_json=CONCAT(' ',projection_json) WHERE id=$copy");
+            $prior=$db->query("SELECT register_json FROM {$p}fm2_otiz_calculation_revisions WHERE id=$copy")->fetch_column();
+            $db->begin_transaction();
+            try {
+                $db->prepare("UPDATE {$p}fm2_otiz_calculation_revisions SET projection_json=CONCAT(' ',projection_json),register_json=? WHERE id=?")->execute([$prior,$copy]);
+                assertSameValue(true,$expected===$owner->readCard($copy),'uncommitted proof invisible');
+            } finally { $db->rollback(); }
+            assertSameValue(true,$expected===$owner->readCard($copy),'rollback retains original copy');
+            $db->prepare("UPDATE {$p}fm2_otiz_calculation_revisions SET projection_json=CONCAT(' ',projection_json),register_json=? WHERE id=?")->execute([$prior,$copy]);
             assertSameValue($owner->read($copy),$owner->readCard($copy),'changed bytes at same revision');
             // New drafts displace old copies even if their projections have identical bytes.
             $recent=[];
