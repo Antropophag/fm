@@ -131,15 +131,26 @@ final readonly class MariaDbOtizDraftDisplay
         return memory_get_usage(true) + $estimate + (16 << 20) < $budget;
     }
 
-    public function lookup(Connection $db, string $prefix, int $id): ?array
+    public function lookup(Connection $db, string $prefix, int $id, ?int &$sqlMs = null): ?array
     {
+        $sqlMs = 0;
         $copy = $this->load($id);
         if (!$copy) return null;
         // Metadata and both digests must refer to the same committed row, not just its revision.
-        $row = $db->createCommand("SELECT id,revision,status,report_date,replaces_calculation_id,
-            SHA2(projection_json,256) digest,SHA2(input_json,256) input_digest,release_json reserve_release_json
-            FROM `{$prefix}fm2_otiz_calculation_revisions` WHERE id=:id AND status='draft'", [':id'=>$id])->queryOne();
-        if (!$row || $row['input_digest'] !== $copy['input'] || $row['digest'] !== $copy['hash']) return null;
+        $start = hrtime(true);
+        try {
+            // Keep the proof alias covered. Selecting metadata through that same
+            // alias would fetch both off-page documents to evaluate the expression.
+            $table = "`{$prefix}fm2_otiz_calculation_revisions`";
+            $row = $db->createCommand("SELECT c.id,c.revision,c.status,c.report_date,c.replaces_calculation_id,
+                LOWER(HEX(d.draft_proof)) proof,c.release_json reserve_release_json
+                FROM $table c JOIN $table d FORCE INDEX (otiz_draft_proof) ON d.id=c.id
+                WHERE c.id=:id AND c.status='draft'", [':id'=>$id])->queryOne();
+        } finally {
+            $sqlMs = intdiv(hrtime(true) - $start, 1000000);
+        }
+        if (!$row || $row['proof'] !== $copy['input'] . $copy['hash']) return null;
+        $row['digest'] = $copy['hash'];
         return [$row, $copy['data']];
     }
 }

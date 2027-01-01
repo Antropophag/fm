@@ -21,9 +21,9 @@ final class OtizSettlementV2Controller extends PilotController
      $loaded = hrtime(true);
      $response = $this->renderCalculation($id, null, $card);
      if ($card['status'] === 'draft') {
-         error_log(sprintf('OTIZ_DRAFT_READ hit=%d lookup_ms=%d read_ms=%d render_ms=%d',
+         error_log(sprintf('OTIZ_DRAFT_READ hit=%d lookup_ms=%d read_ms=%d render_ms=%d sql_ms=%d',
              $metrics['hit'], $metrics['lookup_ms'], intdiv($loaded-$start, 1000000),
-             intdiv(hrtime(true)-$loaded, 1000000)));
+             intdiv(hrtime(true)-$loaded, 1000000), $metrics['sql_ms']));
      }
      return $response;
  }
