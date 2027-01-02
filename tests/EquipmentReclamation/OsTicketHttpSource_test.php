@@ -77,7 +77,19 @@ assertSameValue(['fields'=>['topic','lastupdate'], 'key_1'=>'v', 'enabled_8'=>'1
     'day_5'=>'01.03.2026', 'day_6'=>'03.03.2026'], $calls[5][2], 'Dynamic field names, Moscow dates');
 assertSameValue([...array_slice(array_keys($responses), 0, -1), 'GET tickets.php?id=59', 'GET logout.php?auth=end-test'], array_column($calls, 0), 'One session, no extra requests');
 
+$withoutReason = $responses;
+$withoutReason['GET tickets.php?id=51']['body'] = str_replace(
+    '<tr><td>Тип несоответствия:</td><td>Замена &amp; проверка</td></tr>', '', $responses['GET tickets.php?id=51']['body']
+);
+$calls = [];
+$client = mockSource($withoutReason, $calls);
+$expected = $records;
+$expected[0]['reason'] = '';
+assertSameValue($expected, $client->changes($from, $until), 'Missing reason preserves the reclamation and subsequent pages');
+$client->close();
+
 $cases = [
+    ['GET tickets.php?id=51', ['status'=>200, 'body'=>str_replace('Зав.номер лифта XXXXX.XX:', 'Unknown:', $responses['GET tickets.php?id=51']['body'])], 'OSTICKET_SCHEMA_CHANGED'],
     ['POST login.php', ['status'=>200, 'body'=>'{"status":401,"message":"demo&pass"}'], 'OSTICKET_AUTH_FAILED'],
     ['GET ajax.php/tickets/search/field/lastupdate', ['status'=>200,'body'=>'{"html":"gone"}'], 'OSTICKET_SCHEMA_CHANGED'],
     ['POST ajax.php/tickets/search', ['status'=>302, 'location'=>'https://invalid.test/scp/tickets.php?queue=adhoc', 'body'=>''], 'OSTICKET_SCHEMA_CHANGED'],
@@ -85,6 +97,9 @@ $cases = [
     ['GET tickets.php?queue=adhoc', ['status'=>200, 'body'=>'Показано 1 - 1 of about 500 <a class="preview" href="tickets.php?id=51">00A7</a>'], 'OSTICKET_INCOMPLETE'],
     ['GET tickets.php?id=51', $responses['GET tickets.php?id=56'], 'OSTICKET_ID_CONFLICT'],
     ['GET tickets.php?queue=151&p=2', new RuntimeException('queue-test'), 'OSTICKET_HTTP_FAILED'],
+    ['GET tickets.php?queue=151&p=2', ['status'=>200, 'body'=>'Показано 2 - 2 of about 500
+        <a class="preview" href="tickets.php?id=56">008</a>
+        <a href="tickets.php?queue=151&amp;p=9&amp;p=3">3</a>'], 'OSTICKET_INCOMPLETE'],
     ['GET tickets.php?queue=151&p=2', ['status'=>302, 'location'=>'/scp/login.php', 'body'=>''], 'OSTICKET_HTTP_FAILED'],
     ['GET tickets.php?queue=151&p=2', ['status'=>200, 'body'=>str_repeat('x', 4194305)], 'OSTICKET_HTTP_FAILED'],
     ['GET tickets.php?queue=151&p=2', $responses['GET tickets.php?queue=adhoc'], 'OSTICKET_INCOMPLETE'],
@@ -131,6 +146,17 @@ foreach (['short','empty','missing-link','truncated','unexpected-row','wrong-ran
         assertSameValue(false,in_array($case,['short','empty'],true),'valid estimated page '.$case);
     } finally {$client->close();}
 }
+// osTicket appends the destination page to the current page parameter.
+$calls = [];
+$secondPage = 'Показано 2 - 2 of about 500 <a class="preview" href="tickets.php?id=56">008</a>
+    <a href="tickets.php?queue=151&amp;p=2&amp;p=1">1</a>
+    <a href="tickets.php?queue=151&amp;p=2&amp;p=3">3</a>';
+$client = mockSource([
+    'GET tickets.php?queue=151&p=2' => ['status'=>200, 'body'=>$secondPage],
+    'GET tickets.php?queue=151&p=3' => ['status'=>200, 'body'=>'Показано 3 - 3 of 3 <a class="preview" href="tickets.php?id=59">009</a>'],
+] + $responses, $calls);
+assertSameValue(['00A7','008','009'], array_column($client->changes($from, $until->modify('+1 second')), 'number'), 'Follow the next page with one canonical p parameter');
+$client->close();
 $candidate=['value'=>'00A7','id'=>'00A7','ticket_id'=>51];
 foreach ([[$candidate,['value'=>'00A70','ticket_id'=>52]],[$candidate,['value'=>'00A7','ticket_id'=>53]],[],[['value'=>'00A7','ticket_id'=>56]]] as $index=>$hits) {
     $calls=[];

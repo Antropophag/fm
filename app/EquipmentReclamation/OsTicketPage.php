@@ -63,11 +63,14 @@ final class OsTicketPage
         $higherPage = false;
         foreach ($page->querySelectorAll('a[href*="p="]') as $link) {
             $href = $link->getAttribute('href');
-            if (!preg_match('~^(?:/scp/)?(tickets\.php\?queue=[\w%,.-]+&p=(\d+))$~D', $href, $m)) continue;
-            if ((int)$m[2] > $pageNumber) $higherPage = true;
-            if ((int)$m[2] === $pageNumber + 1) {
-                if ($next !== null && $next !== $m[1]) throw new DomainException(self::CHANGED);
-                $next = $m[1];
+            // osTicket may retain the current page before appending the destination.
+            if (!preg_match('~^(?:/scp/)?(tickets\.php\?queue=[\w%,.-]+)(?:&p=(\d+))?&p=(\d+)$~D', $href, $m)) continue;
+            if ($m[2] !== '' && $m[2] !== (string)$pageNumber) continue;
+            if ((int)$m[3] > $pageNumber) $higherPage = true;
+            if ((int)$m[3] === $pageNumber + 1) {
+                $target = $m[1].'&p='.($pageNumber + 1);
+                if ($next !== null && $next !== $target) throw new DomainException(self::CHANGED);
+                $next = $target;
             }
         }
         $text = $page->body?->textContent ?? '';
@@ -123,7 +126,7 @@ final class OsTicketPage
             $values[$key] = trim(preg_replace('/\s+/u', ' ', $value->textContent));
         }
         if (!isset($values['category'], $values['status'], $values['createdAt'])
-            || (OsTicketRecord::included($values['category']) && !isset($values['reason'], $values['factoryNumbers']))) {
+            || (OsTicketRecord::included($values['category']) && !isset($values['factoryNumbers']))) {
             throw new DomainException(self::CHANGED);
         }
         return OsTicketRecord::normalize([
